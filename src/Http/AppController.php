@@ -30,6 +30,7 @@ final class AppController
             'csrf' => Session::csrfToken(),
             'version' => App::VERSION,
             'theme' => (string) Settings::get('theme', 'auto'),
+            'density' => Settings::get('density', 'comfortable') === 'compact' ? 'compact' : 'comfortable',
         ], null))->header('Cache-Control', 'no-store');
     }
 
@@ -97,6 +98,7 @@ final class AppController
             'mark_read_on_open' => (bool) $s['mark_read_on_open'],
             'sync_interval' => (int) $s['sync_interval'],
             'theme' => $s['theme'],
+            'density' => $s['density'] === 'compact' ? 'compact' : 'comfortable',
             'page_size' => (int) $s['page_size'],
             'ai_unsubscribe_mailto' => (bool) $s['ai_unsubscribe_mailto'],
             'privacy_url' => (string) $s['privacy_url'],

@@ -17,6 +17,7 @@ final class Settings
             'mark_read_on_open' => true,
             'sync_interval' => 120,              // Sekunden, Abgleich im Browser
             'theme' => 'auto',                   // auto | light | dark
+            'density' => 'comfortable',          // comfortable | compact
             'page_size' => 50,
             'ai_unsubscribe_mailto' => false,    // KI darf Abmelde-Mails ohne Rückfrage senden (Standard: nein – erst Freigabe)
             'privacy_url' => '',

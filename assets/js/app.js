@@ -43,6 +43,16 @@ export async function boot() {
 export function applyTheme() {
   const t = state.settings.theme || 'auto';
   document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.density = state.settings.density === 'compact' ? 'compact' : 'comfortable';
+}
+
+/** Kompakte Ansicht ein-/ausschalten (Taste „d“) – wirkt sofort und wird gespeichert. */
+export async function toggleDensity() {
+  const next = state.settings.density === 'compact' ? 'comfortable' : 'compact';
+  state.settings.density = next;
+  applyTheme();
+  toast(next === 'compact' ? 'Kompakte Ansicht' : 'Normale Ansicht', 'info', 1500);
+  try { state.settings = (await post('/api/settings', { density: next })).settings; } catch (e) { errorToast(e); }
 }
 
 export function isDark() {
@@ -278,6 +288,7 @@ function onKey(e) {
     case 's': if (r.messageId) { e.preventDefault(); currentMessageAction('toggleFlag'); } break;
     case 'u': if (r.messageId) { e.preventDefault(); currentMessageAction('unread'); } break;
     case 'Escape': if (r.messageId) { location.hash = viewHref(null); } break;
+    case 'd': e.preventDefault(); toggleDensity(); break;
     case '?': e.preventDefault(); showShortcuts(); break;
     default:
   }
@@ -286,7 +297,7 @@ function onKey(e) {
 function showShortcuts() {
   import('./lib.js').then(({ modal }) => {
     const rows = [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'],
-      ['f', 'Weiterleiten'], ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['Esc', 'Nachricht schließen']];
+      ['f', 'Weiterleiten'], ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['d', 'Kompakte Ansicht umschalten'], ['Esc', 'Nachricht schließen']];
     modal('Tastenkürzel', h('table', { class: 'table' }, h('tbody', null, rows.map(([k, l]) => h('tr', null, h('td', null, h('kbd', null, k)), h('td', null, l))))));
   });
 }

@@ -429,6 +429,54 @@ body.app { overflow: hidden; }
   :root { --list-w: 360px; }
 }
 
+/* ---------------------------------------------------------------- Kompakte Ansicht */
+[data-density="compact"] { --sidebar-w: 216px; --list-w: 340px; --radius: 8px; }
+[data-density="compact"] body { font-size: 13px; line-height: 1.38; }
+[data-density="compact"] .btn { padding: 5px 11px; border-radius: 7px; }
+[data-density="compact"] .btn-small { padding: 3px 8px; }
+[data-density="compact"] .icon-btn { width: 30px; height: 30px; }
+[data-density="compact"] input, [data-density="compact"] select, [data-density="compact"] textarea { padding: 6px 9px; }
+/* Seitenleiste */
+[data-density="compact"] .sidebar { padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+[data-density="compact"] .side-head { padding: 2px 4px 6px; }
+[data-density="compact"] .btn-compose { margin: 0 2px 8px; padding: 7px; border-radius: 9px; }
+[data-density="compact"] .nav { margin-bottom: 6px; }
+[data-density="compact"] .nav-item { gap: 8px; padding: 3px 10px; min-height: 26px; border-radius: 6px; }
+[data-density="compact"] .acc-folders .nav-item { min-height: 24px; padding-top: 2px; padding-bottom: 2px; }
+[data-density="compact"] .nav-item .icon { width: 15px; height: 15px; }
+[data-density="compact"] .acc { margin-top: 4px; padding-top: 4px; }
+[data-density="compact"] .acc-head { padding: 2px 4px 2px 2px; }
+/* Spaltenköpfe und Liste */
+[data-density="compact"] .pane-head { padding: 6px 10px 4px; min-height: 42px; }
+[data-density="compact"] .pane-title h1 { font-size: 1.02rem; }
+[data-density="compact"] .search { margin: 0 10px 6px; border-radius: 8px; }
+[data-density="compact"] .search input { padding: 5px 0; }
+[data-density="compact"] .msg-item { gap: 8px; padding: 5px 10px 5px 14px; }
+[data-density="compact"] .msg-item .avatar { width: 26px; height: 26px; font-size: .75em; align-self: center; }
+[data-density="compact"] .msg-item .row3 { display: none; }
+[data-density="compact"] .row1 .date { font-size: .78em; }
+[data-density="compact"] .row2 .subject { font-size: .95em; }
+/* Lesebereich */
+[data-density="compact"] .reader-toolbar { padding: 4px 8px; min-height: 42px; }
+[data-density="compact"] .reader-scroll { padding: 12px 16px 24px; }
+[data-density="compact"] .subject-line, [data-density="compact"] .reader-scroll > h1 { font-size: 1.15rem; margin-bottom: 10px; }
+[data-density="compact"] .meta { gap: 10px; margin-bottom: 10px; }
+[data-density="compact"] .avatar.big { width: 36px; height: 36px; }
+[data-density="compact"] .att-list > a { padding: 5px 10px; }
+[data-density="compact"] .banner { padding: 7px 10px; }
+/* Verfassen */
+[data-density="compact"] .compose { width: 600px; }
+[data-density="compact"] .field-row { min-height: 34px; padding: 0 10px; }
+[data-density="compact"] .field-row > input, [data-density="compact"] .field-row > select { padding: 5px 0; }
+[data-density="compact"] .compose-foot { padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); }
+/* Einstellungen und Karten */
+[data-density="compact"] .settings { gap: 14px; padding: 0 14px 30px; }
+[data-density="compact"] .settings-tabs { width: 176px; }
+[data-density="compact"] .card { padding: 12px 14px; margin-bottom: 10px; }
+[data-density="compact"] .field { margin-bottom: 8px; }
+[data-density="compact"] .table td, [data-density="compact"] .table th { padding-top: 4px; padding-bottom: 4px; }
+[data-density="compact"] .popup-item { padding-top: 5px; padding-bottom: 5px; }
+
 /* ---------------------------------------------------------------- Smartphone: eine Spalte */
 @media (max-width: 760px) {
   .only-mobile { display: inline-flex !important; }
@@ -460,6 +508,9 @@ body.app { overflow: hidden; }
   .modal-backdrop { align-items: end; padding: 0; }
   .modal { max-width: none; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   input, select, textarea { font-size: 16px !important; } /* verhindert Zoom auf iOS */
+  [data-density="compact"] .msg-item { padding-top: 8px; padding-bottom: 8px; }
+  [data-density="compact"] .nav-item { min-height: 36px; }
+  [data-density="compact"] .icon-btn { width: 36px; height: 36px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
