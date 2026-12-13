@@ -81,12 +81,20 @@ function recipientInput(initial = [], placeholder = '') {
       value.pop(); draw(); changed();
     }
   });
-  input.addEventListener('blur', () => setTimeout(() => { commit(); sugg.hidden = true; }, 150));
+  // Beim Verlassen des Feldes übernehmen – aber nicht, wenn nur das Fenster den Fokus verliert (Alt+Tab)
+  input.addEventListener('blur', () => setTimeout(() => {
+    if (document.activeElement === input) return; // schon wieder im Feld – weitertippen lassen
+    sugg.hidden = true;
+    if (document.hasFocus()) commit();
+  }, 150));
   input.addEventListener('paste', () => setTimeout(() => { if (/[,;\n]/.test(input.value)) commit(); }, 0));
   draw();
   return {
     el: wrap,
-    get value() { commit(); return value; },
+    // Nur fertige Adressen – nie mitten im Tippen umwandeln (das Autospeichern liest das Feld laufend)
+    get value() { return [...value]; },
+    /** Für Senden/Schließen: angefangene Eingabe übernehmen. */
+    final() { commit(); return [...value]; },
     onChange(fn) { listeners.push(fn); },
     focus() { input.focus(); },
   };
@@ -385,21 +393,21 @@ function buildCompose(shell, draft) {
     }
   }
 
-  const collect = () => ({
+  const collect = (final = false) => ({
     ...fromValue(),
-    to: to.value, cc: cc.value, bcc: bcc.value,
+    to: final ? to.final() : to.value, cc: final ? cc.final() : cc.value, bcc: final ? bcc.final() : bcc.value,
     subject: subject.value,
     body_html: editorHtml(quill),
     signature_html: sigHtml,
     include_quote: includeQuote,
   });
 
-  const save = async () => {
+  const save = async (final = false) => {
     if (closed && !dirty) return;
     dirty = false;
     status.textContent = 'Speichert …';
     try {
-      saving = post(`/api/drafts/${draft.id}`, collect());
+      saving = post(`/api/drafts/${draft.id}`, collect(final));
       await saving;
       status.textContent = 'Gespeichert';
     } catch (e) {
@@ -420,7 +428,7 @@ function buildCompose(shell, draft) {
   drawSig();
 
   const isEmpty = () => {
-    const c = collect();
+    const c = collect(true);
     return !c.to.length && !c.cc.length && !c.bcc.length && !c.subject.trim() && !c.body_html && !(draft.attachments || []).length;
   };
 
@@ -430,7 +438,7 @@ function buildCompose(shell, draft) {
     if (draft.fresh && isEmpty() && !draft.ref_message_id) {
       post(`/api/drafts/${draft.id}/delete`).catch(() => {});
     } else if (dirty) {
-      await save();
+      await save(true);
       if (!silent) toast('Als Entwurf gespeichert.', 'info', 2500);
     }
     teardown();
@@ -461,7 +469,7 @@ function buildCompose(shell, draft) {
     teardown();
   }
   async function send() {
-    const data = collect();
+    const data = collect(true);
     if (!data.to.length && !data.cc.length && !data.bcc.length) { toast('Bitte mindestens einen Empfänger angeben.', 'error'); to.focus(); return; }
     if (!data.subject.trim() && !(await confirmDialog('Ohne Betreff senden?', 'Die Nachricht hat keinen Betreff.', { okLabel: 'Trotzdem senden' }))) return;
     if (isAi && pending && !(await confirmDialog('Freigeben und senden?', `Die von der KI vorbereitete Nachricht wird jetzt an ${data.to.concat(data.cc, data.bcc).map(addrText).join(', ')} gesendet.`, { okLabel: 'Senden' }))) return;
