@@ -1,4 +1,5 @@
 // MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
+import { signatureEditor } from './sigeditor.js';
 import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate } from './lib.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route } from './app.js';
 import { notifyState, setNotify } from './notify.js';
@@ -121,15 +122,14 @@ function accountForm(el, a) {
 
   const aliases = h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'Rechnungen <rechnung@beispiel.de>\ninfo@beispiel.de' },
     (v.aliases || []).map((x) => (x.name ? `${x.name} <${x.email}>` : x.email)).join('\n'));
-  const sigBox = h('div', { class: 'sig-editor' });
-  let sigQuill = null;
+  const sig = signatureEditor(v.signature_html || '');
   const result = h('div', { class: 'test-result' });
 
   const collect = () => {
     const d = {};
     for (const [k, input] of Object.entries(f)) d[k] = input.type === 'checkbox' ? input.checked : input.value;
     d.aliases = aliases.value;
-    d.signature_html = sigQuill ? (sigQuill.getText().trim() || sigQuill.root.querySelector('img') ? (sigQuill.getSemanticHTML?.() || sigQuill.root.innerHTML) : '') : v.signature_html;
+    d.signature_html = sig.getHtml();
     if (a) d.id = a.id;
     return d;
   };
@@ -185,7 +185,8 @@ function accountForm(el, a) {
       h('h3', null, 'Weitere Absenderadressen'),
       field('Aliase (eine Adresse pro Zeile)', aliases, 'Adressen, die über dasselbe Postfach laufen – z. B. info@ oder rechnung@. Beim Schreiben wählbar; Antworten gehen automatisch von der Adresse aus, an die die Nachricht ging. Der Mailserver muss das Senden mit diesen Adressen erlauben.'),
       h('h3', null, 'Signatur'),
-      sigBox,
+      h('p', { class: 'muted small' }, 'Steht unter jeder neuen Nachricht dieses Kontos. Ein hochgeladenes Logo wird in die Mail eingebettet – Empfänger sehen es ohne „Bilder nachladen“.'),
+      sig.el,
       result,
       h('div', { class: 'actions' },
         h('button', { class: 'btn', onclick: (e) => test(e.currentTarget) }, 'Verbindung testen'),
@@ -194,10 +195,6 @@ function accountForm(el, a) {
         !isNew ? h('button', { class: 'btn btn-danger-outline', onclick: del }, 'Konto entfernen') : null)),
     !isNew ? folderSettings(a) : null);
 
-  if (window.Quill) {
-    sigQuill = new window.Quill(sigBox, { theme: 'snow', placeholder: 'Signatur (optional)', modules: { toolbar: [['bold', 'italic', 'underline'], [{ color: [] }], ['link', 'image'], ['clean']] } });
-    if (v.signature_html) sigQuill.clipboard.dangerouslyPasteHTML(v.signature_html);
-  }
 }
 
 function folderSettings(a) {

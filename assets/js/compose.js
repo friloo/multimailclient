@@ -93,16 +93,30 @@ function recipientInput(initial = [], placeholder = '') {
 }
 
 // ---------------------------------------------------------------- Editor
+/** Inline-Stile statt CSS-Klassen – E-Mail-Programme kennen Quills Klassen nicht. Einmalig, für alle Editoren. */
+export function registerQuillFormats() {
+  const Quill = window.Quill;
+  if (!Quill || registerQuillFormats.done) return;
+  for (const p of ['attributors/style/align', 'attributors/style/background', 'attributors/style/color', 'attributors/style/direction']) {
+    try { Quill.register(Quill.import(p), true); } catch { /* ignorieren */ }
+  }
+  try {
+    const Font = Quill.import('attributors/style/font');
+    Font.whitelist = SIG_FONTS;
+    Quill.register(Font, true);
+    const Size = Quill.import('attributors/style/size');
+    Size.whitelist = SIG_SIZES;
+    Quill.register(Size, true);
+  } catch { /* ignorieren */ }
+  registerQuillFormats.done = true;
+}
+export const SIG_FONTS = ['Arial', 'Georgia', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Times New Roman', 'Courier New'];
+export const SIG_SIZES = ['11px', '12px', '13px', '16px', '18px', '22px'];
+
 function setupQuill(container) {
   const Quill = window.Quill;
   if (!Quill) return null;
-  if (!setupQuill.done) {
-    // Inline-Stile statt CSS-Klassen – E-Mail-Programme kennen Quills Klassen nicht
-    for (const p of ['attributors/style/align', 'attributors/style/background', 'attributors/style/color', 'attributors/style/font', 'attributors/style/direction']) {
-      try { Quill.register(Quill.import(p), true); } catch { /* ignorieren */ }
-    }
-    setupQuill.done = true;
-  }
+  registerQuillFormats();
   return new Quill(container, {
     theme: 'snow',
     placeholder: 'Ihre Nachricht …',
@@ -206,6 +220,27 @@ function buildCompose(shell, draft) {
     frame.addEventListener('load', () => { try { frame.style.height = Math.min(400, frame.contentDocument.documentElement.scrollHeight + 4) + 'px'; } catch { /* */ } });
   }
 
+  // Signatur als eigener Block unter dem Text – so bleibt ihr Layout (Tabellen, Logo) unangetastet
+  let sigHtml = draft.signature_html || '';
+  let sigRemoved = false;
+  const sigWrap = h('div', { class: 'compose-sig' });
+  const drawSig = () => {
+    const acc = accountById(fromValue().account_id);
+    if (sigHtml) {
+      const content = h('div', { class: 'compose-sig-content' });
+      content.innerHTML = sigHtml; // serverseitig bereinigt (HtmlSanitizer)
+      mount(sigWrap,
+        h('div', { class: 'compose-sig-head' },
+          h('span', { class: 'muted small' }, '-- Signatur'),
+          h('button', { type: 'button', class: 'link-btn small', title: 'Signatur aus dieser Nachricht entfernen', onclick: () => { sigHtml = ''; sigRemoved = true; drawSig(); markDirty(); } }, 'Entfernen')),
+        content);
+    } else if (acc?.signature_html) {
+      mount(sigWrap, h('button', { type: 'button', class: 'link-btn small', onclick: () => { sigHtml = acc.signature_html; sigRemoved = false; drawSig(); markDirty(); } }, '+ Signatur einfügen'));
+    } else {
+      mount(sigWrap);
+    }
+  };
+
   const drawAtts = () => mount(attList, (draft.attachments || []).map((a) => h('span', { class: 'att-chip' },
     icon('paperclip', 14), h('span', null, a.filename), h('small', null, formatSize(a.size)),
     h('button', { type: 'button', title: 'Entfernen', onclick: async () => {
@@ -252,6 +287,7 @@ function buildCompose(shell, draft) {
       ccRow, bccRow,
       h('div', { class: 'field-row' }, h('label', null, 'Betreff'), subject),
       editorBox,
+      sigWrap,
       attList,
       quoteBox),
     h('div', { class: 'compose-foot' },
@@ -266,11 +302,7 @@ function buildCompose(shell, draft) {
 
   const quill = setupQuill(editorBox);
   if (quill) {
-    let html = draft.body_html || '';
-    if (draft.fresh) {
-      const acc = accountById(draft.account_id);
-      if (acc?.signature_html) html += '<p><br></p><p>-- </p>' + acc.signature_html;
-    }
+    const html = draft.body_html || '';
     if (html) quill.clipboard.dangerouslyPasteHTML(html);
     quill.history.clear();
     quill.on('text-change', () => markDirty());
@@ -358,6 +390,7 @@ function buildCompose(shell, draft) {
     to: to.value, cc: cc.value, bcc: bcc.value,
     subject: subject.value,
     body_html: editorHtml(quill),
+    signature_html: sigHtml,
     include_quote: includeQuote,
   });
 
@@ -378,7 +411,13 @@ function buildCompose(shell, draft) {
   function markDirty() { dirty = true; status.textContent = ''; autosave(); }
   [to, cc, bcc].forEach((r) => r.onChange(markDirty));
   subject.addEventListener('input', markDirty);
-  from.addEventListener('change', markDirty);
+  from.addEventListener('change', () => {
+    // Anderes Konto → dessen Signatur, solange sie nicht bewusst entfernt wurde
+    if (!sigRemoved) sigHtml = accountById(fromValue().account_id)?.signature_html || '';
+    drawSig();
+    markDirty();
+  });
+  drawSig();
 
   const isEmpty = () => {
     const c = collect();

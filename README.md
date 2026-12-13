@@ -59,7 +59,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 
 ### ✍️ Schreiben
 - **Komfortabler Editor** mit Formatierung, Listen, Zitaten, Links und Bildern
-- **Signatur je Konto**, Absenderwahl beim Schreiben
+- **Signatur je Konto** – visuell oder als HTML, mit **Logo-Upload**; Logo wird eingebettet mitgeschickt
 - **Aliase** – weitere Absenderadressen je Konto (info@, rechnung@ …)
 - Antworten, Allen antworten, Weiterleiten – mit Zitat
 - Anhänge per Knopf oder **Drag & Drop**
@@ -250,6 +250,20 @@ Ein Klick auf die Meldung öffnet die Mail. Die Zahl ungelesener Mails steht au�
 > [!NOTE]
 > Benachrichtigungen brauchen HTTPS. Auf dem iPhone funktionieren sie nur, wenn MultiMailClient als Web-App zum
 > Home-Bildschirm hinzugefügt wurde.
+
+### Signatur mit Logo
+
+Unter *Einstellungen → Konten → (Konto) → Signatur*:
+
+- **Visuell** – Schriftart, Größe, Farben, Ausrichtung und Links wie in einer Textverarbeitung.
+- **Logo hochladen** – PNG, JPG, GIF, WebP oder SVG. Das Bild wird im Browser verkleinert und beim Senden **in die Mail
+  eingebettet**: Empfänger sehen es sofort, ohne „Bilder nachladen“, und kein Server wird dafür abgefragt.
+  Ein Klick aufs Logo stellt Breite und Link (z. B. zur eigenen Website) ein.
+- **HTML** – für fertige Signaturen, etwa aus einem Signatur-Generator; mit Vorschau. Signaturen mit Tabellen-Layout
+  bleiben dort, weil der visuelle Editor Tabellen nicht darstellen kann.
+
+Beim Schreiben steht die Signatur als eigener Block unter dem Text. Sie wechselt mit dem Absenderkonto und lässt
+sich für eine einzelne Nachricht entfernen.
 
 ### Mehrere Absenderadressen (Aliase)
 

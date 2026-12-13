@@ -176,7 +176,11 @@ final class Accounts
             }
         }
         if (isset($d['signature_html'])) {
-            $d['signature_html'] = (new HtmlSanitizer())->sanitize((string) $d['signature_html'], ['allow_remote' => true])['html'];
+            try {
+                $d['signature_html'] = Drafts::cleanSignature((string) $d['signature_html']);
+            } catch (\InvalidArgumentException $e) {
+                $errors[] = $e->getMessage();
+            }
         }
         if ($isNew) {
             $d['name'] = ($d['name'] ?? '') !== '' ? $d['name'] : ($d['email'] ?? 'Konto');

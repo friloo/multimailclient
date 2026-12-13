@@ -67,6 +67,7 @@ final class Drafts
         ];
         if ($withBody) {
             $out['body_html'] = (string) $d['body_html'];
+            $out['signature_html'] = (string) ($d['signature_html'] ?? '');
         }
         return $out;
     }
@@ -180,6 +181,9 @@ final class Drafts
             $first = Accounts::all(true)[0] ?? null;
             $data['account_id'] = $first !== null ? (int) $first['id'] : null;
         }
+        if ($data['account_id'] !== null) {
+            $data['signature_html'] = (string) (Accounts::find((int) $data['account_id'])['signature_html'] ?? '');
+        }
 
         $id = $db->insert('drafts', $data);
         foreach ($forwardAttachments as [$name, $mime, $bytes]) {
@@ -212,6 +216,9 @@ final class Drafts
         }
         if (array_key_exists('body_html', $in)) {
             $upd['body_html'] = self::cleanHtml((string) $in['body_html']);
+        }
+        if (array_key_exists('signature_html', $in)) {
+            $upd['signature_html'] = self::cleanSignature((string) $in['signature_html']);
         }
         if (array_key_exists('include_quote', $in)) {
             $upd['include_quote'] = filter_var($in['include_quote'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
@@ -266,6 +273,45 @@ final class Drafts
             }
         }
         return $list;
+    }
+
+    /** Größe einer Signatur samt eingebettetem Logo (data:-Bild) begrenzen. */
+    public const SIGNATURE_MAX = 1048576;
+
+    public static function cleanSignature(string $html): string
+    {
+        if (strlen($html) > self::SIGNATURE_MAX) {
+            throw new \InvalidArgumentException('Die Signatur ist zu groß (höchstens 1 MB samt Logo).');
+        }
+        return trim((new HtmlSanitizer())->sanitize($html, ['allow_remote' => true])['html']);
+    }
+
+    /**
+     * Der Editor schreibt jede Zeile als <p> ohne Abstand. Mail-Programme setzen sonst eine Leerzeile
+     * dazwischen – daher margin:0 direkt an jeden Absatz (Inline-Stile verstehen alle Programme).
+     */
+    public static function tightParagraphs(string $html): string
+    {
+        return preg_replace_callback('/<p\b([^>]*)>/i', static function ($m) {
+            $attrs = $m[1];
+            if (preg_match('/\sstyle\s*=\s*"([^"]*)"/i', $attrs, $st)) {
+                if (preg_match('/(^|;)\s*margin(-top|-bottom)?\s*:/i', $st[1])) {
+                    return $m[0];
+                }
+                $style = rtrim(trim($st[1]), ';');
+                return '<p' . str_replace($st[0], ' style="margin:0' . ($style !== '' ? ';' . $style : '') . '"', $attrs) . '>';
+            }
+            return '<p style="margin:0"' . $attrs . '>';
+        }, $html) ?? $html;
+    }
+
+    /** Signatur unter dem Text, mit dem üblichen Trenner „-- “. */
+    public static function signatureBlock(string $sig): string
+    {
+        if (trim(HtmlToText::convert($sig, false)) === '' && !str_contains($sig, '<img')) {
+            return '';
+        }
+        return '<br><div class="mmc-signature">-- <br>' . $sig . '</div>';
     }
 
     private static function cleanHtml(string $html): string
@@ -378,7 +424,7 @@ final class Drafts
             $b->subject = (string) $d['subject'];
             $body = (string) $d['body_html'];
             $b->html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.5;">'
-                . $body . self::quoteHtml($d) . '</div></body></html>';
+                . self::tightParagraphs($body . self::signatureBlock((string) ($d['signature_html'] ?? ''))) . self::quoteHtml($d) . '</div></body></html>';
             $b->embedDataImages();
 
             if ($d['ref_message_id']) {

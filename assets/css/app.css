@@ -650,3 +650,50 @@ body.lb-open { overflow: hidden; }
   .lb-nav { top: auto; bottom: 16px; transform: none; background: rgba(15, 23, 42, .7); }
   .lb-meta { display: none; }
 }
+
+/* Signatur-Editor */
+.sig-wrap { margin-bottom: 12px; }
+.sig-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg-btn { border: 0; background: transparent; color: var(--text); padding: 5px 12px; font: inherit; font-size: .85em; cursor: pointer; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--border); }
+.seg-btn.active { background: var(--primary); color: #fff; }
+.seg-btn:disabled { opacity: .5; cursor: default; }
+.sig-editor .ql-editor { min-height: 120px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; }
+.sig-editor .ql-editor img { cursor: pointer; }
+.sig-editor .ql-editor img.sig-selected { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sig-img-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--hover); font-size: .9em; }
+.sig-img-bar label { display: inline-flex; align-items: center; gap: 6px; }
+.sig-img-bar input[type="range"] { width: 140px; }
+.sig-img-w { min-width: 48px; }
+.sig-img-link { flex: 1; min-width: 200px; }
+.sig-img-link input { flex: 1; min-width: 0; }
+.sig-source { width: 100%; box-sizing: border-box; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.45; min-height: 160px; resize: vertical; }
+.sig-preview-label { margin: 8px 0 4px; }
+.sig-preview { width: 100%; height: 180px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+/* Schrift- und Größenauswahl mit Beschriftung (Quill kennt nur seine Standardwerte) */
+.sig-editor .ql-picker.ql-font { width: 140px; }
+.sig-editor .ql-picker.ql-font .ql-picker-label::before, .sig-editor .ql-picker.ql-font .ql-picker-item::before { content: 'Arial'; }
+.sig-editor .ql-picker.ql-font [data-value="Georgia"]::before { content: 'Georgia'; font-family: Georgia; }
+.sig-editor .ql-picker.ql-font [data-value="Verdana"]::before { content: 'Verdana'; font-family: Verdana; }
+.sig-editor .ql-picker.ql-font [data-value="Tahoma"]::before { content: 'Tahoma'; font-family: Tahoma; }
+.sig-editor .ql-picker.ql-font [data-value="Trebuchet MS"]::before { content: 'Trebuchet MS'; font-family: 'Trebuchet MS'; }
+.sig-editor .ql-picker.ql-font [data-value="Times New Roman"]::before { content: 'Times New Roman'; font-family: 'Times New Roman'; }
+.sig-editor .ql-picker.ql-font [data-value="Courier New"]::before { content: 'Courier New'; font-family: 'Courier New'; }
+.sig-editor .ql-picker.ql-size .ql-picker-label::before, .sig-editor .ql-picker.ql-size .ql-picker-item::before { content: 'Normal'; }
+.sig-editor .ql-picker.ql-size [data-value="11px"]::before { content: 'Sehr klein'; font-size: 11px; }
+.sig-editor .ql-picker.ql-size [data-value="12px"]::before { content: 'Klein'; font-size: 12px; }
+.sig-editor .ql-picker.ql-size [data-value="16px"]::before { content: 'Groß'; font-size: 16px; }
+.sig-editor .ql-picker.ql-size [data-value="18px"]::before { content: 'Größer'; font-size: 18px; }
+.sig-editor .ql-picker.ql-size [data-value="22px"]::before { content: 'Sehr groß'; font-size: 22px; }
+
+/* Signatur im Verfassen-Fenster */
+.compose-sig { padding: 0 12px; }
+.compose-sig:empty { display: none; }
+.compose-sig > .link-btn { margin: 4px 0 8px; }
+.compose-sig-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 4px; }
+.compose-sig-content { padding: 8px 12px; border-left: 3px solid var(--border); margin-bottom: 8px; font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.5; overflow-x: auto; pointer-events: none; }
+.compose-sig-content p { margin: 0; }
+.compose-sig-content img { max-width: 100%; height: auto; }
+[data-theme="dark"] .compose-sig-content { background: #fff; color: #1e293b; border-radius: 6px; }
+@media (prefers-color-scheme: dark) { [data-theme="auto"] .compose-sig-content { background: #fff; color: #1e293b; border-radius: 6px; } }
