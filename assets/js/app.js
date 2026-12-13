@@ -286,6 +286,7 @@ function startSyncLoop() {
 // ---------------------------------------------------------------- Tastenkürzel
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.body.classList.contains('lb-open')) return;
   const t = e.target;
   if (t.closest && (t.closest('input, textarea, select, [contenteditable="true"], .ql-editor, .modal, .compose'))) return;
   const r = state.route;

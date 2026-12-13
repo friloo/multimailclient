@@ -52,7 +52,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Benachrichtigungen** bei neuen Mails, Anzahl ungelesener Mails im Tab-Titel
 - **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
 - ✨ **Zusammenfassen** und **Antwortvorschläge** mit Claude
-- Anhänge sicher herunterladen, Bilder und PDF als Vorschau
+- Anhänge sicher herunterladen, **PDF und Bilder in einer Vorschau** direkt über dem Postfach (mit ← → blättern)
 
 </td>
 <td width="50%" valign="top">

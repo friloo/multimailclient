@@ -6,6 +6,7 @@ import {
 import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark, toggleDensity, drawDensityBtn } from './app.js';
 import { openCompose } from './compose.js';
 import { openRuleEditor } from './settings.js';
+import { canPreview, openLightbox } from './lightbox.js';
 
 const list = { items: [], total: 0, offset: 0, loading: false, selected: new Set(), key: '', abort: null };
 let current = null;
@@ -127,7 +128,8 @@ function pumpIcons() {
 
 function iconDomain(email) {
   const d = String(email || '').toLowerCase().split('@')[1] || '';
-  if (!state.settings.sender_icons || !/^[a-z0-9.-]+\.[a-z]{2,63}$/.test(d) || FREEMAIL.has(d) || noIcon.has(d)) return null;
+  if (!state.settings.sender_icons || !/^[a-z0-9.-]+\.[a-z]{2,63}$/.test(d) || FREEMAIL.has(d) || noIcon.has(d)
+    || /\.(local|localhost|internal|lan|home|test|example|invalid)$/.test(d)) return null; // wie Favicons::domain()
   return d;
 }
 
@@ -379,13 +381,21 @@ function renderReader() {
   if (d.has_html) body.append(mailFrame(d));
   else body.append(linkifyText(d.text || '', (to) => openCompose({ to })));
 
+  const partUrl = (a) => `${BASE}/message/${d.id}/part/${a.part}`;
+  const previews = d.attachments.filter((a) => canPreview(a.mime));
   const atts = d.attachments.length ? h('div', { class: 'attachments' },
     h('div', { class: 'att-head' }, icon('paperclip', 16), `${d.attachments.length} Anhang/Anhänge`),
     h('div', { class: 'att-list' }, d.attachments.map((a) => {
-      const viewable = /^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/.test(a.mime);
+      const viewable = canPreview(a.mime);
+      const pdfTab = !viewable && a.mime === 'application/pdf';
       return h('a', {
-        class: 'att', href: `${BASE}/message/${d.id}/part/${a.part}${viewable ? '?inline=1' : ''}`, target: viewable ? '_blank' : null, rel: 'noopener',
-        title: a.filename,
+        class: 'att', href: partUrl(a) + (viewable || pdfTab ? '?inline=1' : ''), target: pdfTab ? '_blank' : null, rel: 'noopener',
+        title: viewable ? `${a.filename} – Vorschau öffnen` : a.filename,
+        onclick: viewable ? (e) => {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return; // Strg-/Mittelklick: neuer Tab wie gewohnt
+          e.preventDefault();
+          openLightbox(previews.map((p) => ({ name: p.filename, mime: p.mime, size: p.size, url: partUrl(p) + '?inline=1' })), previews.indexOf(a));
+        } : null,
       }, icon(a.mime.startsWith('image/') ? 'image' : 'file', 20), h('span', { class: 'att-name' }, a.filename), h('small', null, formatSize(a.size)));
     }))) : null;
 
