@@ -618,3 +618,11 @@ body.app { overflow: hidden; }
   .cond-row { grid-template-columns: 1fr 1fr auto; }
   .cond-row input { grid-column: 1 / 3; }
 }
+
+/* ---------------------------------------------------------------- Absender-Logos */
+.avatar { position: relative; overflow: hidden; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 18%; background: #fff; opacity: 0; transition: opacity .15s; }
+.avatar.has-logo::after { content: ''; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .12); pointer-events: none; }
+.avatar.has-logo img { opacity: 1; }
+[data-theme="dark"] .avatar.has-logo img { background: #f1f5f9; }
+@media (prefers-color-scheme: dark) { [data-theme="auto"] .avatar.has-logo img { background: #f1f5f9; } }

@@ -146,6 +146,7 @@ final class Kernel
         $r->post('/api/folders/{id:\d+}/settings', [$mail, 'folderSettings']);
         $r->get('/api/unsubscribes', [$mail, 'unsubscribes']);
         $r->get('/message/{id:\d+}/html', [$mail, 'html']);
+        $r->get('/favicon/{domain:[A-Za-z0-9.-]+}', [$mail, 'favicon']);
         $r->get('/message/{id:\d+}/part/{part:[0-9.]+}', [$mail, 'part']);
         $r->get('/message/{id:\d+}/source', [$mail, 'source']);
 

@@ -138,6 +138,7 @@ final class SettingsController
             'sync_interval' => static fn ($v) => max(30, min(3600, (int) $v)),
             'theme' => static fn ($v) => in_array($v, ['auto', 'light', 'dark'], true) ? $v : 'auto',
             'density' => static fn ($v) => $v === 'compact' ? 'compact' : 'comfortable',
+            'sender_icons' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'page_size' => static fn ($v) => max(10, min(200, (int) $v)),
             'ai_unsubscribe_mailto' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'privacy_url' => static fn ($v) => preg_match('#^https?://#i', (string) $v) ? mb_substr((string) $v, 0, 500) : '',

@@ -50,6 +50,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Mehrfachauswahl für Stapelaktionen
 - **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren
 - **Benachrichtigungen** bei neuen Mails, Anzahl ungelesener Mails im Tab-Titel
+- **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
 - ✨ **Zusammenfassen** und **Antwortvorschläge** mit Claude
 - Anhänge sicher herunterladen, Bilder und PDF als Vorschau
 
@@ -217,6 +218,10 @@ Unter *Einstellungen → Allgemein*:
   <kbd>d</kbd>. Auf dem Smartphone bleiben die Tippflächen trotzdem groß genug.
 - **Externe Bilder** – standardmäßig blockiert (Schutz vor Tracking-Pixeln), pro Mail oder pro Absender freischaltbar.
   Blockierte Bilder erscheinen als ruhige graue Fläche statt als „kaputtes Bild“.
+- **Logos der Absender** – statt der Initialen zeigt die Liste das Website-Symbol der Absender-Domain
+  (bei `rechnung@druckerei.de` also das Symbol von `druckerei.de`). Ihr Server holt es einmal ab und merkt es sich
+  30 Tage; Ihr Browser fragt nie bei fremden Seiten an. Adressen von Gmail, GMX, Outlook & Co. bekommen bewusst kein
+  Logo – das wäre ja nicht die Person. Abschaltbar mit *Logos der Absender anzeigen*.
 
 ### Filterregeln
 
@@ -427,6 +432,7 @@ IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Ma
 | Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge) | nur auf Knopfdruck, nur mit eigenem Schlüssel |
 | Ihr KI-Assistent (MCP) | was das Token erlaubt | nur wenn Sie ein Token erzeugt haben |
 | Absender von Newslettern | die Abmeldung | nur wenn Sie oder die KI abbestellen |
+| Websites der Absender-Domains | Abruf des Website-Symbols durch Ihren Server (ohne Mailadresse) | einmal je Domain und Monat, abschaltbar |
 
 Sonst verlässt nichts Ihren Server. Externe Bilder in Mails bleiben blockiert, bis Sie sie freigeben.
 

@@ -99,6 +99,7 @@ final class AppController
             'sync_interval' => (int) $s['sync_interval'],
             'theme' => $s['theme'],
             'density' => $s['density'] === 'compact' ? 'compact' : 'comfortable',
+            'sender_icons' => (bool) ($s['sender_icons'] ?? true),
             'page_size' => (int) $s['page_size'],
             'ai_unsubscribe_mailto' => (bool) $s['ai_unsubscribe_mailto'],
             'privacy_url' => (string) $s['privacy_url'],

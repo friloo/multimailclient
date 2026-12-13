@@ -13,24 +13,47 @@ final class SafeHttp
     /** @return array{status: int, body: string} */
     public static function request(string $method, string $url, ?string $body = null, array $headers = [], int $maxRedirects = 3): array
     {
+        $r = self::send($method, $url, $body, $headers, $maxRedirects, 2 * 1024 * 1024, 8, 15);
+        return ['status' => $r['status'], 'body' => mb_substr($r['body'], 0, 2000)];
+    }
+
+    /**
+     * GET mit ungekürztem (binärem) Inhalt, für kleine Dateien wie Favicons.
+     * @return array{status: int, body: string, type: string, url: string}
+     */
+    public static function fetch(string $url, int $maxBytes = 262144, int $timeout = 6, array $headers = []): array
+    {
+        return self::send('GET', $url, null, $headers, 3, $maxBytes, min(4, $timeout), $timeout);
+    }
+
+    /** @return array{status: int, body: string, type: string, url: string} */
+    private static function send(string $method, string $url, ?string $body, array $headers, int $maxRedirects, int $maxBytes, int $connectTimeout, int $timeout): array
+    {
         if (!function_exists('curl_init')) {
             throw new \RuntimeException('Die PHP-Erweiterung „curl“ fehlt.');
         }
         for ($i = 0; $i <= $maxRedirects; $i++) {
             [$host, $port, $ip] = self::validate($url);
             $ch = curl_init($url);
+            $buf = '';
             $opts = [
                 CURLOPT_CUSTOMREQUEST => $method,
-                CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_FOLLOWLOCATION => false,
-                CURLOPT_CONNECTTIMEOUT => 8,
-                CURLOPT_TIMEOUT => 15,
+                CURLOPT_CONNECTTIMEOUT => $connectTimeout,
+                CURLOPT_TIMEOUT => $timeout,
                 CURLOPT_SSL_VERIFYPEER => true,
                 CURLOPT_SSL_VERIFYHOST => 2,
                 CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; MultiMailClient)',
                 CURLOPT_RESOLVE => [$host . ':' . $port . ':' . (str_contains($ip, ':') ? '[' . $ip . ']' : $ip)],
                 CURLOPT_HTTPHEADER => $headers,
-                CURLOPT_MAXFILESIZE => 2 * 1024 * 1024,
+                // Größe beim Empfang begrenzen (Content-Length kann fehlen oder lügen)
+                CURLOPT_WRITEFUNCTION => static function ($ch, string $chunk) use (&$buf, $maxBytes): int {
+                    if (strlen($buf) + strlen($chunk) > $maxBytes) {
+                        return 0;
+                    }
+                    $buf .= $chunk;
+                    return strlen($chunk);
+                },
             ];
             if (defined('CURLOPT_PROTOCOLS_STR')) {
                 $opts[CURLOPT_PROTOCOLS_STR] = 'https';
@@ -41,13 +64,15 @@ final class SafeHttp
                 $opts[CURLOPT_POSTFIELDS] = $body;
             }
             curl_setopt_array($ch, $opts);
-            $resp = curl_exec($ch);
+            $ok = curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             $location = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+            $type = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+            $errno = curl_errno($ch);
             $err = curl_error($ch);
             curl_close($ch);
-            if ($resp === false) {
-                throw new \RuntimeException('Gegenstelle nicht erreichbar: ' . $err);
+            if ($ok === false) {
+                throw new \RuntimeException($errno === CURLE_WRITE_ERROR ? 'Antwort zu groß.' : 'Gegenstelle nicht erreichbar: ' . $err);
             }
             if ($status >= 300 && $status < 400 && $location !== '') {
                 $url = $location;
@@ -57,7 +82,7 @@ final class SafeHttp
                 }
                 continue;
             }
-            return ['status' => $status, 'body' => mb_substr((string) $resp, 0, 2000)];
+            return ['status' => $status, 'body' => $buf, 'type' => $type, 'url' => $url];
         }
         throw new \RuntimeException('Zu viele Weiterleitungen.');
     }

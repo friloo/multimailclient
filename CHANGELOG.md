@@ -16,6 +16,7 @@ Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PAT
 - Benachrichtigungen bei neuen Mails im Browser, ungelesene Mails im Tab-Titel
 - Weitere Absenderadressen (Aliase) je Konto; Antworten gehen von der angeschriebenen Adresse aus
 - Farbschema „Wie System“ folgt jetzt überall dem Betriebssystem (vorher war nur die Mail im Lesebereich dunkel)
+- Logos der Absender: das Website-Symbol der Absender-Domain statt Initialen, vom eigenen Server geladen und zwischengespeichert, abschaltbar
 - Knopf für die kompakte Ansicht in der Nachrichtenliste, ruhiger Platzhalter für blockierte Bilder
 - Zwei-Faktor-Anmeldung, Protokoll, Installationsassistent
 - Selbst-Aktualisierung mit Kanalwahl, Wartungsmodus und automatischen Migrationen

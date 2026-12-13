@@ -98,6 +98,54 @@ function drawItems() {
   updateBulkbar();
 }
 
+// ---------------------------------------------------------------- Avatare
+// Freemail-Anbieter zeigen Initialen – das Logo des Anbieters sagt nichts über die Person (Liste wie auf dem Server)
+const FREEMAIL = new Set(['gmail.com', 'googlemail.com', 'gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch', 'gmx.com', 'web.de', 't-online.de', 'magenta.de',
+  'outlook.com', 'outlook.de', 'hotmail.com', 'hotmail.de', 'live.com', 'live.de', 'msn.com', 'yahoo.com', 'yahoo.de', 'icloud.com', 'me.com',
+  'mac.com', 'aol.com', 'aol.de', 'posteo.de', 'posteo.net', 'mailbox.org', 'freenet.de', 'arcor.de', 'online.de', 'mail.de', 'email.de',
+  'vodafone.de', 'kabelmail.de', 'proton.me', 'protonmail.com', 'protonmail.ch', 'pm.me', 'tutanota.com', 'tutanota.de', 'tuta.io', 'tuta.com',
+  'zoho.com', 'yandex.com', 'mail.ru', 'gmx.li', 'bluewin.ch', 'a1.net']);
+const noIcon = new Set();
+// Höchstens drei Logos gleichzeitig laden: ein unbekanntes Logo holt der Server erst ab (kann Sekunden dauern)
+const iconQueue = [];
+let iconActive = 0;
+function queueIcon(img, src) {
+  iconQueue.push([img, src]);
+  pumpIcons();
+}
+function pumpIcons() {
+  while (iconActive < 3 && iconQueue.length) {
+    const [img, src] = iconQueue.shift();
+    if (!img.isConnected) continue;
+    iconActive++;
+    const done = () => { iconActive--; pumpIcons(); };
+    img.addEventListener('load', done, { once: true });
+    img.addEventListener('error', done, { once: true });
+    img.src = src;
+  }
+}
+
+function iconDomain(email) {
+  const d = String(email || '').toLowerCase().split('@')[1] || '';
+  if (!state.settings.sender_icons || !/^[a-z0-9.-]+\.[a-z]{2,63}$/.test(d) || FREEMAIL.has(d) || noIcon.has(d)) return null;
+  return d;
+}
+
+/** Runder Avatar: Initialen, darüber – sobald geladen – das Logo der Absender-Domain. */
+function avatarEl(email, name, colorKey, extra = '') {
+  const el = h('div', { class: 'avatar' + (extra ? ' ' + extra : ''), style: { background: colorFor(colorKey || email || name) } }, initials(name));
+  const domain = iconDomain(email);
+  if (domain) {
+    const img = h('img', { alt: '', decoding: 'async', referrerpolicy: 'no-referrer' });
+    img.addEventListener('load', () => { if (img.naturalWidth > 1) el.classList.add('has-logo'); else img.remove(); });
+    img.addEventListener('error', () => { noIcon.add(domain); img.remove(); });
+    el.append(img);
+    // erst einreihen, wenn das Element im Dokument hängt
+    queueMicrotask(() => queueIcon(img, `${BASE}/favicon/${domain}`));
+  }
+  return el;
+}
+
 function itemEl(m) {
   const unified = !state.route.folderId;
   const sentView = m.folder_role === 'sent' || state.route.view === 'sent';
@@ -117,7 +165,7 @@ function itemEl(m) {
   },
   unified && m.account_color ? h('span', { class: 'acc-bar', style: { background: m.account_color }, title: m.account_name }) : null,
   h('label', { class: 'sel', onclick: (e) => e.stopPropagation() }, cb),
-  h('div', { class: 'avatar', style: { background: colorFor(m.from_email || who) } }, initials(who.replace(/^An: /, ''))),
+  avatarEl(sentView ? (m.to[0]?.email || '') : m.from_email, who.replace(/^An: /, ''), m.from_email || who),
   h('div', { class: 'msg-main' },
     h('div', { class: 'row1' }, h('span', { class: 'from' }, who), h('span', { class: 'date', title: formatFullDate(m.date) }, formatListDate(m.received_at))),
     h('div', { class: 'row2' },
@@ -346,7 +394,7 @@ function renderReader() {
     h('div', { class: 'reader-scroll' },
       h('h1', { class: 'subject' }, d.subject || '(kein Betreff)'),
       h('div', { class: 'meta' },
-        h('div', { class: 'avatar big', style: { background: colorFor(d.from.email) } }, initials(d.from.name || d.from.email)),
+        avatarEl(d.from.email, d.from.name || d.from.email, d.from.email, 'big'),
         h('div', { class: 'meta-main' },
           h('div', { class: 'from-line' },
             h('strong', null, d.from.name || d.from.email),

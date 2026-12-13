@@ -10,6 +10,7 @@ use App\Core\Response;
 use App\Core\Session;
 use App\Core\Settings;
 use App\Mail\Accounts;
+use App\Mail\Favicons;
 use App\Mail\Folders;
 use App\Mail\HtmlSanitizer;
 use App\Mail\MailService;
@@ -46,6 +47,22 @@ final class MailController
             }
         }
         return Response::json(['max_id' => $maxId, 'items' => $items]);
+    }
+
+    /** Absender-Logo (Favicon der Domain), über den Server geholt und zwischengespeichert. */
+    public function favicon(Request $req): Response
+    {
+        Session::release();
+        @set_time_limit(30);
+        $domain = Favicons::domain((string) $req->param('domain'));
+        $icon = ($domain !== null && Settings::get('sender_icons', true)) ? Favicons::get($domain) : null;
+        if ($icon === null) {
+            return Response::text('', 404)->header('Cache-Control', 'private, max-age=86400');
+        }
+        return Response::file($icon['path'], $icon['mime'])
+            ->header('Cache-Control', 'private, max-age=604800')
+            ->header('Content-Security-Policy', "default-src 'none'; sandbox")
+            ->header('X-Content-Type-Options', 'nosniff');
     }
 
     /** Abgleich mit Zeitbudget. Body: { account_id?, folder_id?, force? } */

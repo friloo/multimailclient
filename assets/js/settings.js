@@ -232,6 +232,7 @@ async function generalTab(el) {
   theme.addEventListener('change', () => { document.documentElement.dataset.theme = theme.value; });
   const images = h('select', null, [['block', 'Blockieren (empfohlen)'], ['allow', 'Immer laden']].map(([v, l]) => h('option', { value: v, selected: s.images_default === v }, l)));
   const markRead = h('input', { type: 'checkbox', checked: s.mark_read_on_open });
+  const senderIcons = h('input', { type: 'checkbox', checked: s.sender_icons });
   const interval = h('input', { type: 'number', min: 30, max: 3600, value: s.sync_interval });
   const pageSize = h('input', { type: 'number', min: 10, max: 200, value: s.page_size });
   const tz = h('input', { type: 'text', value: s.timezone });
@@ -243,6 +244,7 @@ async function generalTab(el) {
       field('Darstellungsdichte', density, 'Kompakt verkleinert Abstände, Schrift und Spalten. Umschalten jederzeit mit der Taste „d“.'),
       field('Externe Bilder in HTML-Mails', images, 'Blockieren verhindert Tracking-Pixel. Pro Absender freischaltbar.'),
       check('Nachrichten beim Öffnen als gelesen markieren', markRead),
+      check('Logos der Absender anzeigen', senderIcons, 'Zeigt das Website-Symbol (Favicon) der Absender-Domain statt der Initialen – nicht bei Gmail, GMX & Co. Der Server holt es einmal ab und speichert es; Ihr Browser kontaktiert keine fremden Seiten.'),
       field('Nachrichten pro Seite', pageSize)),
     notifyCard(),
     card('Abruf',
@@ -255,7 +257,7 @@ async function generalTab(el) {
     h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: async () => {
       try {
         const r = await post('/api/settings', {
-          theme: theme.value, density: density.value, images_default: images.value, mark_read_on_open: markRead.checked, sync_interval: Number(interval.value),
+          theme: theme.value, density: density.value, images_default: images.value, mark_read_on_open: markRead.checked, sender_icons: senderIcons.checked, sync_interval: Number(interval.value),
           page_size: Number(pageSize.value), timezone: tz.value, mail_cache_mb: Number(cache.value), privacy_url: privacy.value,
         });
         state.settings = r.settings; applyTheme(); toast('Gespeichert.', 'success');
