@@ -42,15 +42,18 @@ final class HtmlSanitizer
     ];
 
     private int $blockedImages = 0;
+
+    public const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
     private array $opts = [];
 
     /**
-     * @param array{allow_remote?: bool, cid_resolver?: callable(string): ?string} $opts
+     * @param array{allow_remote?: bool, cid_resolver?: callable(string): ?string, placeholder?: bool} $opts
+     *        placeholder: blockierte Bilder bekommen ein transparentes Pixel (Anzeige im Lesebereich)
      * @return array{html: string, css: string, blocked_images: int}
      */
     public function sanitize(string $html, array $opts = []): array
     {
-        $this->opts = $opts + ['allow_remote' => false, 'cid_resolver' => null];
+        $this->opts = $opts + ['allow_remote' => false, 'cid_resolver' => null, 'placeholder' => false];
         $this->blockedImages = 0;
 
         if (trim($html) === '') {
@@ -205,10 +208,29 @@ final class HtmlSanitizer
             }
         }
         if ($tag === 'img' && !isset($keep['src'])) {
+            // Ruhiger Platzhalter statt „kaputtes Bild“: transparentes Pixel, Größe bleibt, Hinweis per CSS
             $el->setAttribute('data-mmc-blocked', '1');
-            if (!isset($keep['alt'])) {
-                $el->setAttribute('alt', '');
+            if ($this->opts['placeholder']) {
+                $el->setAttribute('src', self::BLANK_GIF);
+                // Das transparente Pixel ist quadratisch – feste Maße verhindern riesige Quadrate
+                $style = (string) ($keep['style'] ?? '');
+                $w = isset($keep['width']) && preg_match('/^\s*(\d{1,4})(px)?\s*$/', $keep['width'], $m) ? (int) $m[1] : 0;
+                $hgt = isset($keep['height']) && preg_match('/^\s*(\d{1,4})(px)?\s*$/', $keep['height'], $m) ? (int) $m[1] : 0;
+                $add = '';
+                if ($w > 0 && !preg_match('/(^|;)\s*width\s*:/i', $style)) {
+                    $add .= 'width:' . $w . 'px;';
+                }
+                if (!preg_match('/(^|;)\s*height\s*:/i', $style)) {
+                    $add .= 'height:' . ($hgt > 0 ? $hgt : ($w > 0 ? min(160, max(24, intdiv($w, 4))) : 24)) . 'px;';
+                }
+                if ($add !== '') {
+                    $el->setAttribute('style', rtrim($style, '; ') . ($style !== '' ? ';' : '') . $add);
+                }
             }
+            if (isset($keep['alt']) && $keep['alt'] !== '' && !isset($keep['title'])) {
+                $el->setAttribute('title', 'Bild blockiert: ' . $keep['alt']);
+            }
+            $el->setAttribute('alt', '');
         }
     }
 

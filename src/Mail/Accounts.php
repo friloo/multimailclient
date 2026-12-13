@@ -6,6 +6,7 @@ namespace App\Mail;
 use App\Core\Crypto;
 use App\Core\Database;
 use App\Mail\Imap\ImapClient;
+use App\Mail\Mime\AddressParser;
 use App\Mail\Smtp\SmtpClient;
 
 /** Verwaltung der Mailkonten; Passwörter liegen verschlüsselt in der Datenbank. */
@@ -34,6 +35,68 @@ final class Accounts
         return $a;
     }
 
+    /** @return list<array{name: string, email: string}> */
+    public static function aliases(array $a): array
+    {
+        $list = json_decode((string) ($a['aliases'] ?? ''), true);
+        return is_array($list) ? array_values(array_filter($list, static fn ($x) => is_array($x) && isset($x['email']))) : [];
+    }
+
+    /**
+     * Aliase aus der Oberfläche: Liste oder Text mit einer Adresse je Zeile („Name <adresse>“ oder nur die Adresse).
+     * @return list<array{name: string, email: string}>
+     */
+    public static function parseAliases(mixed $value, string $mainEmail = ''): array
+    {
+        $lines = is_array($value) ? $value : preg_split('/\r?\n/', (string) $value);
+        $out = [];
+        $seen = [strtolower($mainEmail) => true];
+        foreach ($lines as $line) {
+            if (is_array($line)) {
+                $addrs = isset($line['email']) ? [['name' => trim((string) ($line['name'] ?? '')), 'email' => trim((string) $line['email'])]] : [];
+            } else {
+                $line = trim((string) $line);
+                if ($line === '') {
+                    continue;
+                }
+                $addrs = AddressParser::parse($line);
+                if (count($addrs) !== 1) {
+                    throw new \InvalidArgumentException('Alias nicht lesbar: ' . mb_substr($line, 0, 80));
+                }
+            }
+            foreach ($addrs as $a) {
+                if (!AddressParser::isValidEmail($a['email'])) {
+                    throw new \InvalidArgumentException('Ungültige Alias-Adresse: ' . mb_substr($a['email'], 0, 80));
+                }
+                $k = strtolower($a['email']);
+                if (isset($seen[$k])) {
+                    continue;
+                }
+                $seen[$k] = true;
+                $out[] = ['name' => mb_substr($a['name'], 0, 100), 'email' => $a['email']];
+            }
+        }
+        if (count($out) > 20) {
+            throw new \InvalidArgumentException('Höchstens 20 Aliase je Konto.');
+        }
+        return $out;
+    }
+
+    /** Absender für einen Entwurf: Hauptadresse oder ein hinterlegter Alias. */
+    public static function sender(array $account, ?string $fromEmail): array
+    {
+        $main = ['name' => (string) ($account['display_name'] ?: ''), 'email' => (string) $account['email']];
+        if ($fromEmail === null || $fromEmail === '' || strcasecmp($fromEmail, $main['email']) === 0) {
+            return $main;
+        }
+        foreach (self::aliases($account) as $a) {
+            if (strcasecmp($a['email'], $fromEmail) === 0) {
+                return ['name' => $a['name'] !== '' ? $a['name'] : $main['name'], 'email' => $a['email']];
+            }
+        }
+        return $main;
+    }
+
     /** Für die Oberfläche/KI: ohne Passwörter. */
     public static function toPublic(array $a): array
     {
@@ -54,6 +117,7 @@ final class Accounts
             'verify_cert' => (bool) $a['verify_cert'],
             'save_sent' => (bool) $a['save_sent'],
             'signature_html' => (string) ($a['signature_html'] ?? ''),
+            'aliases' => self::aliases($a),
             'sort_order' => (int) $a['sort_order'],
             'enabled' => (bool) $a['enabled'],
             'last_sync_at' => $a['last_sync_at'],
@@ -103,6 +167,13 @@ final class Accounts
         }
         if (isset($d['color']) && !preg_match('/^#[0-9a-fA-F]{6}$/', (string) $d['color'])) {
             $d['color'] = '#3b82f6';
+        }
+        if (array_key_exists('aliases', $in)) {
+            try {
+                $d['aliases'] = json_encode(self::parseAliases($in['aliases'], (string) ($d['email'] ?? '')), JSON_UNESCAPED_UNICODE);
+            } catch (\InvalidArgumentException $e) {
+                $errors[] = $e->getMessage();
+            }
         }
         if (isset($d['signature_html'])) {
             $d['signature_html'] = (new HtmlSanitizer())->sanitize((string) $d['signature_html'], ['allow_remote' => true])['html'];

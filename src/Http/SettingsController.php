@@ -14,6 +14,7 @@ use App\Core\Session;
 use App\Core\Settings;
 use App\Core\Totp;
 use App\Mail\Accounts;
+use App\Mail\Rules;
 use App\Mcp\Tokens;
 
 final class SettingsController
@@ -78,6 +79,49 @@ final class SettingsController
         }
         $in += ['imap_user' => '', 'email' => '', 'imap_pass' => ''];
         return Response::json(Accounts::test($in));
+    }
+
+    // ---------------------------------------------------------------- Filterregeln
+
+    public function rules(Request $req): Response
+    {
+        return Response::json([
+            'items' => Rules::all(),
+            'fields' => Rules::FIELDS,
+            'ops' => Rules::OPS,
+        ]);
+    }
+
+    public function saveRule(Request $req): Response
+    {
+        $id = $req->param('id') !== null ? (int) $req->param('id') : null;
+        $id = Rules::save($id, $req->all());
+        Audit::log('rule.saved', ['id' => $id]);
+        return Response::json(['ok' => true, 'id' => $id, 'items' => Rules::all()]);
+    }
+
+    public function deleteRule(Request $req): Response
+    {
+        Rules::delete((int) $req->param('id'));
+        Audit::log('rule.deleted', ['id' => (int) $req->param('id')]);
+        return Response::json(['ok' => true, 'items' => Rules::all()]);
+    }
+
+    public function orderRules(Request $req): Response
+    {
+        Rules::order(array_map('intval', (array) $req->input('ids', [])));
+        return Response::json(['ok' => true, 'items' => Rules::all()]);
+    }
+
+    /** Regeln einmalig auf die vorhandenen Posteingänge anwenden. */
+    public function applyRules(Request $req): Response
+    {
+        Session::release();
+        @set_time_limit(300);
+        $acc = $req->input('account_id');
+        $stats = Rules::applyToInbox($acc !== null && $acc !== '' ? (int) $acc : null);
+        Audit::log('rule.applied', $stats);
+        return Response::json(['ok' => true] + $stats + ['items' => Rules::all()] + AppController::countsData());
     }
 
     public function settings(Request $req): Response

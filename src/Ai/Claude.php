@@ -61,7 +61,7 @@ final class Claude
     }
 
     /** Baut den Anfragekörper. Bewusst ohne temperature/top_p/top_k und ohne „thinking: disabled“ – beides lehnt die API ab. */
-    public function buildRequest(string $system, string $user, int $maxTokens = 8000, string $effort = 'low'): array
+    public function buildRequest(string $system, string $user, int $maxTokens = 8000, string $effort = 'low', ?array $schema = null): array
     {
         $body = [
             'model' => $this->model,
@@ -70,6 +70,9 @@ final class Claude
             'messages' => [['role' => 'user', 'content' => $user]],
             'output_config' => ['effort' => $effort],
         ];
+        if ($schema !== null) {
+            $body['output_config']['format'] = ['type' => 'json_schema', 'schema' => $schema];
+        }
         if (in_array($this->model, self::FALLBACK_MODELS, true)) {
             $body['fallbacks'] = 'default';
         }
@@ -91,9 +94,9 @@ final class Claude
     }
 
     /** Sendet eine Nachricht und liefert den Antworttext. */
-    public function complete(string $system, string $user, int $maxTokens = 8000, string $effort = 'low'): string
+    public function complete(string $system, string $user, int $maxTokens = 8000, string $effort = 'low', ?array $schema = null): string
     {
-        $body = $this->buildRequest($system, $user, $maxTokens, $effort);
+        $body = $this->buildRequest($system, $user, $maxTokens, $effort, $schema);
         $json = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
         $res = ($this->transport)('POST', $this->baseUrl . '/v1/messages', $this->headers(isset($body['fallbacks'])), $json);
         return self::parseMessage($res['status'], $res['body']);

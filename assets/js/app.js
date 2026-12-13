@@ -3,6 +3,7 @@ import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, pop
 import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
+import { checkNewMail, notifyEnabled } from './notify.js';
 
 export const state = {
   user: null,
@@ -44,6 +45,17 @@ export function applyTheme() {
   const t = state.settings.theme || 'auto';
   document.documentElement.dataset.theme = t;
   document.documentElement.dataset.density = state.settings.density === 'compact' ? 'compact' : 'comfortable';
+  document.querySelectorAll('.density-btn').forEach(drawDensityBtn);
+}
+
+/** Knopf in der Listenkopfzeile: zeigt, wohin umgeschaltet wird. */
+export function drawDensityBtn(btn) {
+  const compact = state.settings.density === 'compact';
+  const label = compact ? 'Normale Ansicht (d)' : 'Kompakte Ansicht (d)';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.setAttribute('aria-pressed', compact ? 'true' : 'false');
+  btn.replaceChildren(icon(compact ? 'maximize' : 'minimize'));
 }
 
 /** Kompakte Ansicht ein-/ausschalten (Taste „d“) – wirkt sofort und wird gespeichert. */
@@ -245,6 +257,7 @@ export async function syncNow({ account_id, folder_id, force = false, quiet = fa
     if (force) body.force = true;
     const res = await post('/api/sync', body);
     applyCounts(res);
+    checkNewMail((id) => { location.hash = '#/v/inbox/' + id; });
     const newCount = (res.results || []).reduce((s, r) => s + (r.new || 0), 0);
     const errors = (res.results || []).filter((r) => r.error);
     if (newCount > 0) loadList(false, true);
@@ -265,7 +278,8 @@ function startSyncLoop() {
   syncNow({ quiet: true });
   const interval = Math.max(30, Number(state.settings.sync_interval || 120)) * 1000;
   clearInterval(syncTimer);
-  syncTimer = setInterval(() => { if (!document.hidden) syncNow({ quiet: true }); }, interval);
+  // Im Hintergrund nur abrufen, wenn Benachrichtigungen eingeschaltet sind
+  syncTimer = setInterval(() => { if (!document.hidden || notifyEnabled()) syncNow({ quiet: true }); }, interval);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow({ quiet: true }); });
 }
 

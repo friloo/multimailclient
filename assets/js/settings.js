@@ -1,10 +1,12 @@
 // MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
 import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate } from './lib.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route } from './app.js';
+import { notifyState, setNotify } from './notify.js';
 
 const TABS = [
   ['accounts', 'Konten', 'mail'],
   ['general', 'Allgemein', 'settings'],
+  ['rules', 'Regeln', 'filter'],
   ['ai', 'KI-Schnittstelle', 'bot'],
   ['security', 'Sicherheit', 'shield'],
   ['update', 'Aktualisierung', 'cloud'],
@@ -22,7 +24,7 @@ export function renderSettings(pane, tab, sub) {
       h('nav', { class: 'settings-tabs' }, TABS.filter(([id]) => id !== 'update' && id !== 'audit' || state.user.is_admin).map(([id, label, ic]) =>
         h('a', { href: '#/settings/' + id, class: 'tab' + (id === tab ? ' active' : '') }, icon(ic, 16), label))),
       content));
-  const fn = { accounts: accountsTab, general: generalTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab }[tab] || accountsTab;
+  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab }[tab] || accountsTab;
   Promise.resolve(fn(content, sub)).catch(errorToast);
 }
 
@@ -117,6 +119,8 @@ function accountForm(el, a) {
     else { f.imap_host.value = 'imap.' + domain; f.smtp_host.value = 'smtp.' + domain; }
   });
 
+  const aliases = h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'Rechnungen <rechnung@beispiel.de>\ninfo@beispiel.de' },
+    (v.aliases || []).map((x) => (x.name ? `${x.name} <${x.email}>` : x.email)).join('\n'));
   const sigBox = h('div', { class: 'sig-editor' });
   let sigQuill = null;
   const result = h('div', { class: 'test-result' });
@@ -124,6 +128,7 @@ function accountForm(el, a) {
   const collect = () => {
     const d = {};
     for (const [k, input] of Object.entries(f)) d[k] = input.type === 'checkbox' ? input.checked : input.value;
+    d.aliases = aliases.value;
     d.signature_html = sigQuill ? (sigQuill.getText().trim() || sigQuill.root.querySelector('img') ? (sigQuill.getSemanticHTML?.() || sigQuill.root.innerHTML) : '') : v.signature_html;
     if (a) d.id = a.id;
     return d;
@@ -177,6 +182,8 @@ function accountForm(el, a) {
       check('Zertifikat des Servers prüfen', f.verify_cert, 'Nur bei selbst signierten Zertifikaten abschalten.'),
       check('Gesendete Nachrichten im Ordner „Gesendet“ ablegen', f.save_sent, 'Bei Gmail abschalten – Gmail legt sie selbst ab.'),
       check('Konto aktiv', f.enabled),
+      h('h3', null, 'Weitere Absenderadressen'),
+      field('Aliase (eine Adresse pro Zeile)', aliases, 'Adressen, die über dasselbe Postfach laufen – z. B. info@ oder rechnung@. Beim Schreiben wählbar; Antworten gehen automatisch von der Adresse aus, an die die Nachricht ging. Der Mailserver muss das Senden mit diesen Adressen erlauben.'),
       h('h3', null, 'Signatur'),
       sigBox,
       result,
@@ -237,6 +244,7 @@ async function generalTab(el) {
       field('Externe Bilder in HTML-Mails', images, 'Blockieren verhindert Tracking-Pixel. Pro Absender freischaltbar.'),
       check('Nachrichten beim Öffnen als gelesen markieren', markRead),
       field('Nachrichten pro Seite', pageSize)),
+    notifyCard(),
     card('Abruf',
       field('Abruf-Intervall bei geöffneter App (Sekunden)', interval),
       field('Zwischenspeicher für Nachrichten (MB)', cache),
@@ -253,6 +261,30 @@ async function generalTab(el) {
         state.settings = r.settings; applyTheme(); toast('Gespeichert.', 'success');
       } catch (e) { errorToast(e); }
     } }, 'Speichern')));
+}
+
+function notifyCard() {
+  const box = h('div');
+  const texts = {
+    on: 'Eingeschaltet. Neue Nachrichten im Posteingang werden gemeldet, solange MultiMailClient in einem Tab geöffnet ist – auch im Hintergrund.',
+    off: 'Ausgeschaltet.',
+    denied: 'Der Browser hat Benachrichtigungen für diese Seite blockiert. Freigeben lässt sich das über das Schloss-Symbol in der Adresszeile.',
+    unsupported: 'Dieser Browser unterstützt keine Benachrichtigungen – oder die Seite wird nicht über HTTPS aufgerufen.',
+  };
+  const draw = () => {
+    const st = notifyState();
+    const input = h('input', { type: 'checkbox', checked: st === 'on', disabled: st === 'unsupported' || st === 'denied', onchange: async (e) => {
+      const r = await setNotify(e.target.checked);
+      if (r === 'on') toast('Benachrichtigungen eingeschaltet.', 'success');
+      draw();
+    } });
+    mount(box,
+      check('Bei neuen Nachrichten benachrichtigen (nur dieser Browser)', input),
+      h('p', { class: 'muted small' }, texts[st]),
+      h('p', { class: 'muted small' }, 'Die Anzahl ungelesener Nachrichten steht außerdem immer im Titel des Browser-Tabs. Benachrichtigungen zeigen Absender und Betreff; geprüft wird im eingestellten Abruf-Intervall.'));
+  };
+  draw();
+  return card('Benachrichtigungen', box);
 }
 
 // ---------------------------------------------------------------- KI-Schnittstelle (MCP)
@@ -553,6 +585,161 @@ async function updateTab(el) {
 }
 
 // ---------------------------------------------------------------- Abmeldungen & Protokoll
+// ---------------------------------------------------------------- Filterregeln
+let ruleMeta = null;
+async function loadRuleMeta() {
+  if (!ruleMeta) ruleMeta = await api('/api/rules');
+  return ruleMeta;
+}
+
+function moveLabel(move) {
+  if (!move) return null;
+  const roles = { 'role:archive': 'ins Archiv', 'role:trash': 'in den Papierkorb', 'role:junk': 'in den Spam-Ordner' };
+  if (roles[move]) return roles[move];
+  const id = Number(move.split(':')[1]);
+  for (const a of state.accounts) {
+    const f = a.folders.find((x) => x.id === id);
+    if (f) return `nach „${f.label}“`;
+  }
+  return 'in einen gelöschten Ordner';
+}
+
+function ruleSummary(r, meta) {
+  const conds = r.conditions.map((c) => `${meta.fields[c.field]} ${meta.ops[c.op]} „${c.value}“`).join(r.match_all ? ' und ' : ' oder ');
+  const acts = [];
+  if (r.actions.move) acts.push('verschieben ' + moveLabel(r.actions.move));
+  if (r.actions.mark_read) acts.push('als gelesen markieren');
+  if (r.actions.flag) acts.push('markieren (Stern)');
+  const acc = r.account_id ? state.accounts.find((a) => a.id === r.account_id)?.name || 'gelöschtes Konto' : 'alle Konten';
+  return { conds, acts: acts.join(', '), acc };
+}
+
+async function rulesTab(el) {
+  const meta = await loadRuleMeta();
+  const draw = (items) => {
+    meta.items = items;
+    const list = items.length ? h('div', { class: 'rule-list' }, items.map((r, i) => {
+      const sum = ruleSummary(r, meta);
+      return h('div', { class: 'rule-row' + (r.enabled ? '' : ' disabled') },
+        h('label', { class: 'switch', title: r.enabled ? 'Regel aktiv' : 'Regel pausiert' },
+          h('input', { type: 'checkbox', checked: r.enabled, onchange: async (e) => {
+            try { draw((await post('/api/rules/' + r.id, { ...r, enabled: e.target.checked })).items); } catch (err) { errorToast(err); e.target.checked = !e.target.checked; }
+          } }), h('span', { class: 'slider' })),
+        h('div', { class: 'grow' },
+          h('strong', null, r.name),
+          h('div', { class: 'small' }, h('span', { class: 'muted' }, 'Wenn '), sum.conds, h('span', { class: 'muted' }, ' → '), sum.acts),
+          h('div', { class: 'muted small' }, sum.acc, ' · ', r.hits ? `${r.hits}× angewendet` + (r.last_hit_at ? ', zuletzt ' + formatFullDate(r.last_hit_at) : '') : 'noch nicht angewendet')),
+        h('div', { class: 'rule-btns' },
+          h('button', { class: 'icon-btn small', title: 'Nach oben', disabled: i === 0, onclick: () => move(i, -1) }, icon('up', 16)),
+          h('button', { class: 'icon-btn small', title: 'Nach unten', disabled: i === items.length - 1, onclick: () => move(i, 1) }, icon('down', 16)),
+          h('button', { class: 'btn btn-small', onclick: () => openRuleEditor(r, () => rulesTab(el)) }, 'Bearbeiten'),
+          h('button', { class: 'icon-btn small', title: 'Löschen', onclick: async () => {
+            if (!(await confirmDialog('Regel löschen?', `„${r.name}“ wird gelöscht.`, { okLabel: 'Löschen', danger: true }))) return;
+            try { draw((await post(`/api/rules/${r.id}/delete`)).items); } catch (err) { errorToast(err); }
+          } }, icon('trash', 16))));
+    })) : h('div', { class: 'empty-hint' }, icon('filter', 28), h('p', null, 'Noch keine Regeln.'),
+      h('p', { class: 'muted small' }, 'Beispiel: Mails, deren Absender auf „@druckerei.de“ endet, automatisch in den Ordner „Rechnungen“ verschieben.'));
+
+    const move = async (i, dir) => {
+      const ids = items.map((x) => x.id);
+      [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+      try { draw((await post('/api/rules/order', { ids })).items); } catch (err) { errorToast(err); }
+    };
+
+    mount(el, card('Filterregeln',
+      h('p', { class: 'muted' }, 'Regeln werden auf neue Nachrichten im Posteingang angewendet, sobald sie abgerufen werden – von oben nach unten. Alle zutreffenden Regeln setzen ihre Markierungen; verschoben wird nach der ersten passenden Regel mit Ziel.'),
+      list,
+      h('div', { class: 'btn-row' },
+        h('button', { class: 'btn btn-primary', onclick: () => openRuleEditor(null, () => rulesTab(el)) }, icon('plus', 16), 'Regel hinzufügen'),
+        items.length ? h('button', { class: 'btn', onclick: async (e) => {
+          if (!(await confirmDialog('Regeln jetzt anwenden?', 'Die aktiven Regeln werden einmalig auf die Nachrichten in allen Posteingängen angewendet (höchstens die neuesten 2000). Das kann einen Moment dauern.', { okLabel: 'Anwenden' }))) return;
+          e.target.disabled = true;
+          try {
+            const r = await post('/api/rules/apply');
+            applyCounts(r);
+            toast(r.matched ? `${r.matched} Nachricht(en) betroffen, ${r.moved} verschoben.` : 'Keine Nachricht passt zu den Regeln.', 'success', 5000);
+            draw(r.items);
+          } catch (err) { errorToast(err); e.target.disabled = false; }
+        } }, 'Jetzt auf Posteingänge anwenden') : null)));
+  };
+  draw(meta.items);
+  ruleMeta = null;
+}
+
+/** Editor für eine Regel; `r` kann eine bestehende Regel oder eine Vorlage (ohne id) sein. */
+export async function openRuleEditor(r, onSaved) {
+  let meta;
+  try { meta = await loadRuleMeta(); } catch (e) { errorToast(e); return; }
+  ruleMeta = null;
+  const v = r || {};
+  const name = h('input', { type: 'text', value: v.name || '', placeholder: 'wird sonst aus der Bedingung gebildet', maxlength: 100 });
+  const account = h('select', null, h('option', { value: '' }, 'Alle Konten'),
+    state.accounts.map((a) => h('option', { value: a.id, selected: a.id === v.account_id }, a.name)));
+  const matchAll = h('select', null, h('option', { value: '1', selected: v.match_all !== false }, 'alle Bedingungen'), h('option', { value: '0', selected: v.match_all === false }, 'mindestens eine Bedingung'));
+  const condBox = h('div', { class: 'cond-list' });
+  const addCond = (c = { field: 'from', op: 'contains', value: '' }) => {
+    const row = h('div', { class: 'cond-row' },
+      h('select', { 'data-k': 'field' }, Object.entries(meta.fields).map(([k, l]) => h('option', { value: k, selected: k === c.field }, l))),
+      h('select', { 'data-k': 'op' }, Object.entries(meta.ops).map(([k, l]) => h('option', { value: k, selected: k === c.op }, l))),
+      h('input', { 'data-k': 'value', type: 'text', value: c.value, placeholder: 'z. B. @druckerei.de', maxlength: 200 }),
+      h('button', { class: 'icon-btn small', title: 'Bedingung entfernen', onclick: () => { if (condBox.children.length > 1) row.remove(); } }, icon('close', 16)));
+    condBox.append(row);
+  };
+  (v.conditions?.length ? v.conditions : [undefined]).forEach((c) => addCond(c));
+  const a = v.actions || {};
+  const moveSel = h('select');
+  const moveHint = h('small', { class: 'hint' }, 'Eigene Ordner stehen zur Auswahl, sobald oben ein Konto gewählt ist.');
+  const fillMove = () => {
+    const accId = Number(account.value) || null;
+    const cur = moveSel.value || a.move || '';
+    const opts = [h('option', { value: '' }, 'nicht verschieben'),
+      h('option', { value: 'role:archive' }, 'Archiv'), h('option', { value: 'role:trash' }, 'Papierkorb'), h('option', { value: 'role:junk' }, 'Spam')];
+    const acc = accId ? state.accounts.find((x) => x.id === accId) : null;
+    if (acc) {
+      opts.push(h('optgroup', { label: acc.name }, acc.folders.filter((f) => f.selectable && f.role !== 'inbox').map((f) =>
+        h('option', { value: 'folder:' + f.id }, '\u00a0'.repeat(f.depth * 2) + f.label))));
+    }
+    mount(moveSel, ...opts);
+    moveHint.hidden = !!acc;
+    moveSel.value = [...moveSel.options].some((o) => o.value === cur) ? cur : '';
+  };
+  account.addEventListener('change', fillMove);
+  fillMove();
+  const markRead = h('input', { type: 'checkbox', checked: !!a.mark_read });
+  const flag = h('input', { type: 'checkbox', checked: !!a.flag });
+
+  modal(v.id ? 'Regel bearbeiten' : 'Neue Regel', h('div', { class: 'rule-editor' },
+    field('Name', name),
+    field('Gilt für', account),
+    h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Wenn ', matchAll, ' zutreffen'), condBox,
+      h('button', { class: 'link-btn small', onclick: () => addCond() }, icon('plus', 14), ' Bedingung hinzufügen')),
+    h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'dann'),
+      h('label', { class: 'inline-field' }, 'Verschieben:', moveSel), moveHint,
+      check('Als gelesen markieren', markRead),
+      check('Markieren (Stern)', flag))), {
+    wide: true,
+    actions: [
+      { label: 'Abbrechen' },
+      { label: 'Speichern', primary: true, onclick: async () => {
+        const body = {
+          name: name.value.trim(),
+          account_id: account.value || null,
+          match_all: matchAll.value === '1',
+          enabled: v.enabled !== false,
+          conditions: [...condBox.children].map((row) => Object.fromEntries([...row.querySelectorAll('[data-k]')].map((x) => [x.dataset.k, x.value.trim()]))),
+          actions: { move: moveSel.value || null, mark_read: markRead.checked, flag: flag.checked },
+        };
+        try {
+          await post(v.id ? '/api/rules/' + v.id : '/api/rules', body);
+          toast('Regel gespeichert.', 'success');
+          onSaved?.();
+          return true;
+        } catch (e) { errorToast(e); return false; }
+      } },
+    ],
+  });
+}
+
 async function unsubscribesTab(el) {
   const r = await api('/api/unsubscribes');
   const labels = { done: 'erledigt', manual: 'manuell nötig', failed: 'fehlgeschlagen', pending: 'wartet auf Freigabe', unavailable: 'nicht möglich' };

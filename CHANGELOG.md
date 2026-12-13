@@ -11,5 +11,10 @@ Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PAT
 - KI-Schnittstelle (MCP): Lesen, Ordnen, Entwürfe – Senden nur nach Freigabe
 - Newsletter-Abmeldung per Klick oder durch die KI
 - Umformulieren mit Claude im Editor (eigener API-Schlüssel, ganzer Text oder Markierung, rückgängig machbar)
+- Zusammenfassen und Antwortvorschläge mit Claude im Lesebereich
+- Filterregeln für eingehende Mails (verschieben, als gelesen markieren, markieren), auch nachträglich anwendbar
+- Benachrichtigungen bei neuen Mails im Browser, ungelesene Mails im Tab-Titel
+- Weitere Absenderadressen (Aliase) je Konto; Antworten gehen von der angeschriebenen Adresse aus
+- Knopf für die kompakte Ansicht in der Nachrichtenliste, ruhiger Platzhalter für blockierte Bilder
 - Zwei-Faktor-Anmeldung, Protokoll, Installationsassistent
 - Selbst-Aktualisierung mit Kanalwahl, Wartungsmodus und automatischen Migrationen

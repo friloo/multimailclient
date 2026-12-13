@@ -150,6 +150,7 @@ export async function openCompose(opts = {}) {
       const body = {};
       if (opts.mode) { body.mode = opts.mode; body.ref_message_id = opts.refId; }
       if (opts.to) body.to = opts.to;
+      if (opts.bodyHtml) body.body_html = opts.bodyHtml;
       const accId = state.route.folderId ? state.accounts.find((a) => a.folders.some((f) => f.id === state.route.folderId))?.id : null;
       if (accId && !opts.mode) body.account_id = accId;
       draft = (await post('/api/drafts', body)).draft;
@@ -171,8 +172,17 @@ function buildCompose(shell, draft) {
   let closed = false;
 
   const accounts = state.accounts.filter((a) => a.enabled);
-  const from = h('select', { class: 'from-select' }, accounts.map((a) => h('option', { value: a.id, selected: a.id === draft.account_id },
-    `${a.display_name || a.name} <${a.email}>`)));
+  // Absender: Hauptadresse jedes Kontos und seine Aliase (Wert „Konto-ID|Adresse“)
+  const curFrom = (draft.from_email || '').toLowerCase();
+  const fromOptions = [];
+  accounts.forEach((a) => {
+    fromOptions.push(h('option', { value: `${a.id}|`, selected: a.id === draft.account_id && (!curFrom || curFrom === a.email.toLowerCase()) },
+      `${a.display_name || a.name} <${a.email}>`));
+    (a.aliases || []).forEach((al) => fromOptions.push(h('option', { value: `${a.id}|${al.email}`, selected: a.id === draft.account_id && curFrom === al.email.toLowerCase() },
+      `${al.name || a.display_name || a.name} <${al.email}>`)));
+  });
+  const from = h('select', { class: 'from-select' }, fromOptions);
+  const fromValue = () => { const [id, email] = from.value.split('|'); return { account_id: Number(id), from_email: email || null }; };
   const to = recipientInput(draft.to, 'Empfänger');
   const cc = recipientInput(draft.cc, 'Cc');
   const bcc = recipientInput(draft.bcc, 'Bcc');
@@ -344,7 +354,7 @@ function buildCompose(shell, draft) {
   }
 
   const collect = () => ({
-    account_id: Number(from.value),
+    ...fromValue(),
     to: to.value, cc: cc.value, bcc: bcc.value,
     subject: subject.value,
     body_html: editorHtml(quill),

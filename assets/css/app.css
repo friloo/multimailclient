@@ -530,3 +530,58 @@ body.app { overflow: hidden; }
 .ai-undo .spacer { flex: 1; }
 .compose.ai-working .ql-editor { opacity: .55; transition: opacity .2s; }
 .key-state { display: inline-flex; align-items: center; gap: 6px; font-size: .9em; }
+
+/* ---------------------------------------------------------------- Lesehilfen mit Claude */
+.ai-tools { display: flex; flex-wrap: wrap; gap: 4px; margin: -6px 0 10px -8px; }
+.ai-tools .btn { color: var(--ai); gap: 6px; }
+.ai-box:empty { display: none; }
+.ai-box { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.ai-card { border: 1px solid color-mix(in srgb, var(--ai) 30%, var(--border)); background: color-mix(in srgb, var(--ai) 5%, var(--panel)); border-radius: 10px; padding: 10px 14px 12px; }
+.ai-card > header { display: flex; align-items: center; gap: 8px; color: var(--ai); margin: -2px -6px 6px 0; }
+.ai-card > header strong { font-size: .92em; }
+.ai-card > header .spacer { flex: 1; }
+.ai-card > header .icon-btn { color: var(--muted); }
+.ai-loading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .92em; padding: 4px 0; }
+.ai-summary { margin: 0 0 6px; font-weight: 500; }
+.ai-points { margin: 4px 0 6px; padding-left: 20px; }
+.ai-points li { margin: 2px 0; }
+.ai-sub { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: .85em; margin-top: 8px; color: var(--text); }
+.ai-note { margin: 6px 0 0; }
+.ai-hint { margin: 0 0 8px; }
+.ai-suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.ai-suggestion { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; min-width: 0; }
+.ai-sugg-label { font-weight: 600; font-size: .88em; }
+.ai-sugg-text { white-space: pre-line; font-size: .88em; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; flex: 1; }
+.ai-sugg-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ai-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+[data-density="compact"] .ai-card { padding: 8px 10px 10px; }
+[data-density="compact"] .ai-tools { margin-bottom: 6px; }
+@media print { .ai-tools, .ai-box { display: none !important; } }
+
+/* ---------------------------------------------------------------- Filterregeln */
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.rule-list { display: flex; flex-direction: column; gap: 8px; }
+.rule-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.rule-row.disabled { opacity: .6; }
+.rule-row .grow { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rule-btns { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.empty-hint { text-align: center; color: var(--muted); padding: 18px 10px 6px; }
+.empty-hint p { margin: 6px 0; }
+.switch { position: relative; display: inline-block; width: 36px; height: 20px; flex-shrink: 0; cursor: pointer; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.switch .slider { position: absolute; inset: 0; background: var(--border); border-radius: 20px; transition: background .15s; }
+.switch .slider::before { content: ''; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.switch input:checked + .slider { background: var(--primary); }
+.switch input:checked + .slider::before { transform: translateX(16px); }
+.switch input:focus-visible + .slider { box-shadow: 0 0 0 3px var(--primary-soft); }
+.rule-editor .field-label select { display: inline-block; width: auto; margin: 0 4px; padding: 2px 6px; }
+.cond-list { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+.cond-row { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(110px, .9fr) 2fr auto; gap: 6px; align-items: center; }
+.inline-field { display: flex; align-items: center; gap: 8px; }
+.inline-field select { flex: 1; }
+@media (max-width: 760px) {
+  .rule-row { flex-wrap: wrap; }
+  .rule-btns { width: 100%; justify-content: flex-end; }
+  .cond-row { grid-template-columns: 1fr 1fr auto; }
+  .cond-row input { grid-column: 1 / 3; }
+}

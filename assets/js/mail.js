@@ -1,10 +1,11 @@
 // MultiMailClient – Nachrichtenliste und Lesebereich.
 import {
-  h, icon, api, post, mount, clear, toast, errorToast, BASE, modal, popupMenu, confirmDialog,
+  h, icon, api, post, mount, clear, toast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
   formatListDate, formatFullDate, formatSize, addrText, addrShort, initials, colorFor, linkifyText, debounce,
 } from './lib.js';
-import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark } from './app.js';
+import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark, toggleDensity, drawDensityBtn } from './app.js';
 import { openCompose } from './compose.js';
+import { openRuleEditor } from './settings.js';
 
 const list = { items: [], total: 0, offset: 0, loading: false, selected: new Set(), key: '', abort: null };
 let current = null;
@@ -32,6 +33,7 @@ export function renderList(pane) {
     h('header', { class: 'pane-head' },
       h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
       h('div', { class: 'pane-title' }, h('h1', null, title), sub ? h('small', null, sub) : null),
+      (() => { const b = h('button', { class: 'icon-btn density-btn', onclick: () => toggleDensity() }); drawDensityBtn(b); return b; })(),
       h('button', { class: 'icon-btn sync-btn', title: 'Abrufen', onclick: () => syncNow(state.route.folderId ? { folder_id: state.route.folderId, force: true } : { force: true }) }, icon('refresh'))),
     h('div', { class: 'search' }, icon('search', 16), search, scope),
     ui.bulkbar,
@@ -292,6 +294,11 @@ function renderReader() {
     h('button', { class: 'icon-btn', title: 'Weitere Aktionen', onclick: (e) => popupMenu(e.currentTarget, [
       { label: 'Als ungelesen markieren', icon: 'mail', onclick: () => currentMessageAction('unread') },
       { label: 'Verschieben …', icon: 'folderMove', onclick: () => moveDialog([d.id]) },
+      d.from.email ? { label: 'Regel für diesen Absender …', icon: 'filter', onclick: () => openRuleEditor({
+        account_id: d.account_id, match_all: true, enabled: true,
+        conditions: [{ field: 'from', op: 'equals', value: d.from.email }],
+        actions: { move: d.folder_role === 'inbox' ? null : 'folder:' + d.folder_id, mark_read: false, flag: false },
+      }, () => toast('Die Regel gilt ab jetzt für neue Nachrichten. Unter Einstellungen → Regeln lässt sie sich auch auf vorhandene anwenden.', 'info', 6000)) } : null,
       isJunk ? { label: 'Kein Spam', icon: 'inbox', onclick: () => doAction([d.id], 'notspam') } : { label: 'Als Spam verschieben', icon: 'alert', onclick: () => doAction([d.id], 'spam') },
       '-',
       { label: 'Quelltext anzeigen', icon: 'code', onclick: () => window.open(`${BASE}/message/${d.id}/source?view=1`, '_blank', 'noopener') },
@@ -307,6 +314,14 @@ function renderReader() {
     h('div', null, h('span', { class: 'lbl' }, 'Datum: '), formatFullDate(d.date)),
     h('div', null, h('span', { class: 'lbl' }, 'Konto: '), `${d.account_name} · ${d.folder_name}`));
   showDetails.addEventListener('click', () => { details.hidden = !details.hidden; });
+
+  const aiBox = h('div', { class: 'ai-box' });
+  const aiTools = h('div', { class: 'ai-tools' },
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude zusammenfassen', onclick: () => aiSummarize(d, aiBox) }, icon('sparkles', 15), 'Zusammenfassen'),
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Antwortvorschläge von Claude', onclick: () => aiSuggest(d, aiBox) }, icon('reply', 15), 'Antwort vorschlagen'));
+  const cached = aiCache.get(d.id);
+  if (cached?.summary) aiBox.append(summaryCard(d, cached.summary, aiBox));
+  if (cached?.replies) aiBox.append(suggestCard(d, cached.replies, aiBox, cached.hint));
 
   const banners = [];
   if (d.unsubscribe) banners.push(unsubscribeBanner(d));
@@ -341,6 +356,8 @@ function renderReader() {
             ' an ', d.to.slice(0, 2).map(addrShort).join(', ') + (d.to.length > 2 ? ` +${d.to.length - 2}` : ''), ' · ', showDetails),
           details),
         h('div', { class: 'meta-date muted small', title: formatFullDate(d.date) }, formatListDate(d.date))),
+      aiTools,
+      aiBox,
       banners,
       body,
       atts,
@@ -348,6 +365,87 @@ function renderReader() {
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply', refId: d.id }) }, icon('reply', 16), 'Antworten'),
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply_all', refId: d.id }) }, icon('replyAll', 16), 'Allen antworten'),
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'forward', refId: d.id }) }, icon('forward', 16), 'Weiterleiten'))));
+}
+
+// ---------------------------------------------------------------- Claude: Zusammenfassen und Antwortvorschläge
+const aiCache = new Map();
+let aiBusy = false;
+
+function aiReady() {
+  if (state.settings.ai_rewrite_configured) return true;
+  confirmDialog('Claude ist noch nicht eingerichtet', 'Für Zusammenfassungen und Antwortvorschläge wird ein API-Schlüssel von Anthropic benötigt. Jetzt in den Einstellungen hinterlegen?', { okLabel: 'Zu den Einstellungen' })
+    .then((ok) => { if (ok) location.hash = '#/settings/ai'; });
+  return false;
+}
+
+function aiCardShell(kind, title, box, onClose) {
+  box.querySelector(`.ai-card[data-kind="${kind}"]`)?.remove();
+  const card = h('section', { class: 'ai-card', 'data-kind': kind },
+    h('header', null, icon('sparkles', 16), h('strong', null, title), h('div', { class: 'spacer' }),
+      h('button', { class: 'icon-btn small', title: 'Schließen', 'aria-label': 'Schließen', onclick: () => { card.remove(); onClose?.(); } }, icon('close', 16))));
+  if (kind === 'summary') box.prepend(card); else box.append(card);
+  return card;
+}
+
+async function aiCall(d, box, kind, title, url, payload) {
+  if (aiBusy || !aiReady()) return null;
+  aiBusy = true;
+  const card = aiCardShell(kind, title, box);
+  card.append(h('div', { class: 'ai-loading' }, h('div', { class: 'spinner tiny' }), 'Claude liest die Nachricht …'));
+  try {
+    return await post(url, { message_id: d.id, ...payload });
+  } catch (e) {
+    card.remove();
+    if (e.data?.not_configured) { state.settings.ai_rewrite_configured = false; aiReady(); } else errorToast(e);
+    return null;
+  } finally {
+    aiBusy = false;
+  }
+}
+
+async function aiSummarize(d, box) {
+  const r = await aiCall(d, box, 'summary', 'Zusammenfassung', '/api/ai/summarize', {});
+  if (!r) return;
+  const c = { ...(aiCache.get(d.id) || {}), summary: r };
+  aiCache.set(d.id, c);
+  if (current?.id === d.id) box.querySelector('.ai-card[data-kind="summary"]')?.replaceWith(summaryCard(d, r, box));
+}
+
+async function aiSuggest(d, box, hint = '') {
+  const r = await aiCall(d, box, 'replies', 'Antwortvorschläge', '/api/ai/suggest', { hint });
+  if (!r) return;
+  aiCache.set(d.id, { ...(aiCache.get(d.id) || {}), replies: r.replies, hint });
+  if (current?.id === d.id) box.querySelector('.ai-card[data-kind="replies"]')?.replaceWith(suggestCard(d, r.replies, box, hint));
+}
+
+function summaryCard(d, r, box) {
+  const card = aiCardShell('summary', 'Zusammenfassung', box, () => { const c = aiCache.get(d.id); if (c) delete c.summary; });
+  card.append(h('p', { class: 'ai-summary' }, r.summary));
+  if (r.points?.length) card.append(h('ul', { class: 'ai-points' }, r.points.map((p) => h('li', null, p))));
+  if (r.todos?.length) {
+    card.append(h('div', { class: 'ai-sub' }, icon('check', 14), 'Zu tun'),
+      h('ul', { class: 'ai-points ai-todos' }, r.todos.map((p) => h('li', null, p))));
+  }
+  card.append(h('p', { class: 'ai-note muted small' }, 'Von Claude erstellt – wichtige Angaben bitte in der Nachricht prüfen.'));
+  return card;
+}
+
+function suggestCard(d, replies, box, hint = '') {
+  const card = aiCardShell('replies', 'Antwortvorschläge', box, () => { const c = aiCache.get(d.id); if (c) delete c.replies; });
+  if (hint) card.append(h('p', { class: 'muted small ai-hint' }, `Wunsch: „${hint}“`));
+  card.append(h('div', { class: 'ai-suggestions' }, replies.map((s) => h('article', { class: 'ai-suggestion' },
+    h('div', { class: 'ai-sugg-label' }, s.label),
+    h('div', { class: 'ai-sugg-text' }, s.text.replace(/\n{2,}/g, '\n')),
+    h('div', { class: 'ai-sugg-actions' },
+      h('button', { class: 'btn btn-small btn-primary', onclick: () => openCompose({ mode: 'reply', refId: d.id, bodyHtml: s.html }) }, icon('reply', 15), 'Übernehmen'),
+      d.to.length + d.cc.length > 1 ? h('button', { class: 'btn btn-small', title: 'Als Antwort an alle übernehmen', onclick: () => openCompose({ mode: 'reply_all', refId: d.id, bodyHtml: s.html }) }, 'an alle') : null)))));
+  card.append(h('div', { class: 'ai-foot' },
+    h('button', { class: 'link-btn small', onclick: async () => {
+      const t = await promptDialog('Andere Antwort', 'Was soll die Antwort ausdrücken? (z. B. „zusagen, aber erst nächste Woche“)', hint);
+      if (t && t.trim()) aiSuggest(d, box, t.trim());
+    } }, 'Andere Richtung …'),
+    h('span', { class: 'muted small' }, 'Vor dem Senden prüfen und anpassen.')));
+  return card;
 }
 
 /** HTML-Mail im abgeschotteten iframe (ohne Skripte). */

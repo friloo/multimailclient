@@ -120,4 +120,18 @@ final class HtmlSanitizerTest extends TestCase
     {
         $this->assertSame(['html' => '', 'css' => '', 'blocked_images' => 0], $this->clean('   '));
     }
+
+    public function testBlockedImagePlaceholder(): void
+    {
+        $html = '<img src="https://tracker.example/p.gif" alt="Logo" width="120" height="40">';
+        $plain = $this->clean($html)['html'];
+        $this->assertStringNotContainsString('src=', $plain);
+        $this->assertStringContainsString('data-mmc-blocked', $plain);
+
+        $ph = $this->clean($html, ['placeholder' => true])['html'];
+        $this->assertStringContainsString('src="' . HtmlSanitizer::BLANK_GIF . '"', $ph);
+        $this->assertStringContainsString('title="Bild blockiert: Logo"', $ph);
+        $this->assertStringContainsString('width="120"', $ph);
+        $this->assertStringNotContainsString('tracker.example', $ph);
+    }
 }

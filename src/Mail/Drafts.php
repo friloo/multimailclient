@@ -47,6 +47,7 @@ final class Drafts
         $out = [
             'id' => (int) $d['id'],
             'account_id' => $d['account_id'] !== null ? (int) $d['account_id'] : null,
+            'from_email' => $d['from_email'] ?? null,
             'to' => json_decode((string) $d['to_list'], true) ?: [],
             'cc' => json_decode((string) $d['cc_list'], true) ?: [],
             'bcc' => json_decode((string) $d['bcc_list'], true) ?: [],
@@ -112,6 +113,18 @@ final class Drafts
             $data['account_id'] ??= (int) $msg['account_id'];
             $account = Accounts::find((int) $data['account_id']);
             $own = strtolower((string) ($account['email'] ?? ''));
+            $ownAll = [$own => true];
+            foreach ($account !== null ? Accounts::aliases($account) : [] as $al) {
+                $ownAll[strtolower($al['email'])] = true;
+            }
+            // Antwort von der Adresse, an die die Nachricht ging (Alias)
+            foreach (array_merge($p->to, $p->cc) as $addr) {
+                $e = strtolower($addr['email']);
+                if ($e !== $own && isset($ownAll[$e])) {
+                    $data['from_email'] = $addr['email'];
+                    break;
+                }
+            }
             $subject = $p->subject;
             if ($mode === 'forward') {
                 $data['subject'] = preg_match('/^(fwd?|wg):/i', $subject) ? $subject : 'WG: ' . $subject;
@@ -131,11 +144,11 @@ final class Drafts
                     }
                 }
                 $seen = [];
-                $clean = static function (array $list) use (&$seen, $own) {
+                $clean = static function (array $list) use (&$seen, $ownAll) {
                     $out = [];
                     foreach ($list as $a) {
                         $e = strtolower($a['email']);
-                        if ($e === '' || $e === $own || isset($seen[$e])) {
+                        if ($e === '' || isset($ownAll[$e]) || isset($seen[$e])) {
                             continue;
                         }
                         $seen[$e] = true;
@@ -184,6 +197,10 @@ final class Drafts
         $upd = ['updated_at' => gmdate('Y-m-d H:i:s')];
         if (array_key_exists('account_id', $in)) {
             $upd['account_id'] = (int) $in['account_id'];
+        }
+        if (array_key_exists('from_email', $in)) {
+            $fe = trim((string) $in['from_email']);
+            $upd['from_email'] = $fe !== '' && AddressParser::isValidEmail($fe) ? mb_substr($fe, 0, 255) : null;
         }
         foreach (['to' => 'to_list', 'cc' => 'cc_list', 'bcc' => 'bcc_list'] as $k => $col) {
             if (array_key_exists($k, $in)) {
@@ -354,7 +371,7 @@ final class Drafts
         $db->update('drafts', ['status' => 'sending', 'error' => null], 'id = :id', ['id' => $id]);
         try {
             $b = new MessageBuilder();
-            $b->from = ['name' => $account['display_name'] ?: '', 'email' => $account['email']];
+            $b->from = Accounts::sender($account, $d['from_email'] ?? null);
             $b->to = $to;
             $b->cc = $cc;
             $b->bcc = $bcc;

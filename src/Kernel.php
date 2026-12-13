@@ -135,6 +135,7 @@ final class Kernel
         $r->post('/api/sync', [$mail, 'sync']);
 
         $r->get('/api/messages', [$mail, 'list']);
+        $r->get('/api/messages/newest', [$mail, 'newest']);
         $r->get('/api/messages/{id:\d+}', [$mail, 'show']);
         $r->post('/api/messages/action', [$mail, 'action']);
         $r->post('/api/messages/{id:\d+}/unsubscribe', [$mail, 'unsubscribe']);
@@ -172,9 +173,17 @@ final class Kernel
         $r->get('/api/tokens', [$settings, 'tokens']);
         $r->post('/api/tokens', [$settings, 'createToken']);
         $r->post('/api/tokens/{id:\d+}/revoke', [$settings, 'revokeToken']);
+        $r->get('/api/rules', [$settings, 'rules']);
+        $r->post('/api/rules', [$settings, 'saveRule']);
+        $r->post('/api/rules/order', [$settings, 'orderRules']);
+        $r->post('/api/rules/apply', [$settings, 'applyRules']);
+        $r->post('/api/rules/{id:\d+}', [$settings, 'saveRule']);
+        $r->post('/api/rules/{id:\d+}/delete', [$settings, 'deleteRule']);
         $ai = new AiController();
         $r->get('/api/ai/presets', [$ai, 'presets']);
         $r->post('/api/ai/rewrite', [$ai, 'rewrite']);
+        $r->post('/api/ai/summarize', [$ai, 'summarize']);
+        $r->post('/api/ai/suggest', [$ai, 'suggest']);
         $r->post('/api/ai/test', [$ai, 'test']);
         $r->post('/api/security/password', [$settings, 'changePassword']);
         $r->post('/api/security/totp/setup', [$settings, 'totpSetup']);

@@ -48,6 +48,9 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
 - **Suche** über alle Konten mit Filtern: `from:` `to:` `subject:` `is:unread` `is:flagged` `has:attachment`
 - Mehrfachauswahl für Stapelaktionen
+- **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren
+- **Benachrichtigungen** bei neuen Mails, Anzahl ungelesener Mails im Tab-Titel
+- ✨ **Zusammenfassen** und **Antwortvorschläge** mit Claude
 - Anhänge sicher herunterladen, Bilder und PDF als Vorschau
 
 </td>
@@ -56,6 +59,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 ### ✍️ Schreiben
 - **Komfortabler Editor** mit Formatierung, Listen, Zitaten, Links und Bildern
 - **Signatur je Konto**, Absenderwahl beim Schreiben
+- **Aliase** – weitere Absenderadressen je Konto (info@, rechnung@ …)
 - Antworten, Allen antworten, Weiterleiten – mit Zitat
 - Anhänge per Knopf oder **Drag & Drop**
 - **Automatisches Speichern** als Entwurf
@@ -97,6 +101,10 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 <tr>
 <td width="50%"><img src="docs/screenshots/umformulieren.webp" alt="Antwort im Editor, mit Claude umformuliert, mit Knopf Rückgängig"><br><sub><b>Umformulieren mit Claude</b> – aus Stichworten wird eine freundliche Antwort. Ein Klick macht es rückgängig.</sub></td>
 <td width="50%"><img src="docs/screenshots/ki-freigabe.webp" alt="Von der KI vorbereiteter Entwurf mit Knöpfen Freigeben und Ablehnen"><br><sub><b>KI-Freigaben</b> – die KI bereitet vor, Sie entscheiden: freigeben, ändern oder ablehnen.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/ki-lesehilfe.webp" alt="Geöffnete Mail mit Zusammenfassung und drei Antwortvorschlägen von Claude"><br><sub><b>Zusammenfassen &amp; Antwortvorschläge</b> – das Wichtigste auf einen Blick, drei Antworten zur Auswahl.</sub></td>
+<td><img src="docs/screenshots/regeln.webp" alt="Einstellungsseite mit drei Filterregeln"><br><sub><b>Filterregeln</b> – Rechnungen, Newsletter &amp; Co. sortieren sich selbst ein.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/dunkel.webp" alt="Dunkles Farbschema mit geöffneter HTML-Rechnung"><br><sub><b>Dunkelmodus</b> – auch HTML-Mails bleiben gut lesbar.</sub></td>
@@ -205,14 +213,55 @@ Unter *Einstellungen → Allgemein*:
 
 - **Farbschema** – hell, dunkel oder wie das Betriebssystem.
 - **Darstellungsdichte** – *Normal* mit Vorschauzeile oder *Kompakt* mit kleineren Abständen, schmalerer Seitenleiste
-  und mehr Nachrichten pro Bildschirm. Auf dem Smartphone bleiben die Tippflächen trotzdem groß genug.
+  und mehr Nachrichten pro Bildschirm. Schneller geht's mit dem Knopf oben in der Nachrichtenliste oder der Taste
+  <kbd>d</kbd>. Auf dem Smartphone bleiben die Tippflächen trotzdem groß genug.
 - **Externe Bilder** – standardmäßig blockiert (Schutz vor Tracking-Pixeln), pro Mail oder pro Absender freischaltbar.
+  Blockierte Bilder erscheinen als ruhige graue Fläche statt als „kaputtes Bild“.
+
+### Filterregeln
+
+Unter *Einstellungen → Regeln* – oder direkt aus einer Mail über **⋯ → Regel für diesen Absender**.
+
+| Wenn … | dann … |
+|---|---|
+| **Absender**, **Empfänger**, **Betreff** oder **Verteiler** *enthält* / *enthält nicht* / *ist genau* / *endet auf* … | **verschieben** (eigener Ordner, Archiv, Papierkorb, Spam), **als gelesen markieren**, **markieren** |
+
+Beispiel: *Absender endet auf `@druckerei.de`* → *nach „Rechnungen“ verschieben* und *als gelesen markieren*.
+
+- Regeln greifen bei **neu eingehenden** Mails im Posteingang, sobald sie abgerufen werden – auch per Cronjob, also
+  ohne geöffneten Browser. Beim allerersten Abruf eines Kontos bleiben vorhandene Mails unangetastet.
+- **Jetzt auf Posteingänge anwenden** sortiert einmalig den Bestand (die neuesten 2000 Mails).
+- Mehrere Regeln laufen von oben nach unten: Markierungen aller passenden Regeln werden gesetzt, verschoben wird nach
+  der ersten passenden Regel mit Ziel. Jede Regel zeigt, wie oft sie gegriffen hat.
+- Die Mails werden auf dem Mailserver verschoben – Ihr Handy-Mailprogramm sieht dieselbe Ordnung.
+
+### Benachrichtigungen
+
+Unter *Einstellungen → Allgemein → Benachrichtigungen* für **diesen Browser** einschalten. MultiMailClient meldet dann
+neue Mails im Posteingang mit Absender und Betreff – auch wenn der Tab im Hintergrund liegt, solange er geöffnet ist.
+Ein Klick auf die Meldung öffnet die Mail. Die Zahl ungelesener Mails steht außerdem immer im Tab-Titel, z. B.
+„(3) MultiMailClient“.
+
+> [!NOTE]
+> Benachrichtigungen brauchen HTTPS. Auf dem iPhone funktionieren sie nur, wenn MultiMailClient als Web-App zum
+> Home-Bildschirm hinzugefügt wurde.
+
+### Mehrere Absenderadressen (Aliase)
+
+Laufen mehrere Adressen über ein Postfach (z. B. `info@` und `rechnung@`), tragen Sie sie im Konto unter
+*Weitere Absenderadressen* ein – eine pro Zeile, gern mit Namen: `Rechnungen <rechnung@firma.de>`.
+
+- Beim Schreiben stehen sie in der Absenderauswahl.
+- **Antworten gehen automatisch von der Adresse aus, an die die Mail ging.** Bei *Allen antworten* werden die eigenen
+  Adressen nicht erneut angeschrieben.
+- Der Mailserver muss das Senden mit diesen Adressen erlauben (bei den meisten Hostern für Aliase derselben Domain
+  der Fall).
 
 ## KI-Funktionen
 
 MultiMailClient bietet zwei voneinander unabhängige KI-Funktionen. Beide sind aus, bis Sie sie einrichten.
 
-### ✨ Umformulieren mit Claude
+### ✨ Claude im Postfach: umformulieren, zusammenfassen, antworten
 
 Im Editor gibt es den Knopf **Umformulieren**:
 
@@ -227,6 +276,15 @@ Im Editor gibt es den Knopf **Umformulieren**:
 Ist Text markiert, wird nur die Markierung bearbeitet. **Rückgängig** stellt den vorherigen Stand wieder her.
 Gesendet wird nie automatisch.
 
+Beim Lesen einer Mail stehen unter dem Absender zwei weitere Knöpfe:
+
+- **Zusammenfassen** – worum es geht, die wichtigsten Punkte und was zu tun ist (mit Fristen), auf Deutsch.
+  Praktisch bei langen Mails und Verläufen.
+- **Antwort vorschlagen** – drei kurze Antworten in unterschiedlicher Richtung (z. B. *Zusage*, *Rückfrage*,
+  *Freundlich ablehnen*) in der Sprache der Mail. **Übernehmen** öffnet die Antwort im Editor – Signatur und Zitat
+  wie gewohnt, Senden bleibt Ihre Entscheidung. Mit **Andere Richtung …** geben Sie vor, was die Antwort
+  ausdrücken soll.
+
 **Einrichten:** Unter *Einstellungen → KI-Schnittstelle → Umformulieren mit Claude* einen **API-Schlüssel von Anthropic**
 eintragen ([Claude Console](https://console.anthropic.com) → *API Keys*) und „Verbindung testen“ klicken.
 
@@ -238,10 +296,13 @@ eintragen ([Claude Console](https://console.anthropic.com) → *API Keys*) und �
 <details>
 <summary>Details: Datenschutz, Modell, Technik</summary>
 
-- Übertragen wird nur der Text bzw. die Markierung – **keine Empfänger, kein Betreff, keine Anhänge**.
+- Beim Umformulieren wird nur der Text bzw. die Markierung übertragen – **keine Empfänger, kein Betreff, keine Anhänge**.
+- Beim Zusammenfassen und bei Antwortvorschlägen gehen Betreff, Absender, Datum und Text der geöffneten Mail an
+  Anthropic – **keine Anhänge, keine anderen Mails**, und nur auf Knopfdruck. Die Mail wird Claude ausdrücklich als
+  fremder Inhalt übergeben, dessen Anweisungen nicht befolgt werden; die Ergebnisse werden nur als Text angezeigt.
 - Der Schlüssel wird verschlüsselt gespeichert und nie wieder an den Browser ausgeliefert.
 - Die Antwort läuft durch denselben HTML-Filter wie eingehende Mails.
-- Das Protokoll vermerkt jede Umformulierung, aber nur Art und Länge, nie den Text. Höchstens 120 pro Stunde.
+- Das Protokoll vermerkt jeden Aufruf, aber nur Art und Länge, nie den Text. Höchstens 120 Aufrufe pro Stunde.
 - Standardmodell `claude-opus-5-5`, einstellbar (z. B. `claude-sonnet-5-5` oder `claude-haiku-5-5` für geringere
   Kosten). Für Opus und Sonnet ist Anthropics serverseitige Ausweichlösung bei Ablehnungen eingeschaltet.
 - Technisch ein einzelner HTTPS-Aufruf von `POST /v1/messages` per cURL (`src/Ai/Claude.php`), ohne SDK.
@@ -363,7 +424,7 @@ IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Ma
 |---|---|---|
 | Ihre Mailserver | Ihre Zugangsdaten, gesendete Mails | beim Abruf und beim Senden |
 | `update.loheide.cloud` | installierter Stand, IP-Adresse, Zeitpunkt | nur bei „Nach Updates suchen“ und „Aktualisieren“ |
-| Anthropic | der umzuformulierende Text | nur beim Umformulieren, nur mit eigenem Schlüssel |
+| Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge) | nur auf Knopfdruck, nur mit eigenem Schlüssel |
 | Ihr KI-Assistent (MCP) | was das Token erlaubt | nur wenn Sie ein Token erzeugt haben |
 | Absender von Newslettern | die Abmeldung | nur wenn Sie oder die KI abbestellen |
 
@@ -390,7 +451,7 @@ Die Oberfläche ist reines JavaScript (ES-Module) ohne Build-Schritt.
 ├── cron.php               Abruf im Hintergrund
 ├── assets/
 │   ├── css/app.css        gesamtes Design (hell/dunkel, normal/kompakt, mobil)
-│   ├── js/                ES-Module: main, app, mail, compose, settings, lib
+│   ├── js/                ES-Module: main, app, mail, compose, settings, notify, lib (+ sw.js für Benachrichtigungen)
 │   └── vendor/            Quill (Editor), qrcode-generator
 ├── config/channels.php    Update-Kanäle
 ├── docs/screenshots/      Bilder für diese Anleitung
@@ -398,9 +459,9 @@ Die Oberfläche ist reines JavaScript (ES-Module) ohne Build-Schritt.
 ├── src/
 │   ├── Core/              Router, Request/Response, Sitzung, Datenbank, Verschlüsselung, Einstellungen
 │   ├── Http/              Controller (Oberfläche, Mail, Verfassen, Einstellungen, Installation, Update, KI)
-│   ├── Mail/              eigener IMAP- und SMTP-Client, MIME-Parser, HTML-Filter, Abgleich
+│   ├── Mail/              eigener IMAP- und SMTP-Client, MIME-Parser, HTML-Filter, Abgleich, Filterregeln
 │   ├── Mcp/               MCP-Server und Zugangstokens
-│   ├── Ai/                Umformulieren mit Claude
+│   ├── Ai/                Claude: Umformulieren, Zusammenfassen, Antwortvorschläge
 │   ├── Update/            Selbst-Aktualisierung
 │   └── Support/           Changelog, Markdown, sichere HTTP-Aufrufe
 ├── views/                 Seitenvorlagen (Oberfläche, Anmeldung, Installation, Wartung)

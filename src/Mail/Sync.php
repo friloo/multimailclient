@@ -24,6 +24,9 @@ final class Sync
 
     private Database $db;
 
+    /** @var int[] neue Posteingangs-Nachrichten, auf die nach dem Abgleich die Filterregeln angewendet werden */
+    private array $ruleQueue = [];
+
     public function __construct(?Database $db = null)
     {
         $this->db = $db ?? Database::get();
@@ -70,6 +73,7 @@ final class Sync
                 }
             }
             $imap->logout();
+            $this->applyRules();
             $this->db->update('accounts', ['last_sync_at' => $this->db->now(), 'last_error' => null], 'id = :id', ['id' => $id]);
         } catch (\Throwable $e) {
             $stats['error'] = $e->getMessage();
@@ -144,6 +148,7 @@ final class Sync
             $this->purgeFolder($fid);
             $dbCount = 0;
             $folder['last_flag_sync_at'] = null;
+            $folder['last_uid'] = 0;
         }
         $this->db->update('folders', [
             'uidvalidity' => $st['uidvalidity'] ?: null,
@@ -190,6 +195,9 @@ final class Sync
             }
             if ($serverUids) {
                 $this->db->update('folders', ['last_uid' => max($serverUids)], 'id = :id', ['id' => $fid]);
+            } elseif ($st['uidnext'] > 1) {
+                // leerer Ordner: Ausgangspunkt merken, damit die erste neue Nachricht als neu gilt
+                $this->db->update('folders', ['last_uid' => $st['uidnext'] - 1], 'id = :id', ['id' => $fid]);
             }
         }
 
@@ -217,8 +225,12 @@ final class Sync
             $row['folder_id'] = (int) $folder['id'];
             $row['uid'] = (int) $uid;
             $row['created_at'] = $this->db->now();
-            $this->insertIgnore($row);
+            $newId = $this->insertIgnore($row);
             $count++;
+            // Filterregeln nur für wirklich neu eingegangene Post – nicht beim ersten Abgleich eines Kontos
+            if ($newId > 0 && ($folder['role'] ?? null) === 'inbox' && (int) ($folder['last_uid'] ?? 0) > 0 && (int) $uid > (int) $folder['last_uid']) {
+                $this->ruleQueue[] = $newId;
+            }
         }
         return $count;
     }
@@ -358,12 +370,28 @@ final class Sync
         }
     }
 
-    private function insertIgnore(array $row): void
+    /** @return int neue ID, 0 wenn die Nachricht schon bekannt war */
+    private function insertIgnore(array $row): int
     {
         $cols = array_keys($row);
         $verb = $this->db->driver() === 'mysql' ? 'INSERT IGNORE' : 'INSERT OR IGNORE';
         $sql = $verb . ' INTO #__messages (' . implode(', ', $cols) . ') VALUES (:' . implode(', :', $cols) . ')';
-        $this->db->query($sql, $row);
+        $st = $this->db->query($sql, $row);
+        return $st->rowCount() > 0 ? (int) $this->db->pdo()->lastInsertId() : 0;
+    }
+
+    private function applyRules(): void
+    {
+        $ids = $this->ruleQueue;
+        $this->ruleQueue = [];
+        if (!$ids) {
+            return;
+        }
+        try {
+            Rules::apply($ids);
+        } catch (\Throwable $e) {
+            Log::warning('Filterregeln: ' . $e->getMessage());
+        }
     }
 
     private function deleteUids(int $fid, array $uids): void

@@ -18,6 +18,36 @@ use App\Mail\Unsubscriber;
 
 final class MailController
 {
+    /**
+     * Neue ungelesene Nachrichten in den Posteingängen seit einer bekannten ID – für Browser-Benachrichtigungen.
+     * Mit since=0 nur die aktuelle höchste ID (Ausgangspunkt).
+     */
+    public function newest(Request $req): Response
+    {
+        $db = Database::get();
+        $since = max(0, (int) $req->input('since', 0));
+        $maxId = (int) $db->value('SELECT COALESCE(MAX(id), 0) FROM #__messages');
+        $items = [];
+        if ($since > 0) {
+            $rows = $db->all(
+                "SELECT m.id, m.subject, m.from_name, m.from_email, a.name AS account_name
+                 FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id
+                 WHERE m.id > :s AND m.seen = 0 AND f.role = 'inbox' AND a.enabled = 1
+                 ORDER BY m.id DESC LIMIT 20",
+                ['s' => $since]
+            );
+            foreach ($rows as $r) {
+                $items[] = [
+                    'id' => (int) $r['id'],
+                    'subject' => $r['subject'],
+                    'from' => $r['from_name'] !== '' ? $r['from_name'] : $r['from_email'],
+                    'account' => $r['account_name'],
+                ];
+            }
+        }
+        return Response::json(['max_id' => $maxId, 'items' => $items]);
+    }
+
     /** Abgleich mit Zeitbudget. Body: { account_id?, folder_id?, force? } */
     public function sync(Request $req): Response
     {
@@ -87,6 +117,7 @@ final class MailController
         $base = $req->basePath;
         $san = (new HtmlSanitizer())->sanitize((string) $p->html, [
             'allow_remote' => $allowRemote,
+            'placeholder' => true,
             'cid_resolver' => static function (string $cid) use ($p, $base, $id): ?string {
                 $partId = $p->cidMap[$cid] ?? null;
                 if ($partId === null) {
@@ -104,7 +135,8 @@ final class MailController
             . '<meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<style>html,body{margin:0;padding:0}body{padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#111;background:#fff;overflow-wrap:anywhere;word-break:break-word}'
             . 'img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}blockquote{margin:0 0 0 .8ex;border-left:2px solid #ccc;padding-left:1ex}'
-            . 'img[data-mmc-blocked]{display:inline-block;min-width:16px;min-height:16px;background:repeating-linear-gradient(45deg,#eee,#eee 4px,#f8f8f8 4px,#f8f8f8 8px)}'
+            . 'img[data-mmc-blocked]{display:inline-block;min-width:24px;min-height:24px;max-width:100%;box-sizing:border-box;border-radius:4px;background:#f1f5f9 url("data:image/svg+xml,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg>') . '") center/20px no-repeat;outline:1px solid #e2e8f0;outline-offset:-1px}'
+            . 'img[data-mmc-blocked][width="0"],img[data-mmc-blocked][width="1"],img[data-mmc-blocked][height="0"],img[data-mmc-blocked][height="1"]{display:none}'
             . ($dark ? 'html{filter:invert(0.9) hue-rotate(180deg)}img,picture,video,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)}' : '')
             . '</style>'
             . ($san['css'] !== '' ? '<style>' . $san['css'] . '</style>' : '')
