@@ -143,12 +143,17 @@ export function renderSidebar() {
       h('a', { class: 'btn btn-small', href: '#/settings/accounts' }, icon('plus', 16), 'Konto hinzufügen')));
   }
 
-  for (const a of accounts) {
+  const toggleCollapsed = (key) => {
+    state.collapsed[key] = !state.collapsed[key];
+    localStorage.setItem('mmc.collapsed', JSON.stringify(state.collapsed));
+    renderSidebar();
+  };
+  const accountNode = (a) => {
     const collapsed = !!state.collapsed[a.id];
     const inbox = a.folders.find((f) => f.role === 'inbox');
     const head = h('div', { class: 'acc-head' },
       h('button', { class: 'acc-toggle' + (collapsed ? ' collapsed' : ''), title: collapsed ? 'Ausklappen' : 'Einklappen', onclick: () => {
-        state.collapsed[a.id] = !collapsed; localStorage.setItem('mmc.collapsed', JSON.stringify(state.collapsed)); renderSidebar();
+        toggleCollapsed(a.id);
       } }, icon('chevron', 14)),
       h('span', { class: 'acc-dot', style: { background: a.color } }),
       h('span', { class: 'acc-name', title: a.email }, a.name),
@@ -159,7 +164,28 @@ export function renderSidebar() {
       a.folders.filter((f) => f.selectable || f.role).map((f) => navItem(f.label, ROLE_ICON[f.role] || 'folder', '#/f/' + f.id,
         f.role === 'sent' || f.role === 'drafts' || f.role === 'trash' ? 0 : f.unread,
         { indent: f.depth, muted: f.role === 'junk' })));
-    nodes.push(h('div', { class: 'acc' }, head, list));
+    return h('div', { class: 'acc' }, head, list);
+  };
+
+  // Konten mit derselben Domain (info@firma.de, lena@firma.de …) unter einer gemeinsamen Überschrift
+  const byDomain = new Map();
+  for (const a of accounts) {
+    const d = (a.email.split('@')[1] || '').toLowerCase();
+    if (!byDomain.has(d)) byDomain.set(d, []);
+    byDomain.get(d).push(a);
+  }
+  for (const [domain, members] of byDomain) {
+    if (members.length < 2 || !domain) { members.forEach((a) => nodes.push(accountNode(a))); continue; }
+    const key = 'd:' + domain;
+    const collapsed = !!state.collapsed[key];
+    const unread = members.reduce((n, a) => n + (a.folders.find((f) => f.role === 'inbox')?.unread || 0), 0);
+    nodes.push(h('div', { class: 'acc-group' + (collapsed ? ' collapsed' : '') },
+      h('button', { class: 'acc-group-head', 'aria-expanded': collapsed ? 'false' : 'true', title: `${members.length} Konten bei ${domain}`, onclick: () => toggleCollapsed(key) },
+        h('span', { class: 'acc-toggle' + (collapsed ? ' collapsed' : '') }, icon('chevron', 14)),
+        icon('globe', 15),
+        h('span', { class: 'acc-group-name' }, domain),
+        collapsed && unread ? h('span', { class: 'badge' }, String(unread)) : null),
+      collapsed ? null : h('div', { class: 'acc-group-list' }, members.map(accountNode))));
   }
 
   nodes.push(h('div', { class: 'side-foot' },

@@ -16,6 +16,7 @@ Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PAT
 - Benachrichtigungen bei neuen Mails im Browser, ungelesene Mails im Tab-Titel
 - Weitere Absenderadressen (Aliase) je Konto; Antworten gehen von der angeschriebenen Adresse aus
 - Farbschema „Wie System“ folgt jetzt überall dem Betriebssystem (vorher war nur die Mail im Lesebereich dunkel)
+- Konten mit derselben Domain (info@firma.de, lena@firma.de …) stehen in der Seitenleiste gruppiert, gemeinsam einklappbar mit Summe der ungelesenen Mails
 - Signatur-Editor: visuell oder als HTML, mit Logo-Upload (wird eingebettet verschickt); Signatur wechselt mit dem Absenderkonto
 - Absätze im Mailtext erscheinen beim Empfänger ohne zusätzliche Leerzeilen
 - PDF- und Bildanhänge öffnen sich in einer Vorschau über dem Postfach, mit Blättern, Herunterladen und neuem Tab

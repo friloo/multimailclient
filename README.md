@@ -43,7 +43,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 <td width="50%" valign="top">
 
 ### 📥 Lesen & Ordnen
-- Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar
+- Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar; Konten derselben Domain stehen gruppiert und gemeinsam einklappbar in der Seitenleiste
 - Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Newsletter*, *Gesendet*
 - Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
 - **Suche** über alle Konten mit Filtern: `from:` `to:` `subject:` `is:unread` `is:flagged` `has:attachment`

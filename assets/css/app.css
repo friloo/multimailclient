@@ -697,3 +697,11 @@ body.lb-open { overflow: hidden; }
 .compose-sig-content img { max-width: 100%; height: auto; }
 [data-theme="dark"] .compose-sig-content { background: #fff; color: #1e293b; border-radius: 6px; }
 @media (prefers-color-scheme: dark) { [data-theme="auto"] .compose-sig-content { background: #fff; color: #1e293b; border-radius: 6px; } }
+
+/* Konten gleicher Domain gruppiert */
+.acc-group { margin-top: 6px; }
+.acc-group-head { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; color: var(--muted); font: inherit; font-size: .78em; font-weight: 600; letter-spacing: .02em; padding: 6px 4px 4px 2px; cursor: pointer; border-radius: 6px; text-align: left; }
+.acc-group-head:hover { color: var(--text); background: var(--hover); }
+.acc-group-head .acc-toggle { width: 22px; height: 18px; }
+.acc-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-group-list { margin-left: 10px; padding-left: 4px; border-left: 1px solid var(--border); }
