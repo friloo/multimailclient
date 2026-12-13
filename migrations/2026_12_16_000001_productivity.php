@@ -77,6 +77,10 @@ return static function (Database $db): void {
     if (!$hasIndex('messages', 'idx_messages_snoozed')) {
         $db->exec('ALTER TABLE #__messages ADD KEY idx_messages_snoozed (snoozed_until)');
     }
+    // „Erinnern, falls keine Antwort kommt“ – Zurückstellen, das sich bei einer Antwort selbst erledigt
+    if (!$has('messages', 'snooze_no_reply')) {
+        $db->exec('ALTER TABLE #__messages ADD COLUMN snooze_no_reply TINYINT(1) NOT NULL DEFAULT 0');
+    }
     if (!$has('messages', 'thread_key')) {
         $db->exec('ALTER TABLE #__messages ADD COLUMN thread_key VARCHAR(191) NULL');
     }
@@ -85,6 +89,9 @@ return static function (Database $db): void {
     }
 
     // ---- Geplanter Versand
+    if (!$has('drafts', 'followup_at')) {
+        $db->exec('ALTER TABLE #__drafts ADD COLUMN followup_at DATETIME NULL, ADD COLUMN sent_message_id VARCHAR(255) NULL');
+    }
     if (!$has('drafts', 'send_at')) {
         $db->exec('ALTER TABLE #__drafts ADD COLUMN send_at DATETIME NULL, ADD COLUMN scheduled_by VARCHAR(100) NULL');
     }

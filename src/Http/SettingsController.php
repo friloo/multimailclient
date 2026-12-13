@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Support\Backup;
 use App\Ai\Claude;
 use App\Core\Audit;
 use App\Core\Auth;
@@ -14,6 +15,11 @@ use App\Core\Session;
 use App\Core\Settings;
 use App\Core\Totp;
 use App\Mail\Accounts;
+use App\Mail\Contacts;
+use App\Mail\Signatures;
+use App\Mail\Snippets;
+use App\Mail\Sieve\SieveException;
+use App\Mail\Sieve\Vacation;
 use App\Mail\Rules;
 use App\Mcp\Tokens;
 
@@ -21,7 +27,7 @@ final class SettingsController
 {
     public function accounts(Request $req): Response
     {
-        return Response::json(['items' => array_map([Accounts::class, 'toPublic'], Accounts::all())]);
+        return Response::json(['items' => array_map(static fn ($a) => Accounts::toPublic($a), Accounts::all())]);
     }
 
     public function createAccount(Request $req): Response
@@ -124,15 +130,87 @@ final class SettingsController
         return Response::json(['ok' => true] + $stats + ['items' => Rules::all()] + AppController::countsData());
     }
 
+    /** Signaturen eines Kontos – fürs Schreibfenster (Auswahl, Kontowechsel). */
+    public function signatures(Request $req): Response
+    {
+        $a = Accounts::findOrFail((int) $req->param('id'));
+        return Response::json(['items' => Signatures::forAccount((int) $a['id']), 'sig_new_id' => $a['sig_new_id'] !== null ? (int) $a['sig_new_id'] : null, 'sig_reply_id' => $a['sig_reply_id'] !== null ? (int) $a['sig_reply_id'] : null]);
+    }
+
+    // ---- Abwesenheitsnotiz (Sieve auf dem Mailserver)
+    public function vacation(Request $req): Response
+    {
+        $a = Accounts::findOrFail((int) $req->param('id'));
+        Session::release();
+        try {
+            return Response::json(Vacation::get($a));
+        } catch (SieveException $e) {
+            return Response::json(['available' => false, 'reason' => $e->getMessage()]);
+        }
+    }
+
+    public function saveVacation(Request $req): Response
+    {
+        $a = Accounts::findOrFail((int) $req->param('id'));
+        $actor = (string) Auth::user()['username'];
+        Session::release();
+        try {
+            $res = filter_var($req->input('enabled', false), FILTER_VALIDATE_BOOLEAN)
+                ? Vacation::enable($a, $req->all(), $actor)
+                : Vacation::disable($a, $actor);
+            return Response::json($res);
+        } catch (SieveException $e) {
+            return Response::error($e->getMessage(), 422);
+        }
+    }
+
+    // ---- Adressbuch
+    public function contacts(Request $req): Response
+    {
+        Contacts::backfill();
+        $limit = max(1, min(500, (int) ($req->query['limit'] ?? 100)));
+        return Response::json(Contacts::list((string) ($req->query['q'] ?? ''), $limit, max(0, (int) ($req->query['offset'] ?? 0))));
+    }
+
+    public function saveContact(Request $req): Response
+    {
+        $id = $req->param('id') !== null ? (int) $req->param('id') : null;
+        return Response::json(['item' => Contacts::save($req->all(), $id)]);
+    }
+
+    public function hideContact(Request $req): Response
+    {
+        Contacts::hide((int) $req->param('id'));
+        return Response::json(['ok' => true]);
+    }
+
+    // ---- Textbausteine
+    public function snippets(Request $req): Response
+    {
+        return Response::json(['items' => Snippets::all()]);
+    }
+
+    public function saveSnippet(Request $req): Response
+    {
+        $id = $req->param('id') !== null ? (int) $req->param('id') : null;
+        return Response::json(['item' => Snippets::save($req->all(), $id), 'items' => Snippets::all()]);
+    }
+
+    public function deleteSnippet(Request $req): Response
+    {
+        Snippets::delete((int) $req->param('id'));
+        return Response::json(['ok' => true, 'items' => Snippets::all()]);
+    }
+
     public function settings(Request $req): Response
     {
         return Response::json(['settings' => AppController::publicSettings()]);
     }
 
-    public function saveSettings(Request $req): Response
+    /** Erlaubte Einstellungen mit Prüfregel (auch für das Einlesen einer Sicherung). */
+    public static function settingRules(): array
     {
-        $in = $req->all();
-        $map = [
+        return [
             'images_default' => static fn ($v) => in_array($v, ['block', 'allow'], true) ? $v : 'block',
             'mark_read_on_open' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'sync_interval' => static fn ($v) => max(30, min(3600, (int) $v)),
@@ -146,6 +224,12 @@ final class SettingsController
             'timezone' => static fn ($v) => in_array($v, \DateTimeZone::listIdentifiers(), true) ? $v : 'Europe/Berlin',
             'mail_cache_mb' => static fn ($v) => max(20, min(10000, (int) $v)),
         ];
+    }
+
+    public function saveSettings(Request $req): Response
+    {
+        $in = $req->all();
+        $map = self::settingRules();
         foreach ($map as $k => $fn) {
             if (array_key_exists($k, $in)) {
                 Settings::set($k, $fn($in[$k]));
@@ -263,5 +347,34 @@ final class SettingsController
             $r['details'] = json_decode((string) $r['details'], true);
         }
         return Response::json(['items' => $rows]);
+    }
+
+    /** Sicherung der Einrichtung herunterladen (ohne Passwörter, Schlüssel und Mails). */
+    public function backup(Request $req): Response
+    {
+        if (!Auth::isAdmin()) {
+            return Response::error('Nur Administratoren dürfen Sicherungen erstellen.', 403);
+        }
+        $json = json_encode(Backup::export(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        Audit::log('backup.export');
+        return new Response((string) $json, 200, [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Disposition' => Response::disposition('attachment', 'multimailclient-sicherung-' . gmdate('Y-m-d') . '.json'),
+        ]);
+    }
+
+    /** Sicherung einlesen: { data: {...} } */
+    public function restoreBackup(Request $req): Response
+    {
+        if (!Auth::isAdmin()) {
+            return Response::error('Nur Administratoren dürfen Sicherungen einlesen.', 403);
+        }
+        $data = $req->all()['data'] ?? null;
+        if (!is_array($data)) {
+            return Response::error('Die Datei konnte nicht gelesen werden.', 422);
+        }
+        $result = Backup::import($data);
+        Audit::log('backup.import', $result);
+        return Response::json(['ok' => true, 'result' => $result]);
     }
 }

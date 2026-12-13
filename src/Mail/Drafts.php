@@ -64,6 +64,8 @@ final class Drafts
             'updated_at' => MailService::iso($d['updated_at']),
             'sent_at' => MailService::iso($d['sent_at']),
             'send_at' => MailService::iso($d['send_at'] ?? null),
+            'followup_at' => MailService::iso($d['followup_at'] ?? null),
+            'signature_id' => isset($d['signature_id']) ? (int) $d['signature_id'] : null,
             'attachments' => self::attachments((int) $d['id']),
             'preview' => mb_substr(HtmlToText::convert((string) $d['body_html'], false), 0, 200),
         ];
@@ -183,8 +185,8 @@ final class Drafts
             $first = Accounts::all(true)[0] ?? null;
             $data['account_id'] = $first !== null ? (int) $first['id'] : null;
         }
-        if ($data['account_id'] !== null) {
-            $data['signature_html'] = (string) (Accounts::find((int) $data['account_id'])['signature_html'] ?? '');
+        if ($data['account_id'] !== null && ($acc = Accounts::find((int) $data['account_id'])) !== null) {
+            [$data['signature_id'], $data['signature_html']] = Signatures::pick($acc, $mode);
         }
 
         $id = $db->insert('drafts', $data);
@@ -227,6 +229,16 @@ final class Drafts
         }
         if (array_key_exists('include_quote', $in)) {
             $upd['include_quote'] = filter_var($in['include_quote'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+        }
+        if (array_key_exists('signature_id', $in)) {
+            $upd['signature_id'] = $in['signature_id'] ? (int) $in['signature_id'] : null;
+        }
+        if (array_key_exists('followup_at', $in)) {
+            $ts = $in['followup_at'] ? strtotime((string) $in['followup_at']) : false;
+            if ($ts !== false && ($ts < time() || $ts > time() + 366 * 86400)) {
+                throw new \InvalidArgumentException('Die Erinnerung muss in der Zukunft liegen (höchstens ein Jahr).');
+            }
+            $upd['followup_at'] = $ts !== false ? gmdate('Y-m-d H:i:s', $ts) : null;
         }
         Database::get()->update('drafts', $upd, 'id = :id', ['id' => $id]);
     }
@@ -311,12 +323,12 @@ final class Drafts
     }
 
     /** Signatur unter dem Text, mit dem üblichen Trenner „-- “. */
-    public static function signatureBlock(string $sig): string
+    public static function signatureBlock(string $sig, bool $delimiter = true): string
     {
         if (trim(HtmlToText::convert($sig, false)) === '' && !str_contains($sig, '<img')) {
             return '';
         }
-        return '<br><div class="mmc-signature">-- <br>' . $sig . '</div>';
+        return '<br><div class="mmc-signature">' . ($delimiter ? '-- <br>' : '') . $sig . '</div>';
     }
 
     private static function cleanHtml(string $html): string
@@ -435,7 +447,7 @@ final class Drafts
             $b->subject = (string) $d['subject'];
             $body = (string) $d['body_html'];
             $b->html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.5;">'
-                . self::tightParagraphs($body . self::signatureBlock((string) ($d['signature_html'] ?? ''))) . self::quoteHtml($d) . '</div></body></html>';
+                . self::tightParagraphs($body . self::signatureBlock((string) ($d['signature_html'] ?? ''), Signatures::wantsDelimiter(isset($d['signature_id']) ? (int) $d['signature_id'] : null))) . self::quoteHtml($d) . '</div></body></html>';
             $b->embedDataImages();
 
             if ($d['ref_message_id']) {
@@ -476,7 +488,7 @@ final class Drafts
                 }
             }
 
-            $db->update('drafts', ['status' => 'sent', 'sent_at' => $db->now(), 'send_at' => null, 'updated_at' => $db->now()], 'id = :id', ['id' => $id]);
+            $db->update('drafts', ['status' => 'sent', 'sent_at' => $db->now(), 'send_at' => null, 'updated_at' => $db->now(), 'sent_message_id' => mb_substr($b->messageId(), 0, 255)], 'id = :id', ['id' => $id]);
             try {
                 Contacts::touchRecipients(array_merge($to, $cc, $bcc));
             } catch (\Throwable) {
@@ -581,6 +593,31 @@ final class Drafts
             }
         }
         return $out;
+    }
+
+    /**
+     * „Erinnern, falls keine Antwort kommt“: Sobald die gesendete Nachricht im Ordner „Gesendet“ angekommen ist,
+     * wird sie bis zum gewählten Zeitpunkt zurückgestellt – mit der Bedingung „nur ohne Antwort“.
+     */
+    public static function applyFollowups(): int
+    {
+        $db = Database::get();
+        $n = 0;
+        foreach ($db->all("SELECT id, followup_at, sent_message_id, sent_at FROM #__drafts WHERE status = 'sent' AND followup_at IS NOT NULL AND sent_message_id IS NOT NULL LIMIT 50") as $d) {
+            $msgId = $db->value("SELECT m.id FROM #__messages m JOIN #__folders f ON f.id = m.folder_id WHERE m.message_id = :mid AND f.role = 'sent' ORDER BY m.id DESC LIMIT 1", ['mid' => $d['sent_message_id']]);
+            if ($msgId === null || $msgId === false) {
+                // nach drei Tagen ohne Ablage im Ordner „Gesendet“ aufgeben
+                if ($d['sent_at'] < gmdate('Y-m-d H:i:s', time() - 3 * 86400)) {
+                    $db->update('drafts', ['followup_at' => null], 'id = :id', ['id' => (int) $d['id']]);
+                }
+                continue;
+            }
+            $at = max(strtotime($d['followup_at'] . ' UTC'), time() + 90);
+            Snooze::set([(int) $msgId], gmdate('c', $at), true);
+            $db->update('drafts', ['followup_at' => null], 'id = :id', ['id' => (int) $d['id']]);
+            $n++;
+        }
+        return $n;
     }
 
     /** Alte, gesendete oder leere Entwürfe aufräumen. */

@@ -33,7 +33,7 @@ final class Threads
     {
         $key = $msg['thread_key'] ?? null;
         $own = $msg['message_id'] ? strtolower(trim((string) $msg['message_id'], '<> ')) : null;
-        if ($key === null) {
+        if ($key === null || $key === '') {
             return [];
         }
         $rows = Database::get()->all(

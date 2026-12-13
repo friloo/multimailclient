@@ -10,10 +10,12 @@ use App\Core\Response;
 use App\Core\Session;
 use App\Core\Settings;
 use App\Mail\Accounts;
+use App\Mail\Contacts;
 use App\Mail\Favicons;
 use App\Mail\Folders;
 use App\Mail\HtmlSanitizer;
 use App\Mail\MailService;
+use App\Mail\Snooze;
 use App\Mail\Sync;
 use App\Mail\Unsubscriber;
 
@@ -131,22 +133,7 @@ final class MailController
         $allowRemote = ($req->query['images'] ?? '0') === '1'
             || Settings::get('images_default') === 'allow'
             || $svc->senderAllowsImages((string) $msg['from_email']);
-        $base = $req->basePath;
-        $san = (new HtmlSanitizer())->sanitize((string) $p->html, [
-            'allow_remote' => $allowRemote,
-            'placeholder' => true,
-            'cid_resolver' => static function (string $cid) use ($p, $base, $id): ?string {
-                $partId = $p->cidMap[$cid] ?? null;
-                if ($partId === null) {
-                    foreach ($p->attachments as $a) {
-                        if ($a['cid'] === $cid) {
-                            $partId = $a['part'];
-                        }
-                    }
-                }
-                return $partId !== null ? $base . '/message/' . $id . '/part/' . $partId . '?inline=1' : null;
-            },
-        ]);
+        $san = self::sanitizedBody($p, $id, $req->basePath, $allowRemote);
         $dark = ($req->query['dark'] ?? '0') === '1';
         $doc = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
             . '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -166,6 +153,76 @@ final class MailController
         return Response::html($doc)
             ->header('Content-Security-Policy', $csp)
             ->header('X-Blocked-Images', (string) $san['blocked_images'])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    private static function sanitizedBody(\App\Mail\Mime\ParsedMessage $p, int $id, string $base, bool $allowRemote): array
+    {
+        return (new HtmlSanitizer())->sanitize((string) $p->html, [
+            'allow_remote' => $allowRemote,
+            'placeholder' => true,
+            'cid_resolver' => static function (string $cid) use ($p, $base, $id): ?string {
+                $partId = $p->cidMap[$cid] ?? null;
+                if ($partId === null) {
+                    foreach ($p->attachments as $a) {
+                        if ($a['cid'] === $cid) {
+                            $partId = $a['part'];
+                        }
+                    }
+                }
+                return $partId !== null ? $base . '/message/' . $id . '/part/' . $partId . '?inline=1' : null;
+            },
+        ]);
+    }
+
+    /** Druckansicht (auch „Als PDF speichern“ über den Druckdialog des Browsers). */
+    public function printView(Request $req): Response
+    {
+        $svc = new MailService();
+        $id = (int) $req->param('id');
+        $msg = $svc->findOrFail($id);
+        $p = $svc->parsed($msg);
+        Session::release();
+        $allowRemote = ($req->query['images'] ?? '0') === '1'
+            || Settings::get('images_default') === 'allow'
+            || $svc->senderAllowsImages((string) $msg['from_email']);
+        $e = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $addr = static fn (array $list) => implode(', ', array_map(static fn ($a) => $a['name'] !== '' ? $a['name'] . ' <' . $a['email'] . '>' : $a['email'], $list));
+        $tz = new \DateTimeZone((string) Settings::get('timezone', 'Europe/Berlin'));
+        $date = $p->date ?? $msg['received_at'];
+        $dateStr = $date ? (new \DateTimeImmutable($date . ' UTC'))->setTimezone($tz)->format('d.m.Y, H:i') . ' Uhr' : '';
+        $rows = [['Von', $addr([$p->from])], ['An', $addr($p->to)]];
+        if ($p->cc) {
+            $rows[] = ['Cc', $addr($p->cc)];
+        }
+        $rows[] = ['Datum', $dateStr];
+        $atts = array_values(array_filter($p->attachments, static fn ($a) => !$a['inline']));
+        if ($atts) {
+            $rows[] = ['Anhänge', implode(', ', array_map(static fn ($a) => $a['filename'], $atts))];
+        }
+        $head = '';
+        foreach ($rows as [$k, $v]) {
+            $head .= '<tr><th>' . $e($k) . '</th><td>' . $e($v) . '</td></tr>';
+        }
+        if ($p->html !== null && trim($p->html) !== '') {
+            $san = self::sanitizedBody($p, $id, $req->basePath, $allowRemote);
+            $body = $san['html'];
+            $css = $san['css'];
+        } else {
+            $body = '<pre>' . $e($p->text) . '</pre>';
+            $css = '';
+        }
+        $doc = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>' . $e($p->subject ?: $msg['subject']) . '</title>'
+            . '<style>body{margin:24px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.45;color:#111}h1{font-size:18px;margin:0 0 10px}'
+            . '.mmc-head{border-collapse:collapse;margin-bottom:14px;font-size:12px}.mmc-head th{text-align:left;color:#555;padding:2px 12px 2px 0;vertical-align:top;font-weight:600}.mmc-head td{padding:2px 0}'
+            . 'hr.mmc{border:0;border-top:1px solid #ccc;margin:0 0 16px}img{max-width:100%;height:auto}pre{white-space:pre-wrap;font-family:inherit}'
+            . 'img[data-mmc-blocked]{display:none}@page{margin:16mm}</style>'
+            . ($css !== '' ? '<style>' . $css . '</style>' : '')
+            . '<script src="' . $e($req->basePath) . '/assets/js/print.js" defer></script>'
+            . '</head><body><h1>' . $e($p->subject ?: $msg['subject']) . '</h1><table class="mmc-head">' . $head . '</table><hr class="mmc"><div class="mmc-body">' . $body . '</div></body></html>';
+        $imgSrc = "'self' data:" . ($allowRemote ? ' https: http:' : '');
+        return Response::html($doc)
+            ->header('Content-Security-Policy', "default-src 'none'; script-src 'self'; img-src {$imgSrc}; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'")
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -225,6 +282,11 @@ final class MailController
     public function action(Request $req): Response
     {
         $ids = array_values(array_filter(array_map('intval', (array) $req->input('ids', []))));
+        // Massenaktion: alle Treffer einer Ansicht/Suche statt einzelner IDs
+        $sel = $req->input('select');
+        if (!$ids && is_array($sel)) {
+            $ids = (new MailService())->ids((string) ($sel['view'] ?? 'inbox'), (string) ($sel['q'] ?? ''), isset($sel['account_id']) ? (int) $sel['account_id'] : null);
+        }
         if (!$ids) {
             return Response::error('Keine Nachrichten ausgewählt.', 422);
         }
@@ -241,6 +303,8 @@ final class MailController
             'notspam' => $svc->moveToRole($ids, 'inbox'),
             'delete' => $svc->delete($ids, false),
             'delete_forever' => $svc->delete($ids, true),
+            'snooze' => Snooze::set($ids, (string) $req->input('until', ''), (bool) $req->input('no_reply', false)),
+            'unsnooze' => Snooze::set($ids, null),
             default => throw new \InvalidArgumentException('Unbekannte Aktion.'),
         };
         if (in_array($action, ['delete_forever'], true)) {
@@ -271,38 +335,16 @@ final class MailController
         return Response::json(['ok' => true]);
     }
 
-    /** Adressvorschläge aus bisherigen Nachrichten (keine Kontaktverwaltung). */
+    /** Adressvorschläge aus dem Adressbuch (das sich aus gesendeten und empfangenen Mails selbst füllt). */
     public function addresses(Request $req): Response
     {
         $q = trim((string) ($req->query['q'] ?? ''));
-        if (mb_strlen($q) < 2) {
+        if (mb_strlen($q) < 1) {
             return Response::json(['items' => []]);
         }
-        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-        $db = Database::get();
-        $rows = $db->all(
-            "SELECT from_email AS email, MAX(from_name) AS name, COUNT(*) AS n FROM #__messages
-             WHERE (from_email LIKE :a OR from_name LIKE :b) AND is_newsletter = 0 GROUP BY from_email ORDER BY n DESC LIMIT 10",
-            ['a' => $like, 'b' => $like]
-        );
-        $items = [];
-        foreach ($rows as $r) {
-            $items[strtolower($r['email'])] = ['name' => $r['name'], 'email' => $r['email']];
-        }
-        // Empfänger aus gesendeten Nachrichten
-        $sent = $db->all(
-            "SELECT m.to_list FROM #__messages m JOIN #__folders f ON f.id = m.folder_id WHERE f.role = 'sent' AND m.to_list LIKE :a ORDER BY m.received_at DESC LIMIT 50",
-            ['a' => $like]
-        );
-        foreach ($sent as $s) {
-            foreach (json_decode((string) $s['to_list'], true) ?: [] as $addr) {
-                $e = strtolower((string) ($addr['email'] ?? ''));
-                if ($e !== '' && (stripos($e, $q) !== false || stripos((string) ($addr['name'] ?? ''), $q) !== false)) {
-                    $items[$e] ??= ['name' => (string) ($addr['name'] ?? ''), 'email' => (string) $addr['email']];
-                }
-            }
-        }
-        return Response::json(['items' => array_slice(array_values($items), 0, 12)]);
+        Session::release();
+        Contacts::backfill(); // einmalig, danach sofort zurück
+        return Response::json(['items' => Contacts::suggest($q, 8)]);
     }
 
     public function createFolder(Request $req): Response

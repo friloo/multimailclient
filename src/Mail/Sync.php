@@ -227,12 +227,49 @@ final class Sync
             $row['created_at'] = $this->db->now();
             $newId = $this->insertIgnore($row);
             $count++;
+            if ($newId > 0) {
+                $this->touchContacts($folder, $row);
+            }
             // Filterregeln nur für wirklich neu eingegangene Post – nicht beim ersten Abgleich eines Kontos
             if ($newId > 0 && ($folder['role'] ?? null) === 'inbox' && (int) ($folder['last_uid'] ?? 0) > 0 && (int) $uid > (int) $folder['last_uid']) {
                 $this->ruleQueue[] = $newId;
             }
         }
         return $count;
+    }
+
+    /** Adressbuch: Absender empfangener und Empfänger gesendeter Mails vermerken. */
+    private function touchContacts(array $folder, array $row): void
+    {
+        try {
+            $role = $folder['role'] ?? null;
+            if ($role === 'sent') {
+                Contacts::touchRecipients(array_merge(json_decode((string) $row['to_list'], true) ?: [], json_decode((string) $row['cc_list'], true) ?: []), $row['received_at']);
+            } elseif (!in_array($role, ['junk', 'trash', 'drafts'], true) && !(int) $row['is_newsletter'] && $row['from_email'] !== '') {
+                $this->ownAddresses ??= self::ownAddresses();
+                if (!isset($this->ownAddresses[$row['from_email']])) {
+                    Contacts::touch($row['from_email'], $row['from_name'], 'received', $row['received_at']);
+                }
+            }
+        } catch (\Throwable $e) {
+            Log::exception($e, 'Adressbuch');
+        }
+    }
+
+    /** @var array<string, true>|null */
+    private ?array $ownAddresses = null;
+
+    /** @return array<string, true> */
+    public static function ownAddresses(): array
+    {
+        $own = [];
+        foreach (Accounts::all() as $a) {
+            $own[strtolower((string) $a['email'])] = true;
+            foreach (Accounts::aliases($a) as $al) {
+                $own[strtolower($al['email'])] = true;
+            }
+        }
+        return $own;
     }
 
     /** Baut eine Datenbankzeile aus einer FETCH-Antwort. */
@@ -273,7 +310,9 @@ final class Sync
             $inReplyTo = $m[1];
         }
 
+        $refs = $get('references');
         return [
+            'thread_key' => Threads::key($msgId, $inReplyTo, $refs !== null ? (string) $refs : null) ?? '',
             'message_id' => $msgId !== null ? mb_substr(mb_scrub(trim($msgId), 'UTF-8'), 0, 500) : null,
             'in_reply_to' => $inReplyTo !== null ? mb_substr(mb_scrub(trim($inReplyTo), 'UTF-8'), 0, 500) : null,
             'references_header' => $get('references') !== null ? mb_substr(mb_scrub((string) $get('references'), 'UTF-8'), 0, 20000) : null,

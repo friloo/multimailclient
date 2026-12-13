@@ -149,6 +149,7 @@ final class Kernel
         $r->get('/favicon/{domain:[A-Za-z0-9.-]+}', [$mail, 'favicon']);
         $r->get('/message/{id:\d+}/part/{part:[0-9.]+}', [$mail, 'part']);
         $r->get('/message/{id:\d+}/source', [$mail, 'source']);
+        $r->get('/message/{id:\d+}/print', [$mail, 'printView']);
 
         $r->get('/api/drafts', [$compose, 'list']);
         $r->post('/api/drafts', [$compose, 'create']);
@@ -172,6 +173,19 @@ final class Kernel
         $r->post('/api/accounts/{id:\d+}', [$settings, 'updateAccount']);
         $r->post('/api/accounts/{id:\d+}/delete', [$settings, 'deleteAccount']);
         $r->post('/api/accounts/order', [$settings, 'orderAccounts']);
+        $r->get('/api/accounts/{id:\d+}/signatures', [$settings, 'signatures']);
+        $r->get('/api/accounts/{id:\d+}/vacation', [$settings, 'vacation']);
+        $r->post('/api/accounts/{id:\d+}/vacation', [$settings, 'saveVacation']);
+        $r->get('/api/contacts', [$settings, 'contacts']);
+        $r->post('/api/contacts', [$settings, 'saveContact']);
+        $r->post('/api/contacts/{id:\d+}', [$settings, 'saveContact']);
+        $r->post('/api/contacts/{id:\d+}/hide', [$settings, 'hideContact']);
+        $r->get('/api/snippets', [$settings, 'snippets']);
+        $r->post('/api/snippets', [$settings, 'saveSnippet']);
+        $r->post('/api/snippets/{id:\d+}', [$settings, 'saveSnippet']);
+        $r->post('/api/snippets/{id:\d+}/delete', [$settings, 'deleteSnippet']);
+        $r->get('/api/backup', [$settings, 'backup']);
+        $r->post('/api/backup', [$settings, 'restoreBackup']);
         $r->get('/api/settings', [$settings, 'settings']);
         $r->post('/api/settings', [$settings, 'saveSettings']);
         $r->get('/api/tokens', [$settings, 'tokens']);

@@ -68,6 +68,24 @@ final class MailService
         return ['items' => array_map([self::class, 'toListItem'], $rows), 'total' => $total];
     }
 
+    /** Alle IDs einer Ansicht/Suche (für Massenaktionen), höchstens 5000. */
+    public function ids(string $view, string $query = '', ?int $accountId = null): array
+    {
+        [$where, $params] = $this->viewFilter($view, $accountId);
+        if (trim($query) !== '') {
+            [$qw, $qp] = self::searchFilter($query);
+            $where .= ' AND ' . $qw;
+            $params += $qp;
+        } elseif ($view !== 'snoozed') {
+            $where .= ' AND (m.snoozed_until IS NULL OR m.snoozed_until <= :snow)';
+            $params['snow'] = $this->db->now();
+        }
+        return array_map('intval', array_column($this->db->all(
+            "SELECT m.id FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE {$where} LIMIT 5000",
+            $params
+        ), 'id'));
+    }
+
     private function viewFilter(string $view, ?int $accountId): array
     {
         $params = [];
@@ -79,7 +97,8 @@ final class MailService
         $exclude = "(f.role IS NULL OR f.role NOT IN ('trash', 'junk', 'sent', 'drafts'))";
         switch (true) {
             case $view === 'inbox':
-                $where .= " AND f.role = 'inbox'";
+                // dazu: fällige Erinnerungen an eigene Nachrichten („falls keine Antwort kommt“), bis sie gelesen sind
+                $where .= " AND (f.role = 'inbox' OR (f.role = 'sent' AND m.resurfaced_at IS NOT NULL AND m.seen = 0))";
                 break;
             case $view === 'unread':
                 $where .= " AND m.seen = 0 AND {$exclude}";
@@ -298,6 +317,9 @@ final class MailService
             'unsubscribe' => Unsubscriber::describe($p->listUnsubscribe, $p->listUnsubscribePost),
             'list_id' => $p->listId,
             'size' => (int) $msg['size'],
+            'snoozed_until' => !empty($msg['snoozed_until']) && $msg['snoozed_until'] > gmdate('Y-m-d H:i:s') ? self::iso($msg['snoozed_until']) : null,
+            'snooze_no_reply' => (bool) ($msg['snooze_no_reply'] ?? false),
+            'thread' => count($thread = Threads::messages($msg)) > 1 ? $thread : [],
         ];
     }
 

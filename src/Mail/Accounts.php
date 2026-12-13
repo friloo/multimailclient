@@ -98,9 +98,10 @@ final class Accounts
     }
 
     /** Für die Oberfläche/KI: ohne Passwörter. */
-    public static function toPublic(array $a): array
+    /** $full: mit Signaturen (Einstellungen). Ohne – für die häufig abgefragten Zähler – bleibt die Antwort klein. */
+    public static function toPublic(array $a, bool $full = true): array
     {
-        return [
+        $out = [
             'id' => (int) $a['id'],
             'name' => $a['name'],
             'email' => $a['email'],
@@ -116,13 +117,19 @@ final class Accounts
             'smtp_user' => $a['smtp_user'],
             'verify_cert' => (bool) $a['verify_cert'],
             'save_sent' => (bool) $a['save_sent'],
-            'signature_html' => (string) ($a['signature_html'] ?? ''),
+            'sig_new_id' => isset($a['sig_new_id']) ? (int) $a['sig_new_id'] : null,
+            'sig_reply_id' => isset($a['sig_reply_id']) ? (int) $a['sig_reply_id'] : null,
             'aliases' => self::aliases($a),
             'sort_order' => (int) $a['sort_order'],
             'enabled' => (bool) $a['enabled'],
             'last_sync_at' => $a['last_sync_at'],
             'last_error' => $a['last_error'],
         ];
+        if ($full) {
+            $out['signature_html'] = (string) ($a['signature_html'] ?? '');
+            $out['signatures'] = Signatures::forAccount((int) $a['id']);
+        }
+        return $out;
     }
 
     /** Eingaben prüfen und normalisieren. */
@@ -205,7 +212,9 @@ final class Accounts
         $d['smtp_pass'] = $crypto->encrypt($smtpPass);
         $d['created_at'] = gmdate('Y-m-d H:i:s');
         $d['sort_order'] ??= (int) Database::get()->value('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM #__accounts');
-        return Database::get()->insert('accounts', $d);
+        $id = Database::get()->insert('accounts', $d);
+        self::saveSignatures($id, $in);
+        return $id;
     }
 
     public static function update(int $id, array $in): void
@@ -222,6 +231,14 @@ final class Accounts
         if ($d) {
             Database::get()->update('accounts', $d, 'id = :id', ['id' => $id]);
         }
+        self::saveSignatures($id, $in);
+    }
+
+    private static function saveSignatures(int $id, array $in): void
+    {
+        if (isset($in['signatures']) && is_array($in['signatures'])) {
+            Signatures::save($id, $in['signatures'], $in['sig_new'] ?? null, $in['sig_reply'] ?? null);
+        }
     }
 
     public static function delete(int $id): void
@@ -232,6 +249,7 @@ final class Accounts
         }
         $db->delete('messages', 'account_id = :a', ['a' => $id]);
         $db->delete('folders', 'account_id = :a', ['a' => $id]);
+        $db->delete('signatures', 'account_id = :a', ['a' => $id]);
         $db->delete('accounts', 'id = :a', ['a' => $id]);
     }
 

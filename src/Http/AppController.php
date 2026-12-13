@@ -79,7 +79,7 @@ final class AppController
         $db = Database::get();
         $accounts = [];
         foreach (Accounts::all() as $a) {
-            $pub = Accounts::toPublic($a);
+            $pub = Accounts::toPublic($a, false);
             $pub['folders'] = array_map([Folders::class, 'toPublic'], Folders::forAccount((int) $a['id']));
             $accounts[] = $pub;
         }
@@ -141,6 +141,9 @@ final class AppController
         $steps = [
             'Geplante Nachrichten senden' => static function () use (&$out, $deadline) {
                 $out['sent'] = Drafts::processDue($deadline);
+            },
+            'Erinnerungen ohne Antwort' => static function () {
+                Drafts::applyFollowups();
             },
             'Zurückgestellte Nachrichten' => static function () use (&$out) {
                 $out['woken'] = Snooze::wake();
