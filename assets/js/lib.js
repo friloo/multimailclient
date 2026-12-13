@@ -203,7 +203,9 @@ export function timePresets(kind = 'snooze') {
   if (kind !== 'send' && dow >= 1 && dow <= 4) out.push({ label: 'Am Wochenende (Sa. 09:00)', date: at(6 - dow, 9) });
   out.push({ label: 'Nächste Woche (Mo. 08:00)', date: at(((8 - dow) % 7) || 7, 8) });
   if (kind === 'followup') out.splice(0, out.length, { label: 'In 2 Tagen', date: at(2, 9) }, { label: 'In 1 Woche', date: at(7, 9) }, { label: 'In 2 Wochen', date: at(14, 9) });
-  return out;
+  // Sonntags ist „Nächste Woche“ = „Morgen früh“ – doppelte Zeitpunkte weglassen
+  const seen = new Set();
+  return out.filter((p) => !seen.has(p.date.getTime()) && seen.add(p.date.getTime()));
 }
 
 /** Dialog: eigenes Datum wählen. Liefert ein Date oder null. */

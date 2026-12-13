@@ -2,6 +2,27 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.1.0
+
+- Senden rückgängig: einstellbare Wartezeit (Standard 10 Sekunden), in der sich eine gesendete Nachricht zurückholen lässt
+- Später senden: „In 1 Stunde“, „Morgen früh“, „Nächste Woche“ oder eigener Zeitpunkt – auch bei geschlossenem Browser (Cronjob)
+- Erinnern, falls keine Antwort kommt: die gesendete Nachricht erscheint zum gewählten Zeitpunkt wieder im Posteingang
+- Zurückstellen (Snooze): Nachrichten verschwinden bis zu einem Zeitpunkt aus dem Posteingang, auf Wunsch nur, falls bis dahin keine Antwort kommt; neue Ansicht „Zurückgestellt“
+- Verlauf: alle Nachrichten einer Unterhaltung über Konten und Ordner hinweg im Lesebereich, Anzahl in der Liste
+- Adressbuch, das sich aus gesendeten und empfangenen Mails selbst füllt; Vorschläge nach Häufigkeit, bearbeiten, ergänzen, ausblenden
+- Textbausteine mit Kürzel („#kürzel“ + Tab) und Platzhaltern für Vorname, Name und Datum
+- Mehrere Signaturen je Konto mit eigener Standard-Signatur für neue Nachrichten und für Antworten, Auswahl beim Schreiben
+- Signatur-Baukasten: Felder ausfüllen, das Tabellen-Layout (Logo links, Logo oben, nur Text) entsteht automatisch und bleibt bearbeitbar
+- Trennzeile „-- “ je Signatur abschaltbar
+- Abwesenheitsnotiz direkt auf dem Mailserver (Sieve), mit Zeitraum; vorhandene Serverfilter bleiben aktiv
+- „Anhang vergessen?“-Rückfrage, wenn im Text von einem Anhang die Rede ist
+- Drucken und Speichern als PDF aus dem Lesebereich
+- Massenaktionen über alle Treffer einer Suche oder Ansicht, nicht nur die geladenen
+- Tastenkürzel-Hilfe mit „?“, neue Kürzel „b“ (zurückstellen) und „p“ (drucken)
+- Sicherung: Einrichtung ohne Passwörter als Datei herunterladen und auf einem anderen Server einlesen
+- Empfängerfeld wandelt Adressen nicht mehr mitten im Tippen um
+- Einstellungsseiten nutzen die volle Breite, auch in der kompakten Ansicht
+
 ## 1.0.0
 
 - Erste Fassung: mehrere Mailkonten mit eigenen Ordnern und gemeinsamem Posteingang

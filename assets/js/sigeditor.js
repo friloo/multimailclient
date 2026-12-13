@@ -122,10 +122,11 @@ function builderForm(initial, onChange) {
   const widthLbl = h('span', { class: 'muted small' }, b.logo_width + ' px');
   widthIn.addEventListener('input', () => { b.logo_width = Number(widthIn.value); widthLbl.textContent = widthIn.value + ' px'; onChange(); });
   const drawLogo = () => {
-    logoPrev.replaceChildren(
+    logoPrev.replaceChildren(...[
       b.logo ? h('img', { src: b.logo, alt: 'Logo', style: { maxWidth: '120px', maxHeight: '60px' } }) : h('span', { class: 'muted small' }, 'Kein Logo'),
       h('button', { type: 'button', class: 'btn btn-small', onclick: () => logoInput.click() }, icon('image', 15), b.logo ? 'Ändern' : 'Logo hochladen'),
-      b.logo ? h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', onclick: () => { b.logo = ''; drawLogo(); onChange(); } }, 'Entfernen') : null);
+      b.logo ? h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', onclick: () => { b.logo = ''; drawLogo(); onChange(); } }, 'Entfernen') : null,
+    ].filter(Boolean));
   };
   logoInput.addEventListener('change', async () => {
     const file = logoInput.files[0];
@@ -158,7 +159,7 @@ function builderForm(initial, onChange) {
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Logo'), logoPrev, logoInput,
         h('label', { class: 'sb-width' }, 'Breite ', widthIn, widthLbl)),
       fld('Link des Logos (optional)', inp('logo_link', { placeholder: 'www.beispiel.de' }))),
-    h('div', { class: 'grid3' },
+    h('div', { class: 'grid3e' },
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Aufbau'), layoutSel),
       fld('Textfarbe', color),
       fld('Akzentfarbe', accent)));

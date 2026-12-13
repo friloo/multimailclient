@@ -44,10 +44,13 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 
 ### 📥 Lesen & Ordnen
 - Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar; Konten derselben Domain stehen gruppiert und gemeinsam einklappbar in der Seitenleiste
-- Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Newsletter*, *Gesendet*
+- Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Zurückgestellt*, *Newsletter*, *Gesendet*
 - Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
 - **Suche** über alle Konten mit Filtern: `from:` `to:` `subject:` `is:unread` `is:flagged` `has:attachment`
-- Mehrfachauswahl für Stapelaktionen
+- Mehrfachauswahl für Stapelaktionen – auf Wunsch über **alle Treffer** einer Suche
+- **Verlauf** – die ganze Unterhaltung im Blick, auch die eigenen Antworten
+- **Zurückstellen** – Mail kommt zum gewählten Zeitpunkt wieder, auf Wunsch nur ohne Antwort
+- **Drucken / PDF** und Export als `.eml`
 - **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren
 - **Benachrichtigungen** bei neuen Mails, Anzahl ungelesener Mails im Tab-Titel
 - **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
@@ -59,12 +62,15 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 
 ### ✍️ Schreiben
 - **Komfortabler Editor** mit Formatierung, Listen, Zitaten, Links und Bildern
-- **Signatur je Konto** – visuell oder als HTML, mit **Logo-Upload**; Logo wird eingebettet mitgeschickt
+- **Mehrere Signaturen je Konto** – per **Baukasten**, visuell oder als HTML, mit **Logo-Upload**; Logo wird eingebettet mitgeschickt
 - **Aliase** – weitere Absenderadressen je Konto (info@, rechnung@ …)
 - Antworten, Allen antworten, Weiterleiten – mit Zitat
 - Anhänge per Knopf oder **Drag & Drop**
 - **Automatisches Speichern** als Entwurf
-- Adressvorschläge aus bisherigen Mails (ohne Kontaktverwaltung)
+- **Adressbuch**, das sich selbst füllt – Vorschläge nach Häufigkeit
+- **Textbausteine** mit Kürzel (`#kürzel` + Tab)
+- **Senden rückgängig**, **später senden** und **erinnern, falls keine Antwort kommt**
+- Rückfrage bei **vergessenem Anhang**
 - ✨ **Umformulieren mit Claude**
 
 </td>
@@ -88,13 +94,16 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Automatische Datenbank-Migrationen
 - Zwei-Faktor-Anmeldung (TOTP), Protokoll aller Änderungen
 - Abruf im Hintergrund per Cronjob oder Webcron
+- **Abwesenheitsnotiz** direkt auf dem Mailserver (Sieve)
+- **Sicherung** der Einrichtung zum Umzug (ohne Passwörter)
 - Auf dem Smartphone als **Web-App** installierbar
 
 </td>
 </tr>
 </table>
 
-> Bewusst **nicht** enthalten: Kalender und Kontaktverwaltung. MultiMailClient macht E-Mail – und das gründlich.
+> Bewusst **nicht** enthalten: Kalender und eine ausgewachsene Kontaktverwaltung – das Adressbuch dient den Adressvorschlägen.
+> MultiMailClient macht E-Mail – und das gründlich.
 
 ## So sieht es aus
 
@@ -157,7 +166,8 @@ genügen. „Verbindung testen“ zeigt sofort, ob alles stimmt.
 ### Abruf im Hintergrund (empfohlen)
 
 Ohne Cronjob holt MultiMailClient neue Mails, solange die Seite geöffnet ist. Für Abruf rund um die Uhr in der
-Hosting-Verwaltung einen Cronjob alle 5 Minuten einrichten:
+Hosting-Verwaltung einen Cronjob alle 5 Minuten einrichten. Er sendet außerdem **geplante Nachrichten** („Später
+senden“) und legt **zurückgestellte** Mails wieder vor, auch wenn kein Browser geöffnet ist:
 
 ```bash
 php /pfad/zu/multimailclient/cron.php
@@ -206,7 +216,9 @@ Postfach-Einstellungen erst eingeschaltet wird (z. B. GMX, WEB.DE).
 | <kbd>r</kbd> | Antworten | | <kbd>u</kbd> | Als ungelesen markieren |
 | <kbd>a</kbd> | Allen antworten | | <kbd>d</kbd> | Kompakte Ansicht umschalten |
 | <kbd>f</kbd> | Weiterleiten | | <kbd>Esc</kbd> | Nachricht schließen |
+| <kbd>b</kbd> | Zurückstellen | | <kbd>p</kbd> | Drucken / als PDF speichern |
 | <kbd>Strg</kbd>+<kbd>Enter</kbd> | Senden (im Editor) | | <kbd>?</kbd> | Alle Tastenkürzel anzeigen |
+| `#kürzel` + <kbd>Tab</kbd> | Textbaustein einfügen (im Editor) | | <kbd>Umschalt</kbd>+Klick | Mehrere auswählen |
 
 ### Darstellung
 
@@ -251,19 +263,64 @@ Ein Klick auf die Meldung öffnet die Mail. Die Zahl ungelesener Mails steht au�
 > Benachrichtigungen brauchen HTTPS. Auf dem iPhone funktionieren sie nur, wenn MultiMailClient als Web-App zum
 > Home-Bildschirm hinzugefügt wurde.
 
-### Signatur mit Logo
+### Signaturen
 
-Unter *Einstellungen → Konten → (Konto) → Signatur*:
+Unter *Einstellungen → Konten → (Konto) → Signaturen*. Jedes Konto kann **mehrere Signaturen** haben – etwa eine
+ausführliche für neue Nachrichten und eine kurze für Antworten. Oben legen Sie fest, welche jeweils voreingestellt ist;
+beim Schreiben lässt sich jede auswählen oder für eine einzelne Nachricht entfernen. Sie wechselt mit dem Absenderkonto.
 
+Drei Arten, eine Signatur zu bauen:
+
+- **Baukasten** – Name, Position, Firma, Telefon, Website, Anschrift, Pflichtangaben, Logo und Farben eintragen, Aufbau
+  wählen (*Logo links*, *Logo oben*, *Nur Text*). Daraus entsteht ein E-Mail-taugliches Tabellen-Layout, das in Outlook,
+  Gmail und Apple Mail gleich aussieht. Die Felder bleiben gespeichert – später einfach ändern.
 - **Visuell** – Schriftart, Größe, Farben, Ausrichtung und Links wie in einer Textverarbeitung.
-- **Logo hochladen** – PNG, JPG, GIF, WebP oder SVG. Das Bild wird im Browser verkleinert und beim Senden **in die Mail
-  eingebettet**: Empfänger sehen es sofort, ohne „Bilder nachladen“, und kein Server wird dafür abgefragt.
-  Ein Klick aufs Logo stellt Breite und Link (z. B. zur eigenen Website) ein.
-- **HTML** – für fertige Signaturen, etwa aus einem Signatur-Generator; mit Vorschau. Signaturen mit Tabellen-Layout
-  bleiben dort, weil der visuelle Editor Tabellen nicht darstellen kann.
+- **HTML** – für fertige Signaturen, etwa aus einem Signatur-Generator; mit Vorschau. Tabellen-Layouts bleiben hier,
+  weil der visuelle Editor Tabellen nicht darstellen kann.
 
-Beim Schreiben steht die Signatur als eigener Block unter dem Text. Sie wechselt mit dem Absenderkonto und lässt
-sich für eine einzelne Nachricht entfernen.
+**Logos** (PNG, JPG, GIF, WebP, SVG) werden im Browser verkleinert und beim Senden **in die Mail eingebettet**:
+Empfänger sehen sie sofort, ohne „Bilder nachladen“. Die übliche Trennzeile `-- ` über der Signatur lässt sich je
+Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ beginnt.
+
+### Senden rückgängig, später senden, erinnern
+
+- **Senden rückgängig** – nach *Senden* wartet MultiMailClient einige Sekunden (*Einstellungen → Allgemein → Senden*,
+  Standard 10). In dieser Zeit holt **Rückgängig** die Nachricht zurück in den Editor.
+- **Später senden** – der Pfeil neben *Senden*: in einer Stunde, morgen früh, nächste Woche oder zu einem eigenen
+  Zeitpunkt. Geplante Nachrichten stehen oben unter *Entwürfe*; öffnen hält den Versand an. Gesendet wird durch den
+  [Cronjob](#abruf-im-hintergrund-empfohlen) – ohne ihn nur, solange MultiMailClient geöffnet ist.
+- **Erinnern, falls keine Antwort** – die Glocke im Editor. Kommt bis zum gewählten Tag keine Antwort, erscheint die
+  gesendete Nachricht wieder oben im Posteingang, markiert mit *Keine Antwort*.
+
+### Zurückstellen und Verlauf
+
+- **Zurückstellen** (Uhr-Symbol oder <kbd>b</kbd>) – die Mail verschwindet aus dem Posteingang und taucht zum
+  gewählten Zeitpunkt wieder oben auf. Mit *Zeitpunkt wählen …* auch „nur falls bis dahin keine Antwort kam“.
+  Alles Zurückgestellte steht unter *Zurückgestellt*.
+- **Verlauf** – gehört eine Mail zu einer Unterhaltung, zeigt der Lesebereich *Verlauf (n)* mit allen Nachrichten,
+  auch den eigenen Antworten aus *Gesendet* und aus anderen Konten.
+
+### Adressbuch und Textbausteine
+
+- Das **Adressbuch** (*Einstellungen → Adressbuch*) füllt sich selbst: mit allen, denen Sie schreiben, und mit
+  Absendern, die Ihnen schreiben – ohne Newsletter und `noreply`-Adressen. Beim Schreiben kommen die häufigsten Kontakte
+  zuerst. Einträge lassen sich bearbeiten, ergänzen oder ausblenden; ausgeblendete kehren nicht zurück.
+- **Textbausteine** (*Einstellungen → Textbausteine*) fügen Sie über das Blatt-Symbol im Editor ein oder per Kürzel:
+  `#termin` tippen, <kbd>Tab</kbd> drücken. `{vorname}`, `{name}` und `{datum}` werden dabei ausgefüllt.
+
+### Abwesenheitsnotiz
+
+Unter *Einstellungen → Konten → (Konto) → Abwesenheitsnotiz*. Sie läuft **direkt auf dem Mailserver** (Sieve/
+ManageSieve, Port 4190) und antwortet daher auch, wenn MultiMailClient geschlossen ist – optional nur in einem
+Zeitraum und je Absender höchstens alle *n* Tage. Ist auf dem Server schon ein Filter aktiv, bleibt er eingebunden und
+wird beim Ausschalten wieder allein aktiviert. Bietet der Anbieter kein ManageSieve an, sagt die Seite das.
+
+### Sicherung
+
+*Einstellungen → Sicherung* (nur für Administratoren) lädt die Einrichtung als JSON-Datei herunter: Einstellungen,
+Konten (ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen. Passwörter, API-Schlüssel,
+KI-Zugänge und Mails sind **nicht** enthalten. Auf einem neuen Server eingelesen, kommen Konten ausgeschaltet an –
+Passwort eintragen, *Konto aktiv* einschalten, fertig. Vorhandenes wird nie überschrieben.
 
 ### Mehrere Absenderadressen (Aliase)
 
@@ -401,7 +458,7 @@ Ein Testsatz mit über 25 Angriffsmustern (XSS, mXSS, CSS-Tricks, SVG, Tracking)
 
 | Kanal | Adresse | für |
 |---|---|---|
-| **stable** | `https://update.loheide.cloud/multimailclient` | den Alltag (empfohlen) |
+| **stable** | `https://update.loheide.cloud/multimailclient` | den Alltag (empfohlen) – Stand des Zweigs `main` |
 | **development** | `https://update.loheide.cloud/multimailclient-development` | Neugierige und Tester |
 
 **Nach Updates suchen** fragt den Update-Server, **Jetzt aktualisieren** erledigt den Rest:
@@ -498,7 +555,7 @@ Es gibt keine Tags oder Releases – der Update-Server liefert den jeweils neues
 2. **Version anheben**: `App::VERSION` in `src/App.php` auf dieselbe Nummer setzen
    (ein Test prüft, dass beide übereinstimmen).
 3. **Tests grün**: `vendor/bin/phpunit`. Ausgelieferte Dateien (JS/CSS) liegen fertig im Repository – es gibt keinen Build.
-4. **Commit und Merge** in den Zweig des Kanals.
+4. **Commit und Merge** in den Zweig des Kanals – für *stable* ist das `main`.
 
 Neue Datenbankänderungen kommen als neue Datei nach `migrations/` (`JJJJ_MM_TT_HHMMSS_name.php`, liefert
 `function (App\Core\Database $db): void`). Nach einem Update laufen sie automatisch beim ersten Aufruf.

@@ -322,10 +322,11 @@ function vacationCard(a) {
       check('Abwesenheitsnotiz einschalten', enabled, 'Der Mailserver beantwortet eingehende Nachrichten automatisch – auch wenn MultiMailClient geschlossen ist. Newsletter und Mailinglisten erhalten keine Antwort.'),
       field('Betreff', subject),
       field('Text', text),
-      h('div', { class: 'grid3' },
+      h('div', { class: 'grid3e' },
         field('Von (optional)', from),
         field('Bis einschließlich (optional)', until),
-        field('Gleichem Absender höchstens alle … Tage', days)),
+        field('Erneut antworten nach … Tagen', days)),
+      h('p', { class: 'muted small' }, 'Wer mehrmals schreibt, erhält die Notiz höchstens einmal in diesem Zeitraum.'),
       st.other_active ? h('p', { class: 'muted small' }, `Auf dem Server ist bereits der Filter „${st.other_active}“ aktiv. ` + (st.can_include ? 'Er bleibt wirksam und wird beim Ausschalten wieder allein aktiviert.' : 'Der Server kann Filter nicht verknüpfen – während der Abwesenheit ist er außer Kraft und wird beim Ausschalten wieder aktiviert.')) : null,
       h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: (e) => save(e.currentTarget) }, 'Abwesenheitsnotiz speichern')));
   })();
