@@ -1,0 +1,34 @@
+{
+    "name": "friloo/multimailclient",
+    "description": "Webmailer für mehrere Postfächer mit MCP-Schnittstelle – für Apache/MySQL-Sharehosting",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.1",
+        "ext-pdo": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-dom": "*",
+        "ext-json": "*"
+    },
+    "suggest": {
+        "ext-zip": "Für den Self-Updater",
+        "ext-curl": "Für den Self-Updater und die Newsletter-Abmeldung",
+        "ext-sodium": "Schnellere Verschlüsselung der Kontozugangsdaten"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": { "App\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Tests\\": "tests/" }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

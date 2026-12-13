@@ -1,0 +1,569 @@
+// MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate } from './lib.js';
+import { state, applyCounts, applyTheme, toggleDrawer, route } from './app.js';
+
+const TABS = [
+  ['accounts', 'Konten', 'mail'],
+  ['general', 'Allgemein', 'settings'],
+  ['ai', 'KI-Schnittstelle', 'bot'],
+  ['security', 'Sicherheit', 'shield'],
+  ['update', 'Aktualisierung', 'cloud'],
+  ['unsubscribes', 'Abmeldungen', 'unsubscribe'],
+  ['audit', 'Protokoll', 'list'],
+];
+
+export function renderSettings(pane, tab, sub) {
+  const content = h('div', { class: 'settings-content' });
+  mount(pane,
+    h('header', { class: 'pane-head' },
+      h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
+      h('div', { class: 'pane-title' }, h('h1', null, 'Einstellungen'))),
+    h('div', { class: 'settings' },
+      h('nav', { class: 'settings-tabs' }, TABS.filter(([id]) => id !== 'update' && id !== 'audit' || state.user.is_admin).map(([id, label, ic]) =>
+        h('a', { href: '#/settings/' + id, class: 'tab' + (id === tab ? ' active' : '') }, icon(ic, 16), label))),
+      content));
+  const fn = { accounts: accountsTab, general: generalTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab }[tab] || accountsTab;
+  Promise.resolve(fn(content, sub)).catch(errorToast);
+}
+
+const field = (label, input, hint) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), input, hint ? h('small', { class: 'hint' }, hint) : null);
+const check = (label, input, hint) => h('label', { class: 'check' }, input, h('span', null, label, hint ? h('small', { class: 'hint block' }, hint) : null));
+const card = (title, ...children) => h('section', { class: 'card' }, title ? h('h2', null, title) : null, ...children);
+
+// ---------------------------------------------------------------- Konten
+const PRESETS = {
+  '': ['Eigene Angaben', null],
+  gmx: ['GMX', ['imap.gmx.net', 993, 'ssl', 'mail.gmx.net', 465, 'ssl'], ['gmx.de', 'gmx.net', 'gmx.at', 'gmx.ch']],
+  webde: ['WEB.DE', ['imap.web.de', 993, 'ssl', 'smtp.web.de', 587, 'starttls'], ['web.de']],
+  tonline: ['Telekom (t-online.de)', ['secureimap.t-online.de', 993, 'ssl', 'securesmtp.t-online.de', 465, 'ssl'], ['t-online.de', 'magenta.de']],
+  gmail: ['Gmail (App-Passwort nötig)', ['imap.gmail.com', 993, 'ssl', 'smtp.gmail.com', 465, 'ssl'], ['gmail.com', 'googlemail.com']],
+  icloud: ['iCloud (App-Passwort nötig)', ['imap.mail.me.com', 993, 'ssl', 'smtp.mail.me.com', 587, 'starttls'], ['icloud.com', 'me.com', 'mac.com']],
+  posteo: ['Posteo', ['posteo.de', 993, 'ssl', 'posteo.de', 465, 'ssl'], ['posteo.de', 'posteo.net']],
+  mailboxorg: ['mailbox.org', ['imap.mailbox.org', 993, 'ssl', 'smtp.mailbox.org', 465, 'ssl'], ['mailbox.org']],
+  ionos: ['IONOS', ['imap.ionos.de', 993, 'ssl', 'smtp.ionos.de', 465, 'ssl'], ['online.de']],
+  strato: ['STRATO', ['imap.strato.de', 993, 'ssl', 'smtp.strato.de', 465, 'ssl'], []],
+  freenet: ['freenet', ['mx.freenet.de', 993, 'ssl', 'mx.freenet.de', 587, 'starttls'], ['freenet.de']],
+  yahoo: ['Yahoo (App-Passwort nötig)', ['imap.mail.yahoo.com', 993, 'ssl', 'smtp.mail.yahoo.com', 465, 'ssl'], ['yahoo.com', 'yahoo.de']],
+};
+
+async function accountsTab(el, sub) {
+  const accounts = state.accounts;
+  if (sub === 'new' || (sub && accounts.find((a) => a.id === Number(sub)))) {
+    return accountForm(el, sub === 'new' ? null : accounts.find((a) => a.id === Number(sub)));
+  }
+  let dragId = null;
+  mount(el,
+    card('Mailkonten',
+      h('p', { class: 'muted' }, 'Jedes Konto erscheint als eigener Bereich mit seinen Ordnern. „Alle Posteingänge“ fasst die Posteingänge aller Konten zusammen. Reihenfolge per Ziehen ändern.'),
+      accounts.length ? h('div', { class: 'acc-list' }, accounts.map((a) => h('div', {
+        class: 'acc-row', draggable: 'true', 'data-id': a.id,
+        ondragstart: () => { dragId = a.id; },
+        ondragover: (e) => e.preventDefault(),
+        ondrop: async (e) => {
+          e.preventDefault();
+          if (!dragId || dragId === a.id) return;
+          const ids = accounts.map((x) => x.id).filter((id) => id !== dragId);
+          ids.splice(ids.indexOf(a.id), 0, dragId);
+          try { applyCounts(await post('/api/accounts/order', { ids })); accountsTab(el); } catch (err) { errorToast(err); }
+        },
+      },
+      h('span', { class: 'acc-dot big', style: { background: a.color } }),
+      h('div', { class: 'grow' }, h('strong', null, a.name), h('div', { class: 'muted small' }, a.email + (a.enabled ? '' : ' · deaktiviert')),
+        a.last_error ? h('div', { class: 'error-text small' }, icon('alert', 14), ' ', a.last_error) : h('div', { class: 'muted small' }, a.last_sync_at ? 'Zuletzt abgerufen: ' + formatFullDate(a.last_sync_at.replace(' ', 'T') + 'Z') : 'Noch nicht abgerufen')),
+      h('a', { class: 'btn btn-small', href: '#/settings/accounts/' + a.id }, 'Bearbeiten')))) : h('p', null, 'Noch keine Konten eingerichtet.'),
+      h('a', { class: 'btn btn-primary', href: '#/settings/accounts/new' }, icon('plus', 16), 'Konto hinzufügen')));
+}
+
+function accountForm(el, a) {
+  const isNew = !a;
+  const v = a || { name: '', email: '', display_name: '', color: ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2'][state.accounts.length % 6],
+    imap_host: '', imap_port: 993, imap_security: 'ssl', imap_user: '', smtp_host: '', smtp_port: 465, smtp_security: 'ssl', smtp_user: '',
+    verify_cert: true, save_sent: true, signature_html: '', enabled: true };
+  const inp = (name, attrs = {}) => h('input', { name, value: v[name] ?? '', ...attrs });
+  const sec = (name) => h('select', { name }, [['ssl', 'SSL/TLS'], ['starttls', 'STARTTLS'], ['none', 'Keine (unsicher)']].map(([val, l]) => h('option', { value: val, selected: v[name] === val }, l)));
+  const f = {
+    name: inp('name', { placeholder: 'z. B. Privat' }),
+    email: inp('email', { type: 'email', required: true, placeholder: 'name@example.de' }),
+    display_name: inp('display_name', { placeholder: 'Max Mustermann' }),
+    color: inp('color', { type: 'color' }),
+    imap_host: inp('imap_host', { placeholder: 'imap.example.de' }),
+    imap_port: inp('imap_port', { type: 'number' }),
+    imap_security: sec('imap_security'),
+    imap_user: inp('imap_user', { placeholder: 'meist die E-Mail-Adresse', autocomplete: 'off' }),
+    imap_pass: h('input', { name: 'imap_pass', type: 'password', autocomplete: 'new-password', placeholder: isNew ? '' : 'unverändert lassen' }),
+    smtp_host: inp('smtp_host', { placeholder: 'smtp.example.de' }),
+    smtp_port: inp('smtp_port', { type: 'number' }),
+    smtp_security: sec('smtp_security'),
+    smtp_user: inp('smtp_user', { placeholder: 'wie IMAP', autocomplete: 'off' }),
+    smtp_pass: h('input', { name: 'smtp_pass', type: 'password', autocomplete: 'new-password', placeholder: isNew ? 'wie IMAP' : 'unverändert lassen' }),
+    verify_cert: h('input', { type: 'checkbox', checked: !!v.verify_cert }),
+    save_sent: h('input', { type: 'checkbox', checked: !!v.save_sent }),
+    enabled: h('input', { type: 'checkbox', checked: !!v.enabled }),
+  };
+  const preset = h('select', null, Object.entries(PRESETS).map(([k, [label]]) => h('option', { value: k }, label)));
+  const applyPreset = (key) => {
+    const p = PRESETS[key]?.[1];
+    if (!p) return;
+    [f.imap_host.value, f.imap_port.value, f.imap_security.value, f.smtp_host.value, f.smtp_port.value, f.smtp_security.value] = p;
+  };
+  preset.addEventListener('change', () => applyPreset(preset.value));
+  f.email.addEventListener('change', () => {
+    const domain = f.email.value.split('@')[1]?.toLowerCase();
+    if (!domain) return;
+    f.name.placeholder = f.email.value;
+    if (f.imap_host.value) return;
+    const hit = Object.entries(PRESETS).find(([, p]) => (p[2] || []).includes(domain));
+    if (hit) { preset.value = hit[0]; applyPreset(hit[0]); }
+    else { f.imap_host.value = 'imap.' + domain; f.smtp_host.value = 'smtp.' + domain; }
+  });
+
+  const sigBox = h('div', { class: 'sig-editor' });
+  let sigQuill = null;
+  const result = h('div', { class: 'test-result' });
+
+  const collect = () => {
+    const d = {};
+    for (const [k, input] of Object.entries(f)) d[k] = input.type === 'checkbox' ? input.checked : input.value;
+    d.signature_html = sigQuill ? (sigQuill.getText().trim() || sigQuill.root.querySelector('img') ? (sigQuill.getSemanticHTML?.() || sigQuill.root.innerHTML) : '') : v.signature_html;
+    if (a) d.id = a.id;
+    return d;
+  };
+  const test = async (btn) => {
+    btn.disabled = true;
+    mount(result, h('div', { class: 'spinner tiny' }), ' Verbindung wird geprüft …');
+    try {
+      const r = await post('/api/accounts/test', collect());
+      mount(result,
+        h('div', { class: r.imap?.startsWith('Fehler') ? 'error-text' : 'ok-text' }, h('strong', null, 'IMAP: '), r.imap),
+        h('div', { class: r.smtp?.startsWith('Fehler') ? 'error-text' : 'ok-text' }, h('strong', null, 'SMTP: '), r.smtp));
+    } catch (e) { mount(result, h('div', { class: 'error-text' }, e.message)); }
+    btn.disabled = false;
+  };
+  const save = async (btn) => {
+    btn.disabled = true;
+    try {
+      const d = collect();
+      const r = isNew ? await post('/api/accounts', d) : await post('/api/accounts/' + a.id, d);
+      applyCounts(r);
+      toast(isNew ? 'Konto angelegt – Nachrichten werden abgerufen.' : 'Gespeichert.', 'success');
+      if (isNew) {
+        import('./app.js').then((m) => m.syncNow({ account_id: r.id, quiet: true }));
+        location.hash = '#/settings/accounts';
+      }
+    } catch (e) { errorToast(e); }
+    btn.disabled = false;
+  };
+  const del = async () => {
+    if (!(await confirmDialog('Konto entfernen?', `„${a.name}“ wird aus MultiMailClient entfernt. Die Nachrichten auf dem Mailserver bleiben erhalten.`, { okLabel: 'Entfernen', danger: true }))) return;
+    try { applyCounts(await post(`/api/accounts/${a.id}/delete`)); toast('Konto entfernt.', 'success'); location.hash = '#/settings/accounts'; } catch (e) { errorToast(e); }
+  };
+
+  mount(el,
+    h('a', { class: 'link-btn', href: '#/settings/accounts' }, icon('back', 16), ' Alle Konten'),
+    card(isNew ? 'Konto hinzufügen' : 'Konto bearbeiten',
+      h('div', { class: 'grid2' },
+        field('E-Mail-Adresse', f.email),
+        field('Bezeichnung', f.name),
+        field('Absendername', f.display_name, 'So erscheinen Sie bei den Empfängern.'),
+        field('Farbe', f.color)),
+      isNew ? field('Anbieter', preset, 'Füllt die Serverdaten aus. Bei eigener Domain die Angaben des Hosters verwenden.') : null,
+      h('h3', null, 'Posteingang (IMAP)'),
+      h('div', { class: 'grid3' }, field('Server', f.imap_host), field('Port', f.imap_port), field('Verschlüsselung', f.imap_security)),
+      h('div', { class: 'grid2' }, field('Benutzer', f.imap_user), field('Passwort', f.imap_pass)),
+      h('h3', null, 'Postausgang (SMTP)'),
+      h('div', { class: 'grid3' }, field('Server', f.smtp_host), field('Port', f.smtp_port), field('Verschlüsselung', f.smtp_security)),
+      h('div', { class: 'grid2' }, field('Benutzer', f.smtp_user), field('Passwort', f.smtp_pass)),
+      h('h3', null, 'Optionen'),
+      check('Zertifikat des Servers prüfen', f.verify_cert, 'Nur bei selbst signierten Zertifikaten abschalten.'),
+      check('Gesendete Nachrichten im Ordner „Gesendet“ ablegen', f.save_sent, 'Bei Gmail abschalten – Gmail legt sie selbst ab.'),
+      check('Konto aktiv', f.enabled),
+      h('h3', null, 'Signatur'),
+      sigBox,
+      result,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', onclick: (e) => test(e.currentTarget) }, 'Verbindung testen'),
+        h('button', { class: 'btn btn-primary', onclick: (e) => save(e.currentTarget) }, isNew ? 'Konto anlegen' : 'Speichern'),
+        h('div', { class: 'spacer' }),
+        !isNew ? h('button', { class: 'btn btn-danger-outline', onclick: del }, 'Konto entfernen') : null)),
+    !isNew ? folderSettings(a) : null);
+
+  if (window.Quill) {
+    sigQuill = new window.Quill(sigBox, { theme: 'snow', placeholder: 'Signatur (optional)', modules: { toolbar: [['bold', 'italic', 'underline'], [{ color: [] }], ['link', 'image'], ['clean']] } });
+    if (v.signature_html) sigQuill.clipboard.dangerouslyPasteHTML(v.signature_html);
+  }
+}
+
+function folderSettings(a) {
+  const roles = [['', '–'], ['inbox', 'Posteingang'], ['sent', 'Gesendet'], ['drafts', 'Entwürfe'], ['trash', 'Papierkorb'], ['junk', 'Spam'], ['archive', 'Archiv']];
+  const rows = a.folders.filter((f) => f.selectable).map((f) => h('tr', null,
+    h('td', { style: { paddingLeft: (8 + f.depth * 14) + 'px' }, title: f.path }, f.label),
+    h('td', null, h('select', { onchange: async (e) => {
+      try { applyCounts(await post(`/api/folders/${f.id}/settings`, { role: e.target.value })); toast('Gespeichert.', 'success'); } catch (err) { errorToast(err); }
+    } }, roles.map(([v, l]) => h('option', { value: v, selected: (f.role || '') === v }, l)))),
+    h('td', null, h('input', { type: 'checkbox', checked: f.sync_enabled, title: 'Abrufen', onchange: async (e) => {
+      try { applyCounts(await post(`/api/folders/${f.id}/settings`, { sync_enabled: e.target.checked })); } catch (err) { errorToast(err); }
+    } })),
+    h('td', { class: 'num' }, String(f.total)),
+    h('td', null, !f.role ? h('button', { class: 'icon-btn small', title: 'Ordner löschen', onclick: async () => {
+      if (!(await confirmDialog('Ordner löschen?', `„${f.name}“ und alle darin enthaltenen Nachrichten werden auf dem Server gelöscht.`, { okLabel: 'Löschen', danger: true }))) return;
+      try { applyCounts(await post(`/api/folders/${f.id}/delete`)); toast('Ordner gelöscht.', 'success'); route(); } catch (err) { errorToast(err); }
+    } }, icon('trash', 16)) : null)));
+  return card('Ordner',
+    h('p', { class: 'muted small' }, 'Rollen werden automatisch erkannt. Hier können Sie sie korrigieren und festlegen, welche Ordner abgerufen werden.'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+      h('thead', null, h('tr', null, h('th', null, 'Ordner'), h('th', null, 'Rolle'), h('th', null, 'Abrufen'), h('th', { class: 'num' }, 'Nachrichten'), h('th'))),
+      h('tbody', null, rows))));
+}
+
+// ---------------------------------------------------------------- Allgemein
+async function generalTab(el) {
+  const s = (await api('/api/settings')).settings;
+  const theme = h('select', null, [['auto', 'Wie System'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => h('option', { value: v, selected: s.theme === v }, l)));
+  const images = h('select', null, [['block', 'Blockieren (empfohlen)'], ['allow', 'Immer laden']].map(([v, l]) => h('option', { value: v, selected: s.images_default === v }, l)));
+  const markRead = h('input', { type: 'checkbox', checked: s.mark_read_on_open });
+  const interval = h('input', { type: 'number', min: 30, max: 3600, value: s.sync_interval });
+  const pageSize = h('input', { type: 'number', min: 10, max: 200, value: s.page_size });
+  const tz = h('input', { type: 'text', value: s.timezone });
+  const cache = h('input', { type: 'number', min: 20, max: 10000, value: s.mail_cache_mb });
+  const privacy = h('input', { type: 'url', value: s.privacy_url, placeholder: 'https://…' });
+  mount(el,
+    card('Darstellung',
+      field('Farbschema', theme),
+      field('Externe Bilder in HTML-Mails', images, 'Blockieren verhindert Tracking-Pixel. Pro Absender freischaltbar.'),
+      check('Nachrichten beim Öffnen als gelesen markieren', markRead),
+      field('Nachrichten pro Seite', pageSize)),
+    card('Abruf',
+      field('Abruf-Intervall bei geöffneter App (Sekunden)', interval),
+      field('Zwischenspeicher für Nachrichten (MB)', cache),
+      field('Zeitzone', tz, 'z. B. Europe/Berlin – für Zitatzeilen.'),
+      h('p', { class: 'muted small' }, 'Letzter Cron-Lauf: ', s.cron_last_run ? formatFullDate(s.cron_last_run) : 'noch nie – Hinweise zum Cronjob siehe README.')),
+    card('Rechtliches',
+      field('Link zur Datenschutzerklärung (optional)', privacy, 'Wird auf der Seite „Aktualisierung“ verlinkt.')),
+    h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: async () => {
+      try {
+        const r = await post('/api/settings', {
+          theme: theme.value, images_default: images.value, mark_read_on_open: markRead.checked, sync_interval: Number(interval.value),
+          page_size: Number(pageSize.value), timezone: tz.value, mail_cache_mb: Number(cache.value), privacy_url: privacy.value,
+        });
+        state.settings = r.settings; applyTheme(); toast('Gespeichert.', 'success');
+      } catch (e) { errorToast(e); }
+    } }, 'Speichern')));
+}
+
+// ---------------------------------------------------------------- KI-Schnittstelle (MCP)
+async function aiTab(el) {
+  const [t, s] = await Promise.all([api('/api/tokens'), api('/api/settings')]);
+  const name = h('input', { type: 'text', placeholder: 'z. B. Claude Desktop' });
+  const scopes = Object.entries(t.scopes).map(([k, label]) => ({ k, input: h('input', { type: 'checkbox', checked: k !== 'unsubscribe' ? true : false }), label }));
+  const out = h('div');
+  const unsubMail = h('input', { type: 'checkbox', checked: s.settings.ai_unsubscribe_mailto });
+  unsubMail.addEventListener('change', async () => {
+    try { await post('/api/settings', { ai_unsubscribe_mailto: unsubMail.checked }); toast('Gespeichert.', 'success'); } catch (e) { errorToast(e); }
+  });
+
+  // ---- Umformulieren mit Claude (eigener API-Schlüssel)
+  const keyInput = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: s.settings.ai_rewrite_configured ? '•••••••• (gespeichert – zum Ändern neu eingeben)' : 'sk-ant-…' });
+  const modelInput = h('input', { type: 'text', value: s.settings.ai_model || 'claude-opus-5-5', spellcheck: 'false' });
+  const keyState = h('span', { class: 'key-state' });
+  const drawKeyState = () => mount(keyState, s.settings.ai_rewrite_configured
+    ? [icon('check', 16), h('span', { class: 'ok-text' }, 'Schlüssel hinterlegt')]
+    : h('span', { class: 'muted' }, 'Noch kein Schlüssel hinterlegt'));
+  drawKeyState();
+  const saveAi = async (removeKey = false) => {
+    const body = { ai_model: modelInput.value.trim() };
+    if (removeKey) body.anthropic_api_key = '';
+    else if (keyInput.value.trim()) body.anthropic_api_key = keyInput.value.trim();
+    const r = await post('/api/settings', body);
+    s.settings = r.settings;
+    state.settings = r.settings;
+    keyInput.value = '';
+    keyInput.placeholder = s.settings.ai_rewrite_configured ? '•••••••• (gespeichert – zum Ändern neu eingeben)' : 'sk-ant-…';
+    drawKeyState();
+    removeBtn.hidden = !s.settings.ai_rewrite_configured;
+  };
+  const removeBtn = h('button', { class: 'btn btn-danger-outline', hidden: !s.settings.ai_rewrite_configured, onclick: async () => {
+    if (!(await confirmDialog('Schlüssel entfernen?', 'Das Umformulieren mit Claude ist danach abgeschaltet.', { okLabel: 'Entfernen', danger: true }))) return;
+    try { await saveAi(true); toast('Schlüssel entfernt.', 'success'); } catch (e) { errorToast(e); }
+  } }, 'Schlüssel entfernen');
+  const testBtn = h('button', { class: 'btn', onclick: async () => {
+    testBtn.disabled = true;
+    try {
+      if (keyInput.value.trim() || modelInput.value.trim() !== s.settings.ai_model) await saveAi();
+      const r = await post('/api/ai/test');
+      toast(r.message, 'success', 5000);
+    } catch (e) { errorToast(e); } finally { testBtn.disabled = false; }
+  } }, 'Verbindung testen');
+
+  mount(el,
+    card('Umformulieren mit Claude',
+      h('p', null, 'Beim Schreiben einer E-Mail können Sie Ihren Text mit „Umformulieren“ von Claude überarbeiten lassen – freundlicher, förmlicher, kürzer, korrigiert oder übersetzt. Markieren Sie einen Teil, wird nur dieser geändert. Das Ergebnis können Sie mit einem Klick rückgängig machen.'),
+      h('div', { class: 'banner banner-info' }, icon('shield', 18), h('span', null,
+        'Datenschutz: Beim Umformulieren wird der jeweilige Text (bzw. die Markierung) an Anthropic übertragen. Empfänger, Betreff und Anhänge werden nicht übertragen. Ohne Schlüssel findet keine Übertragung statt.')),
+      field('Anthropic-API-Schlüssel', keyInput, 'Einen Schlüssel erstellen Sie in der Claude Console (console.anthropic.com → API Keys). Ein Claude-Abo (Pro/Max) oder ein Claude-Code-Zugang lässt sich hier nicht verwenden. Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.'),
+      keyState,
+      field('Modell', modelInput, 'Standard: claude-opus-5-5. Andere Claude-Modelle sind möglich, z. B. claude-sonnet-5-5 (günstiger) oder claude-haiku-5-5 (am günstigsten).'),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn btn-primary', onclick: async () => { try { await saveAi(); toast('Gespeichert.', 'success'); } catch (e) { errorToast(e); } } }, 'Speichern'),
+        testBtn, removeBtn)),
+    card('KI anbinden (MCP)',
+      h('p', null, 'Über das Model Context Protocol (MCP) kann eine KI wie Claude Ihre Postfächer lesen, Nachrichten ordnen, Antworten vorbereiten und Newsletter abbestellen.'),
+      h('ul', { class: 'bullets' },
+        h('li', null, h('strong', null, 'Senden nur mit Ihrer Freigabe: '), 'Von der KI vorbereitete E-Mails landen unter „KI-Freigaben“ und gehen erst raus, wenn Sie sie prüfen und freigeben.'),
+        h('li', null, 'Inhalte von E-Mails werden der KI als nicht vertrauenswürdig gekennzeichnet.'),
+        h('li', null, 'Jeder Zugriff, der etwas verändert, wird im Protokoll festgehalten.')),
+      h('div', { class: 'code-row' }, h('code', null, t.endpoint), h('button', { class: 'btn btn-small', onclick: () => copyText(t.endpoint) }, 'Kopieren'))),
+    card('Neues Zugangstoken',
+      field('Name', name),
+      h('div', { class: 'scopes' }, scopes.map((x) => check(x.label, x.input))),
+      h('button', { class: 'btn btn-primary', onclick: async () => {
+        try {
+          const r = await post('/api/tokens', { name: name.value, scopes: scopes.filter((x) => x.input.checked).map((x) => x.k) });
+          name.value = '';
+          showToken(out, r);
+          refreshList();
+        } catch (e) { errorToast(e); }
+      } }, 'Token erzeugen'),
+      out),
+    card('Aktive Tokens', h('div', { class: 'token-list' })),
+    card('Newsletter-Abmeldung durch die KI',
+      check('Abmelde-Mails ohne Rückfrage senden', unsubMail, 'Manche Newsletter verlangen eine Abmeldung per E-Mail. Ist dies aus, legt die KI dafür einen Entwurf zur Freigabe an. One-Click-Abmeldungen per Web laufen immer automatisch.')));
+
+  const listEl = el.querySelector('.token-list');
+  async function refreshList() {
+    const r = await api('/api/tokens');
+    if (!r.items.length) { mount(listEl, h('p', { class: 'muted' }, 'Keine aktiven Tokens.')); return; }
+    mount(listEl, h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+      h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', null, 'Token'), h('th', null, 'Rechte'), h('th', null, 'Zuletzt benutzt'), h('th'))),
+      h('tbody', null, r.items.map((x) => h('tr', null,
+        h('td', null, x.name), h('td', null, h('code', null, x.prefix + '…')), h('td', null, x.scopes.join(', ')),
+        h('td', null, x.last_used_at ? formatFullDate(x.last_used_at.replace(' ', 'T') + 'Z') : 'nie'),
+        h('td', null, h('button', { class: 'btn btn-small btn-danger-outline', onclick: async () => {
+          if (!(await confirmDialog('Token widerrufen?', `„${x.name}“ verliert sofort den Zugriff.`, { okLabel: 'Widerrufen', danger: true }))) return;
+          try { await post(`/api/tokens/${x.id}/revoke`); refreshList(); } catch (e) { errorToast(e); }
+        } }, 'Widerrufen'))))))));
+  }
+  refreshList();
+}
+
+function showToken(out, r) {
+  const header = `Authorization: Bearer ${r.token}`;
+  const claudeCode = `claude mcp add --transport http multimail ${r.endpoint} --header "${header}"`;
+  const desktop = JSON.stringify({ mcpServers: { multimail: { command: 'npx', args: ['-y', 'mcp-remote', r.endpoint, '--header', header] } } }, null, 2);
+  const row = (label, text) => h('div', { class: 'snippet' }, h('div', { class: 'snippet-head' }, h('strong', null, label), h('button', { class: 'btn btn-small', onclick: () => copyText(text) }, 'Kopieren')), h('pre', null, text));
+  mount(out, h('div', { class: 'banner banner-info column' },
+    h('strong', null, 'Token erzeugt – es wird nur dieses eine Mal angezeigt.'),
+    row('Token', r.token),
+    row('Claude Code', claudeCode),
+    row('Claude Desktop (claude_desktop_config.json)', desktop),
+    row('Adresse mit eingebettetem Token (für Clients ohne Kopfzeilen, z. B. benutzerdefinierte Konnektoren)', r.endpoint_with_token),
+    h('small', { class: 'hint' }, 'Die Adresse mit Token ist ein Geheimnis – behandeln Sie sie wie ein Passwort.')));
+}
+
+// ---------------------------------------------------------------- Sicherheit
+async function securityTab(el) {
+  const cur = h('input', { type: 'password', autocomplete: 'current-password' });
+  const nw = h('input', { type: 'password', autocomplete: 'new-password', minlength: 10 });
+  const nw2 = h('input', { type: 'password', autocomplete: 'new-password' });
+  const totpBox = h('div');
+  const drawTotp = () => {
+    if (state.user.totp_enabled) {
+      const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+      mount(totpBox, h('p', { class: 'ok-text' }, icon('check', 16), ' Zwei-Faktor-Anmeldung ist aktiv.'),
+        field('Passwort zum Abschalten', pw),
+        h('button', { class: 'btn btn-danger-outline', onclick: async () => {
+          try { await post('/api/security/totp/disable', { password: pw.value }); state.user.totp_enabled = false; drawTotp(); toast('Zwei-Faktor-Anmeldung abgeschaltet.', 'success'); } catch (e) { errorToast(e); }
+        } }, 'Abschalten'));
+    } else {
+      mount(totpBox, h('p', { class: 'muted' }, 'Schützen Sie den Zugang zusätzlich mit einem Code aus einer Authenticator-App (z. B. Aegis, 2FAS, Google Authenticator).'),
+        h('button', { class: 'btn', onclick: setupTotp }, 'Einrichten'));
+    }
+  };
+  const setupTotp = async () => {
+    try {
+      const r = await post('/api/security/totp/setup');
+      const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456' });
+      let qrImg = null;
+      if (window.qrcode) {
+        const qr = window.qrcode(0, 'M'); qr.addData(r.uri); qr.make();
+        qrImg = h('img', { src: qr.createDataURL(5, 8), alt: 'QR-Code', class: 'qr' });
+      }
+      mount(totpBox, h('p', null, 'Scannen Sie den QR-Code mit Ihrer Authenticator-App oder geben Sie den Schlüssel ein:'),
+        qrImg, h('div', { class: 'code-row' }, h('code', null, r.secret), h('button', { class: 'btn btn-small', onclick: () => copyText(r.secret) }, 'Kopieren')),
+        field('Code aus der App', code),
+        h('button', { class: 'btn btn-primary', onclick: async () => {
+          try { await post('/api/security/totp/enable', { code: code.value }); state.user.totp_enabled = true; drawTotp(); toast('Zwei-Faktor-Anmeldung aktiviert.', 'success'); } catch (e) { errorToast(e); }
+        } }, 'Aktivieren'));
+    } catch (e) { errorToast(e); }
+  };
+  mount(el,
+    card('Passwort ändern',
+      field('Aktuelles Passwort', cur), field('Neues Passwort (mind. 10 Zeichen)', nw), field('Neues Passwort wiederholen', nw2),
+      h('button', { class: 'btn btn-primary', onclick: async () => {
+        if (nw.value !== nw2.value) { toast('Die Passwörter stimmen nicht überein.', 'error'); return; }
+        try { await post('/api/security/password', { current: cur.value, new: nw.value }); cur.value = nw.value = nw2.value = ''; toast('Passwort geändert.', 'success'); } catch (e) { errorToast(e); }
+      } }, 'Passwort ändern')),
+    card('Zwei-Faktor-Anmeldung', totpBox),
+    card('Schutz vor schädlichen E-Mails',
+      h('ul', { class: 'bullets' },
+        h('li', null, 'HTML-Mails werden serverseitig bereinigt (Skripte, Formulare, Ereignis-Attribute und gefährliche Links werden entfernt).'),
+        h('li', null, 'Die Anzeige erfolgt in einem abgeschotteten Rahmen ohne Skriptausführung, zusätzlich abgesichert durch eine strenge Content-Security-Policy.'),
+        h('li', null, 'Externe Bilder werden standardmäßig blockiert (kein Tracking).'),
+        h('li', null, 'Anhänge werden immer heruntergeladen statt im Browser ausgeführt.'))));
+  drawTotp();
+}
+
+// ---------------------------------------------------------------- Aktualisierung (Self-Updater)
+const PRIVACY_TEXT = [
+  'Bei der Suche nach Updates und beim Herunterladen einer neuen Fassung werden Daten an update.loheide.cloud übertragen. Übermittelt werden:',
+  ['der bei Ihnen installierte Stand, damit die Gegenstelle weiß, was neu ist', 'technisch bedingt: Ihre IP-Adresse, Datum und Uhrzeit des Abrufs'],
+  'Zweck: Bereitstellung der Aktualisierung.',
+  'Nicht übertragen werden Inhalte aus diesem Programm: keine Dokumente, keine Datenbank, keine Eingaben. Die Verbindung ist verschlüsselt.',
+];
+
+let pollTimer = null;
+
+async function updateTab(el) {
+  clearInterval(pollTimer);
+  const info = await api('/admin/update/info');
+  const channelSel = h('select', null, info.channels.map((c) => h('option', { value: c, selected: c === info.channel }, c === 'stable' ? 'stable (empfohlen)' : c)));
+  const result = h('div', { class: 'update-result' });
+  const progressBox = h('div', { class: 'update-progress', hidden: true });
+  const checkBtn = h('button', { class: 'btn btn-primary' }, icon('refresh', 16), 'Nach Updates suchen');
+
+  channelSel.addEventListener('change', async () => {
+    try { await post('/admin/update/channel', { channel: channelSel.value }); toast('Kanal gespeichert.', 'success'); mount(result); } catch (e) { errorToast(e); channelSel.value = info.channel; }
+  });
+
+  checkBtn.addEventListener('click', async () => {
+    checkBtn.disabled = true;
+    mount(result, h('div', { class: 'muted' }, h('div', { class: 'spinner tiny' }), ' Prüfe …'));
+    try {
+      const r = await post('/admin/update/check');
+      drawCheck(r);
+    } catch (e) {
+      mount(result, h('div', { class: 'banner banner-error' }, icon('alert', 18), h('span', null, e.message)));
+    }
+    checkBtn.disabled = false;
+  });
+
+  const drawCheck = (r) => {
+    if (!r.has_update) {
+      mount(result, h('div', { class: 'banner banner-ok' }, icon('check', 18),
+        h('span', null, r.remembered_sha ? `Stand gemerkt (${r.latest_short}). Ihre Installation gilt damit als aktuell.` : 'Sie verwenden die neueste Fassung.')));
+      return;
+    }
+    const facts = [];
+    if (r.version) facts.push('Version ' + r.version);
+    if (r.latest_short) facts.push('Stand ' + r.latest_short);
+    if (r.released_at) facts.push('veröffentlicht ' + formatFullDate(r.released_at));
+    const behind = r.versions_behind ? `${r.versions_behind} Version(en) zurück` : null;
+    const switchNote = r.channel_switch ? h('p', { class: 'muted small' },
+      r.channel_switch.direction === 'back'
+        ? `Kanalwechsel von „${r.channel_switch.from_channel}“ zurück zu „${r.channel_switch.to_channel}“: Der Zielstand ist älter als der laufende – das ist hier normal.`
+        : `Kanalwechsel von „${r.channel_switch.from_channel}“ zu „${r.channel_switch.to_channel}“.`) : null;
+    const preview = r.changelog_preview && r.changelog_preview.entries.length ? h('div', { class: 'changelog-preview' },
+      h('h3', null, 'Was ist neu?'),
+      r.changelog_preview.entries.map((e) => h('div', { class: 'cl-entry' }, h('h4', null, e.heading || e.version || ''), h('div', { class: 'md', html: e.html }))),
+      !r.changelog_preview.complete ? h('p', { class: 'small' }, 'Gekürzt – ', h('a', { href: r.changelog_url, target: '_blank', rel: 'noopener noreferrer' }, 'vollständiges Änderungsprotokoll'), '.') : null) : null;
+    mount(result,
+      h('div', { class: 'banner banner-info column' },
+        h('strong', null, 'Neue Version verfügbar'),
+        facts.length ? h('div', null, facts.join(' · ')) : null,
+        behind ? h('div', { class: 'muted small' }, behind) : null,
+        switchNote,
+        h('button', { class: 'btn btn-primary', onclick: install }, icon('download', 16), 'Jetzt aktualisieren')),
+      preview);
+  };
+
+  const drawProgress = (p) => {
+    progressBox.hidden = false;
+    const failed = p.step === 'error' || p.pct < 0;
+    mount(progressBox,
+      h('div', { class: 'progress' + (failed ? ' failed' : '') }, h('div', { class: 'bar', style: { width: (failed ? 100 : p.pct) + '%' } })),
+      h('div', { class: failed ? 'error-text' : 'muted' }, failed ? 'Fehler: ' + p.text : `${p.pct} % – ${p.text}`));
+  };
+
+  const poll = () => {
+    clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+      if (!document.body.contains(progressBox)) { clearInterval(pollTimer); return; }
+      try {
+        const p = await api('/admin/update/progress');
+        drawProgress(p);
+        if (p.step === 'done' || p.step === 'error' || (!p.running && p.step !== 'starting')) {
+          clearInterval(pollTimer);
+          if (p.step === 'done') {
+            toast('Aktualisierung abgeschlossen – die Seite wird neu geladen.', 'success', 3000);
+            setTimeout(() => location.reload(), 2500);
+          }
+        }
+      } catch { /* während des Updates kann ein Aufruf scheitern – weiter pollen */ }
+    }, 2000);
+  };
+
+  async function install() {
+    if (!(await confirmDialog('Jetzt aktualisieren?', 'Während der Aktualisierung (meist unter einer Minute) zeigt die Anwendung eine Wartungsseite. Ihre Daten bleiben erhalten.', { okLabel: 'Aktualisieren' }))) return;
+    drawProgress({ pct: 0, step: 'starting', text: 'Wird gestartet …' });
+    mount(result);
+    poll();
+    // Der Ablauf läuft serverseitig weiter; diese Anfrage darf auch abbrechen.
+    post('/admin/update/install').catch((e) => { if (e.status === 409 || e.status === 403) errorToast(e); });
+  }
+
+  const migRows = info.migrations.map((m) => h('tr', null, h('td', null, h('code', null, m.name)),
+    h('td', null, m.applied ? h('span', { class: 'ok-text' }, 'angewendet') : h('span', { class: 'warn-text' }, 'offen')),
+    h('td', { class: 'muted small' }, m.applied_at || '')));
+  const pending = info.migrations.filter((m) => !m.applied).length;
+
+  mount(el,
+    card('Aktualisierung',
+      h('div', { class: 'version-line' },
+        h('div', null, h('div', { class: 'muted small' }, 'Installiert'), h('strong', { class: 'big' }, info.release), info.short ? h('code', null, info.short) : h('span', { class: 'muted small' }, ' (Stand noch unbekannt)')),
+        h('div', null, h('div', { class: 'muted small' }, 'Kanal'), channelSel)),
+      h('div', { class: 'actions' }, checkBtn),
+      h('div', { class: 'privacy-note' },
+        h('p', null, PRIVACY_TEXT[0]),
+        h('ul', null, PRIVACY_TEXT[1].map((t) => h('li', null, t))),
+        h('p', null, PRIVACY_TEXT[2]),
+        h('p', null, PRIVACY_TEXT[3]),
+        h('p', null, 'Zugriffe auf die Update-Endpunkte werden serverseitig 400 Tage aufbewahrt, danach gelöscht.'),
+        info.privacy_url ? h('p', null, 'Weitere Informationen in der ', h('a', { href: info.privacy_url, target: '_blank', rel: 'noopener noreferrer' }, 'Datenschutzerklärung'), '.') : null),
+      progressBox,
+      result),
+    card('Datenbank-Migrationen',
+      h('p', { class: 'muted small' }, pending ? `${pending} offene Migration(en). Normalerweise laufen sie nach einem Update automatisch.` : 'Alle Migrationen sind angewendet.'),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'table' }, h('tbody', null, migRows))),
+      h('button', { class: 'btn', onclick: async (e) => {
+        e.currentTarget.disabled = true;
+        try { const r = await post('/admin/update/migrations'); toast(`${r.count} Migration(en) ausgeführt.`, 'success'); updateTab(el); } catch (err) { errorToast(err); e.currentTarget.disabled = false; }
+      } }, 'Migrationen ausführen')),
+    card('Änderungsprotokoll',
+      h('p', { class: 'muted small' }, 'Neueste Version zuerst.'),
+      info.changelog.length ? info.changelog.map((c) => h('div', { class: 'cl-entry' }, h('h3', null, c.heading), h('div', { class: 'md', html: c.html }))) : h('p', { class: 'muted' }, 'Kein Änderungsprotokoll vorhanden.')));
+
+  if (info.running) { drawProgress(info.progress); poll(); }
+  else if (info.progress.step === 'error') drawProgress(info.progress);
+}
+
+// ---------------------------------------------------------------- Abmeldungen & Protokoll
+async function unsubscribesTab(el) {
+  const r = await api('/api/unsubscribes');
+  const labels = { done: 'erledigt', manual: 'manuell nötig', failed: 'fehlgeschlagen', pending: 'wartet auf Freigabe', unavailable: 'nicht möglich' };
+  mount(el, card('Newsletter-Abmeldungen',
+    r.items.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'table' },
+      h('thead', null, h('tr', null, h('th', null, 'Zeitpunkt'), h('th', null, 'Absender'), h('th', null, 'Weg'), h('th', null, 'Status'), h('th', null, 'Durch'))),
+      h('tbody', null, r.items.map((x) => h('tr', null,
+        h('td', null, formatFullDate(x.created_at.replace(' ', 'T') + 'Z')), h('td', null, x.sender), h('td', null, x.method),
+        h('td', { title: x.detail }, labels[x.status] || x.status), h('td', null, x.actor)))))) : h('p', { class: 'muted' }, 'Noch keine Abmeldungen.')));
+}
+
+async function auditTab(el) {
+  const r = await api('/api/audit');
+  mount(el, card('Protokoll',
+    h('p', { class: 'muted small' }, 'Anmeldungen, Änderungen, Versand, KI-Zugriffe und Aktualisierungen (letzte 300 Einträge).'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'table small' },
+      h('thead', null, h('tr', null, h('th', null, 'Zeitpunkt'), h('th', null, 'Wer'), h('th', null, 'Aktion'), h('th', null, 'Details'))),
+      h('tbody', null, r.items.map((x) => h('tr', null,
+        h('td', { class: 'nowrap' }, formatFullDate(x.created_at.replace(' ', 'T') + 'Z')), h('td', null, x.actor), h('td', null, h('code', null, x.action)),
+        h('td', { class: 'details' }, x.details ? JSON.stringify(x.details) : ''))))))));
+}

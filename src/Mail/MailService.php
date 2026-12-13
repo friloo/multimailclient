@@ -1,0 +1,493 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Mail;
+
+use App\Core\Database;
+use App\Core\Settings;
+use App\Mail\Imap\ImapClient;
+use App\Mail\Mime\ParsedMessage;
+
+/** Lesen, Auflisten und Bearbeiten von Nachrichten (für Oberfläche und KI). */
+final class MailService
+{
+    /** @var array<int, ImapClient> */
+    private array $connections = [];
+    private Database $db;
+
+    public function __construct()
+    {
+        $this->db = Database::get();
+    }
+
+    public function __destruct()
+    {
+        foreach ($this->connections as $c) {
+            try {
+                $c->logout();
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    public function imap(int $accountId): ImapClient
+    {
+        if (!isset($this->connections[$accountId])) {
+            $this->connections[$accountId] = Accounts::imap(Accounts::findOrFail($accountId));
+        }
+        return $this->connections[$accountId];
+    }
+
+    /**
+     * Nachrichtenliste.
+     * $view: inbox | unread | flagged | newsletters | sent | all | folder:<id>
+     * @return array{items: array, total: int}
+     */
+    public function list(string $view, string $query = '', int $limit = 50, int $offset = 0, ?int $accountId = null): array
+    {
+        [$where, $params] = $this->viewFilter($view, $accountId);
+        if (trim($query) !== '') {
+            [$qw, $qp] = self::searchFilter($query);
+            $where .= ' AND ' . $qw;
+            $params += $qp;
+        }
+        $total = (int) $this->db->value("SELECT COUNT(*) FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE {$where}", $params);
+        $rows = $this->db->all(
+            "SELECT m.*, f.role AS folder_role, f.name AS folder_name, a.color AS account_color, a.name AS account_name
+             FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id
+             WHERE {$where} ORDER BY m.received_at DESC, m.id DESC LIMIT " . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
+            $params
+        );
+        return ['items' => array_map([self::class, 'toListItem'], $rows), 'total' => $total];
+    }
+
+    private function viewFilter(string $view, ?int $accountId): array
+    {
+        $params = [];
+        $where = 'a.enabled = 1';
+        if ($accountId !== null) {
+            $where .= ' AND m.account_id = :acc';
+            $params['acc'] = $accountId;
+        }
+        $exclude = "(f.role IS NULL OR f.role NOT IN ('trash', 'junk', 'sent', 'drafts'))";
+        switch (true) {
+            case $view === 'inbox':
+                $where .= " AND f.role = 'inbox'";
+                break;
+            case $view === 'unread':
+                $where .= " AND m.seen = 0 AND {$exclude}";
+                break;
+            case $view === 'flagged':
+                $where .= " AND m.flagged = 1 AND (f.role IS NULL OR f.role <> 'trash')";
+                break;
+            case $view === 'newsletters':
+                $where .= " AND m.is_newsletter = 1 AND f.role = 'inbox'";
+                break;
+            case $view === 'sent':
+                $where .= " AND f.role = 'sent'";
+                break;
+            case $view === 'all':
+                $where .= " AND (f.role IS NULL OR f.role NOT IN ('trash', 'junk'))";
+                break;
+            case str_starts_with($view, 'folder:'):
+                $where .= ' AND m.folder_id = :fid';
+                $params['fid'] = (int) substr($view, 7);
+                break;
+            default:
+                throw new \InvalidArgumentException('Unbekannte Ansicht.');
+        }
+        return [$where, $params];
+    }
+
+    /** Suche: Wörter (UND-verknüpft), Präfixe from:, to:, subject:, is:unread, is:flagged, has:attachment. */
+    public static function searchFilter(string $q): array
+    {
+        $parts = [];
+        $params = [];
+        preg_match_all('/(\w+:)?("[^"]*"|\S+)/u', $q, $m, PREG_SET_ORDER);
+        $i = 0;
+        foreach ($m as $t) {
+            $prefix = strtolower(rtrim($t[1] ?? '', ':'));
+            $term = trim($t[2], '"');
+            if ($term === '') {
+                continue;
+            }
+            $k = 'q' . $i++;
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
+            switch ($prefix) {
+                case 'from':
+                case 'von':
+                    $parts[] = "(m.from_name LIKE :{$k} OR m.from_email LIKE :{$k}b)";
+                    $params[$k] = $like;
+                    $params[$k . 'b'] = $like;
+                    break;
+                case 'to':
+                case 'an':
+                    $parts[] = "(m.to_list LIKE :{$k} OR m.cc_list LIKE :{$k}b)";
+                    $params[$k] = $like;
+                    $params[$k . 'b'] = $like;
+                    break;
+                case 'subject':
+                case 'betreff':
+                    $parts[] = "m.subject LIKE :{$k}";
+                    $params[$k] = $like;
+                    break;
+                case 'is':
+                case 'ist':
+                    $parts[] = match (strtolower($term)) {
+                        'unread', 'ungelesen' => 'm.seen = 0',
+                        'read', 'gelesen' => 'm.seen = 1',
+                        'flagged', 'markiert' => 'm.flagged = 1',
+                        'newsletter' => 'm.is_newsletter = 1',
+                        default => '1 = 1',
+                    };
+                    break;
+                case 'has':
+                case 'hat':
+                    $parts[] = 'm.has_attachments = 1';
+                    break;
+                default:
+                    $parts[] = "(m.subject LIKE :{$k} OR m.from_name LIKE :{$k}b OR m.from_email LIKE :{$k}c OR m.snippet LIKE :{$k}d OR m.to_list LIKE :{$k}e)";
+                    foreach (['', 'b', 'c', 'd', 'e'] as $s) {
+                        $params[$k . $s] = $like;
+                    }
+            }
+        }
+        return [$parts ? implode(' AND ', $parts) : '1 = 1', $params];
+    }
+
+    public static function toListItem(array $r): array
+    {
+        return [
+            'id' => (int) $r['id'],
+            'account_id' => (int) $r['account_id'],
+            'folder_id' => (int) $r['folder_id'],
+            'folder_role' => $r['folder_role'] ?? null,
+            'account_color' => $r['account_color'] ?? null,
+            'account_name' => $r['account_name'] ?? null,
+            'subject' => $r['subject'],
+            'from_name' => $r['from_name'],
+            'from_email' => $r['from_email'],
+            'to' => json_decode((string) $r['to_list'], true) ?: [],
+            'snippet' => $r['snippet'],
+            'date' => self::iso($r['sent_at'] ?? $r['received_at']),
+            'received_at' => self::iso($r['received_at']),
+            'seen' => (bool) $r['seen'],
+            'flagged' => (bool) $r['flagged'],
+            'answered' => (bool) $r['answered'],
+            'has_attachments' => (bool) $r['has_attachments'],
+            'is_newsletter' => (bool) $r['is_newsletter'],
+            'size' => (int) $r['size'],
+        ];
+    }
+
+    public static function iso(?string $dt): ?string
+    {
+        return $dt ? str_replace(' ', 'T', $dt) . 'Z' : null;
+    }
+
+    public function find(int $id): ?array
+    {
+        return $this->db->one(
+            'SELECT m.*, f.role AS folder_role, f.path AS folder_path, f.name AS folder_name, a.color AS account_color, a.name AS account_name
+             FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE m.id = :id',
+            ['id' => $id]
+        );
+    }
+
+    public function findOrFail(int $id): array
+    {
+        $m = $this->find($id);
+        if ($m === null) {
+            throw new \InvalidArgumentException('Nachricht nicht gefunden (evtl. inzwischen verschoben oder gelöscht).');
+        }
+        return $m;
+    }
+
+    /** Rohnachricht (aus dem Cache oder vom Server). */
+    public function raw(array $msg): string
+    {
+        $cached = MessageCache::get((int) $msg['id']);
+        if ($cached !== null) {
+            return $cached;
+        }
+        if ((int) $msg['size'] > 50 * 1024 * 1024) {
+            throw new \RuntimeException('Die Nachricht ist zu groß für die Anzeige (über 50 MB).');
+        }
+        $imap = $this->imap((int) $msg['account_id']);
+        $imap->select($msg['folder_path'], true);
+        $rows = $imap->uidFetch((string) (int) $msg['uid'], '(UID BODY.PEEK[])');
+        $raw = $rows[(int) $msg['uid']]['BODY'] ?? null;
+        if (!is_string($raw)) {
+            throw new \RuntimeException('Die Nachricht ist auf dem Server nicht mehr vorhanden.');
+        }
+        MessageCache::put((int) $msg['id'], $raw);
+        return $raw;
+    }
+
+    public function parsed(array $msg): ParsedMessage
+    {
+        return ParsedMessage::fromRaw($this->raw($msg));
+    }
+
+    /** Vollständige Nachricht für die Anzeige (Text wird im Browser escaped, HTML separat im iframe). */
+    public function detail(int $id, bool $markRead): array
+    {
+        $msg = $this->findOrFail($id);
+        $p = $this->parsed($msg);
+
+        $snippet = $p->snippet(200);
+        $upd = [];
+        if ($msg['snippet'] === '' && $snippet !== '') {
+            $upd['snippet'] = $snippet;
+        }
+        $visible = array_values(array_filter($p->attachments, static fn ($a) => !$a['inline']));
+        if ((bool) $msg['has_attachments'] !== (count($visible) > 0)) {
+            $upd['has_attachments'] = count($visible) > 0 ? 1 : 0;
+        }
+        if ($upd) {
+            $this->db->update('messages', $upd, 'id = :id', ['id' => $id]);
+        }
+        if ($markRead && !(bool) $msg['seen']) {
+            try {
+                $this->setFlag([$id], 'seen', true);
+                $msg['seen'] = 1;
+            } catch (\Throwable) {
+                // Anzeige darf am Markieren nicht scheitern
+            }
+        }
+
+        $allowImages = Settings::get('images_default') === 'allow' || $this->senderAllowsImages($msg['from_email']);
+        return [
+            'id' => $id,
+            'account_id' => (int) $msg['account_id'],
+            'folder_id' => (int) $msg['folder_id'],
+            'folder_role' => $msg['folder_role'],
+            'folder_name' => $msg['folder_name'],
+            'account_name' => $msg['account_name'],
+            'account_color' => $msg['account_color'],
+            'subject' => $p->subject !== '' ? $p->subject : $msg['subject'],
+            'from' => $p->from,
+            'to' => $p->to,
+            'cc' => $p->cc,
+            'reply_to' => $p->replyTo,
+            'date' => self::iso($p->date ?? $msg['received_at']),
+            'message_id' => $p->messageId,
+            'seen' => (bool) $msg['seen'],
+            'flagged' => (bool) $msg['flagged'],
+            'answered' => (bool) $msg['answered'],
+            'text' => $p->text,
+            'has_html' => $p->html !== null && trim($p->html) !== '',
+            'has_remote_content' => $p->hasRemoteContent(),
+            'images_allowed' => $allowImages,
+            'attachments' => $visible,
+            'unsubscribe' => Unsubscriber::describe($p->listUnsubscribe, $p->listUnsubscribePost),
+            'list_id' => $p->listId,
+            'size' => (int) $msg['size'],
+        ];
+    }
+
+    public function senderAllowsImages(string $email): bool
+    {
+        if ($email === '') {
+            return false;
+        }
+        return (bool) $this->db->value('SELECT allow_images FROM #__sender_prefs WHERE email = :e', ['e' => strtolower($email)]);
+    }
+
+    public function allowImagesFor(string $email): void
+    {
+        $email = strtolower(trim($email));
+        if ($this->db->driver() === 'mysql') {
+            $this->db->query('INSERT INTO #__sender_prefs (email, allow_images, created_at) VALUES (:e, 1, :d) ON DUPLICATE KEY UPDATE allow_images = 1', ['e' => $email, 'd' => $this->db->now()]);
+        } else {
+            $this->db->query('INSERT OR REPLACE INTO #__sender_prefs (email, allow_images, created_at) VALUES (:e, 1, :d)', ['e' => $email, 'd' => $this->db->now()]);
+        }
+    }
+
+    /** Nachrichten nach Konto+Ordner gruppieren. */
+    private function grouped(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (!$ids) {
+            return [];
+        }
+        [$in, $params] = $this->db->in($ids, 'id');
+        $rows = $this->db->all("SELECT m.id, m.uid, m.account_id, m.folder_id, f.path, f.role FROM #__messages m JOIN #__folders f ON f.id = m.folder_id WHERE m.id IN {$in}", $params);
+        $g = [];
+        foreach ($rows as $r) {
+            $g[(int) $r['folder_id']]['folder'] = ['id' => (int) $r['folder_id'], 'path' => $r['path'], 'role' => $r['role'], 'account_id' => (int) $r['account_id']];
+            $g[(int) $r['folder_id']]['msgs'][] = $r;
+        }
+        return $g;
+    }
+
+    public function setFlag(array $ids, string $flag, bool $on): int
+    {
+        $imapFlag = match ($flag) {
+            'seen' => '\\Seen',
+            'flagged' => '\\Flagged',
+            'answered' => '\\Answered',
+            default => throw new \InvalidArgumentException('Unbekannte Markierung.'),
+        };
+        $n = 0;
+        foreach ($this->grouped($ids) as $g) {
+            $imap = $this->imap($g['folder']['account_id']);
+            $imap->select($g['folder']['path'], false);
+            $uids = array_map(static fn ($m) => (int) $m['uid'], $g['msgs']);
+            $imap->uidStore(ImapClient::uidSet($uids), ($on ? '+' : '-') . 'FLAGS.SILENT', [$imapFlag]);
+            [$in, $params] = $this->db->in(array_column($g['msgs'], 'id'), 'id');
+            $n += $this->db->query("UPDATE #__messages SET {$flag} = :v WHERE id IN {$in}", ['v' => $on ? 1 : 0] + $params)->rowCount();
+            if ($flag === 'seen') {
+                $this->adjustUnread($g['folder']['id']);
+            }
+        }
+        return $n;
+    }
+
+    private function adjustUnread(int $folderId): void
+    {
+        // Ungelesen-Zähler aus dem lokalen Stand, wenn vollständig synchronisiert; sonst grob nachführen
+        $f = Folders::find($folderId);
+        if ($f === null) {
+            return;
+        }
+        $local = (int) $this->db->value('SELECT COUNT(*) FROM #__messages WHERE folder_id = :f AND seen = 0', ['f' => $folderId]);
+        $localTotal = (int) $this->db->value('SELECT COUNT(*) FROM #__messages WHERE folder_id = :f', ['f' => $folderId]);
+        if ($localTotal >= (int) $f['total']) {
+            $this->db->update('folders', ['unread' => $local], 'id = :id', ['id' => $folderId]);
+        }
+    }
+
+    /** Verschieben in einen Ordner desselben Kontos. */
+    public function move(array $ids, int $targetFolderId): int
+    {
+        $target = Folders::find($targetFolderId);
+        if ($target === null) {
+            throw new \InvalidArgumentException('Zielordner nicht gefunden.');
+        }
+        $n = 0;
+        foreach ($this->grouped($ids) as $g) {
+            if ($g['folder']['account_id'] !== (int) $target['account_id']) {
+                throw new \InvalidArgumentException('Nachrichten können nur innerhalb desselben Kontos verschoben werden.');
+            }
+            if ($g['folder']['id'] === (int) $target['id']) {
+                continue;
+            }
+            $imap = $this->imap($g['folder']['account_id']);
+            $imap->select($g['folder']['path'], false);
+            $imap->uidMove(ImapClient::uidSet(array_map(static fn ($m) => (int) $m['uid'], $g['msgs'])), $target['path']);
+            $n += $this->removeLocal(array_column($g['msgs'], 'id'));
+            $this->adjustCounts($g['folder']['id']);
+        }
+        return $n;
+    }
+
+    /** In den Ordner mit der Rolle verschieben (archive, junk, trash, inbox). */
+    public function moveToRole(array $ids, string $role): int
+    {
+        $n = 0;
+        foreach ($this->grouped($ids) as $g) {
+            $accountId = $g['folder']['account_id'];
+            $target = Folders::byRole($accountId, $role);
+            if ($target === null && $role === 'archive') {
+                $target = $this->createFolder($accountId, 'Archive', 'archive');
+            }
+            if ($target === null) {
+                $labels = ['junk' => 'Spam', 'trash' => 'Papierkorb', 'inbox' => 'Posteingang'];
+                throw new \RuntimeException('Für dieses Konto ist kein Ordner „' . ($labels[$role] ?? $role) . '“ bekannt.');
+            }
+            $n += $this->move(array_column($g['msgs'], 'id'), (int) $target['id']);
+        }
+        return $n;
+    }
+
+    /** Löschen: in den Papierkorb, bzw. endgültig, wenn schon im Papierkorb. */
+    public function delete(array $ids, bool $permanent = false): int
+    {
+        $n = 0;
+        foreach ($this->grouped($ids) as $g) {
+            $accountId = $g['folder']['account_id'];
+            $trash = Folders::byRole($accountId, 'trash');
+            $msgIds = array_column($g['msgs'], 'id');
+            if (!$permanent && $trash !== null && (int) $trash['id'] !== $g['folder']['id']) {
+                $n += $this->move($msgIds, (int) $trash['id']);
+                continue;
+            }
+            $imap = $this->imap($accountId);
+            $imap->select($g['folder']['path'], false);
+            $set = ImapClient::uidSet(array_map(static fn ($m) => (int) $m['uid'], $g['msgs']));
+            $imap->uidStore($set, '+FLAGS.SILENT', ['\\Deleted']);
+            $imap->expunge($set);
+            $n += $this->removeLocal($msgIds);
+            $this->adjustCounts($g['folder']['id']);
+        }
+        return $n;
+    }
+
+    public function createFolder(int $accountId, string $name, ?string $role = null, ?int $parentId = null): array
+    {
+        $name = trim($name);
+        if ($name === '' || preg_match('/[\x00-\x1f*%]/', $name)) {
+            throw new \InvalidArgumentException('Ungültiger Ordnername.');
+        }
+        $imap = $this->imap($accountId);
+        $path = ImapClient::encodeName($name);
+        if ($parentId !== null) {
+            $parent = Folders::find($parentId);
+            if ($parent !== null && (int) $parent['account_id'] === $accountId) {
+                $path = $parent['path'] . ($parent['delimiter'] ?: '/') . $path;
+            }
+        }
+        $imap->create($path);
+        $id = $this->db->insert('folders', [
+            'account_id' => $accountId,
+            'path' => $path,
+            'name' => ImapClient::decodeName($path),
+            'delimiter' => '/',
+            'role' => $role,
+            'selectable' => 1,
+            'sync_enabled' => 1,
+        ]);
+        // Trennzeichen vom Server übernehmen
+        $this->db->update('accounts', ['last_folder_list_at' => null], 'id = :id', ['id' => $accountId]);
+        return Folders::find($id) ?? [];
+    }
+
+    public function deleteFolder(int $folderId): void
+    {
+        $f = Folders::find($folderId);
+        if ($f === null) {
+            throw new \InvalidArgumentException('Ordner nicht gefunden.');
+        }
+        if ($f['role'] !== null) {
+            throw new \InvalidArgumentException('Systemordner können nicht gelöscht werden.');
+        }
+        $this->imap((int) $f['account_id'])->deleteFolder($f['path']);
+        foreach ($this->db->all('SELECT id FROM #__messages WHERE folder_id = :f', ['f' => $folderId]) as $r) {
+            MessageCache::forget((int) $r['id']);
+        }
+        $this->db->delete('messages', 'folder_id = :f', ['f' => $folderId]);
+        $this->db->delete('folders', 'id = :f', ['f' => $folderId]);
+    }
+
+    private function removeLocal(array $ids): int
+    {
+        if (!$ids) {
+            return 0;
+        }
+        foreach ($ids as $id) {
+            MessageCache::forget((int) $id);
+        }
+        [$in, $params] = $this->db->in($ids, 'id');
+        return $this->db->query("DELETE FROM #__messages WHERE id IN {$in}", $params)->rowCount();
+    }
+
+    private function adjustCounts(int $folderId): void
+    {
+        $this->db->query(
+            'UPDATE #__folders SET total = (SELECT COUNT(*) FROM #__messages WHERE folder_id = :a), unread = (SELECT COUNT(*) FROM #__messages WHERE folder_id = :b AND seen = 0) WHERE id = :c AND backfill_done = 1',
+            ['a' => $folderId, 'b' => $folderId, 'c' => $folderId]
+        );
+    }
+}

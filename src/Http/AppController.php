@@ -1,0 +1,145 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Http;
+
+use App\Ai\Claude;
+use App\App;
+use App\Core\Auth;
+use App\Core\Config;
+use App\Core\Database;
+use App\Core\Log;
+use App\Core\Request;
+use App\Core\Response;
+use App\Core\Session;
+use App\Core\Settings;
+use App\Core\View;
+use App\Mail\Accounts;
+use App\Mail\Drafts;
+use App\Mail\Folders;
+use App\Mail\Sync;
+use App\Update\Version;
+
+final class AppController
+{
+    /** Die Oberfläche (Single-Page-App). */
+    public function shell(Request $req): Response
+    {
+        return Response::html(View::render('app', [
+            'base' => $req->basePath,
+            'csrf' => Session::csrfToken(),
+            'version' => App::VERSION,
+            'theme' => (string) Settings::get('theme', 'auto'),
+        ], null))->header('Cache-Control', 'no-store');
+    }
+
+    public function manifest(Request $req): Response
+    {
+        $base = $req->basePath;
+        $data = [
+            'name' => App::NAME,
+            'short_name' => 'Mail',
+            'start_url' => $base . '/',
+            'scope' => $base . '/',
+            'display' => 'standalone',
+            'background_color' => '#0f172a',
+            'theme_color' => '#2563eb',
+            'icons' => [
+                ['src' => $base . '/assets/img/icon.svg', 'sizes' => 'any', 'type' => 'image/svg+xml', 'purpose' => 'any maskable'],
+                ['src' => $base . '/assets/img/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png'],
+                ['src' => $base . '/assets/img/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png'],
+            ],
+        ];
+        return Response::json($data)->header('Content-Type', 'application/manifest+json');
+    }
+
+    /** Startdaten für die Oberfläche. */
+    public function bootstrap(Request $req): Response
+    {
+        $user = Auth::user();
+        return Response::json([
+            'user' => ['username' => $user['username'], 'is_admin' => (bool) $user['is_admin'], 'totp_enabled' => (bool) $user['totp_enabled']],
+            'csrf' => Session::csrfToken(),
+            'version' => (new Version())->full(),
+            'settings' => self::publicSettings(),
+        ] + self::countsData());
+    }
+
+    public function counts(Request $req): Response
+    {
+        return Response::json(self::countsData());
+    }
+
+    public static function countsData(): array
+    {
+        $db = Database::get();
+        $accounts = [];
+        foreach (Accounts::all() as $a) {
+            $pub = Accounts::toPublic($a);
+            $pub['folders'] = array_map([Folders::class, 'toPublic'], Folders::forAccount((int) $a['id']));
+            $accounts[] = $pub;
+        }
+        $unifiedUnread = (int) $db->value("SELECT COALESCE(SUM(f.unread), 0) FROM #__folders f JOIN #__accounts a ON a.id = f.account_id WHERE f.role = 'inbox' AND a.enabled = 1");
+        $flagged = (int) $db->value("SELECT COUNT(*) FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE m.flagged = 1 AND a.enabled = 1 AND (f.role IS NULL OR f.role <> 'trash')");
+        $pending = (int) $db->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'pending_approval'");
+        $drafts = (int) $db->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'draft'");
+        return [
+            'accounts' => $accounts,
+            'unified' => ['inbox_unread' => $unifiedUnread, 'flagged' => $flagged, 'pending' => $pending, 'drafts' => $drafts],
+        ];
+    }
+
+    public static function publicSettings(): array
+    {
+        $s = Settings::all();
+        return [
+            'images_default' => $s['images_default'],
+            'mark_read_on_open' => (bool) $s['mark_read_on_open'],
+            'sync_interval' => (int) $s['sync_interval'],
+            'theme' => $s['theme'],
+            'page_size' => (int) $s['page_size'],
+            'ai_unsubscribe_mailto' => (bool) $s['ai_unsubscribe_mailto'],
+            'privacy_url' => (string) $s['privacy_url'],
+            'timezone' => (string) $s['timezone'],
+            'mail_cache_mb' => (int) $s['mail_cache_mb'],
+            'cron_last_run' => $s['cron_last_run'],
+            'ai_rewrite_configured' => (string) ($s['anthropic_api_key'] ?? '') !== '',
+            'ai_model' => (string) ($s['ai_model'] ?? '') ?: Claude::DEFAULT_MODEL,
+        ];
+    }
+
+    /** Webcron: GET /cron?key=… */
+    public function webcron(Request $req): Response
+    {
+        $key = (string) Config::get('cron_key', '');
+        if ($key === '' || !hash_equals($key, (string) $req->input('key', ''))) {
+            return Response::error('Nicht gefunden.', 404);
+        }
+        @set_time_limit(120);
+        ignore_user_abort(true);
+        return Response::json(['ok' => true, 'result' => self::cronRun(40)]);
+    }
+
+    public static function cronRun(int $budgetSeconds): array
+    {
+        $deadline = microtime(true) + $budgetSeconds;
+        $sync = new Sync();
+        $out = [];
+        foreach (Accounts::all(true) as $a) {
+            if (microtime(true) > $deadline) {
+                break;
+            }
+            $out[] = $sync->syncAccount($a, $deadline);
+        }
+        try {
+            Drafts::cleanup();
+            Settings::set('cron_last_run', gmdate('c'));
+            if (random_int(1, 20) === 1) {
+                Database::get()->delete('audit_log', 'created_at < :d', ['d' => gmdate('Y-m-d H:i:s', time() - 365 * 86400)]);
+            }
+        } catch (\Throwable $e) {
+            Log::exception($e, 'Cron-Aufräumen');
+        }
+        return $out;
+    }
+}

@@ -1,0 +1,48 @@
+# MultiMailClient – Apache-Konfiguration
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    # Skripte/Stile immer revalidieren, damit nach einem Update sofort der neue Stand geladen wird
+    <FilesMatch "\.(js|css|webmanifest)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Authorization-Kopfzeile an PHP durchreichen (MCP-Token bei FastCGI/CGI)
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # Interne Verzeichnisse und Dateien niemals ausliefern
+    RewriteRule ^(src|config|storage|migrations|views|tests|vendor|node_modules|\.git)(/|$) - [F,L]
+    RewriteRule ^(composer\.(json|lock)|phpunit\.xml|cron\.php|CHANGELOG\.md|README\.md|package(-lock)?\.json)$ - [F,L]
+    RewriteRule (^|/)\. - [F,L]
+
+    # Vorhandene Dateien (Assets) direkt ausliefern
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^assets/ - [L]
+
+    # Alles andere geht an den Front-Controller
+    RewriteRule ^ index.php [L,QSA]
+</IfModule>
+
+<FilesMatch "\.(php|phtml)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Deny from all
+    </IfModule>
+</FilesMatch>
+<Files "index.php">
+    <IfModule mod_authz_core.c>
+        Require all granted
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Allow from all
+    </IfModule>
+</Files>

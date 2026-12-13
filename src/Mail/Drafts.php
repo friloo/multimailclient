@@ -1,0 +1,442 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Mail;
+
+use App\Core\Audit;
+use App\Core\Database;
+use App\Core\Paths;
+use App\Mail\Mime\AddressParser;
+
+/**
+ * Entwürfe und Versand. KI-Entwürfe tragen den Status "pending_approval" und werden
+ * ausschließlich über die angemeldete Oberfläche gesendet – nie über die MCP-Schnittstelle.
+ */
+final class Drafts
+{
+    public const MAX_ATTACHMENT_TOTAL = 25 * 1024 * 1024;
+
+    public static function find(int $id): ?array
+    {
+        return Database::get()->one('SELECT * FROM #__drafts WHERE id = :id', ['id' => $id]);
+    }
+
+    public static function findOrFail(int $id): array
+    {
+        $d = self::find($id);
+        if ($d === null) {
+            throw new \InvalidArgumentException('Entwurf nicht gefunden.');
+        }
+        return $d;
+    }
+
+    public static function list(?array $statuses = null): array
+    {
+        $db = Database::get();
+        if ($statuses) {
+            [$in, $params] = $db->in($statuses, 's');
+            $rows = $db->all("SELECT * FROM #__drafts WHERE status IN {$in} ORDER BY updated_at DESC", $params);
+        } else {
+            $rows = $db->all('SELECT * FROM #__drafts ORDER BY updated_at DESC');
+        }
+        return array_map([self::class, 'toPublic'], $rows);
+    }
+
+    public static function toPublic(array $d, bool $withBody = false): array
+    {
+        $out = [
+            'id' => (int) $d['id'],
+            'account_id' => $d['account_id'] !== null ? (int) $d['account_id'] : null,
+            'to' => json_decode((string) $d['to_list'], true) ?: [],
+            'cc' => json_decode((string) $d['cc_list'], true) ?: [],
+            'bcc' => json_decode((string) $d['bcc_list'], true) ?: [],
+            'subject' => $d['subject'],
+            'ref_message_id' => $d['ref_message_id'] !== null ? (int) $d['ref_message_id'] : null,
+            'ref_mode' => $d['ref_mode'],
+            'include_quote' => (bool) $d['include_quote'],
+            'status' => $d['status'],
+            'source' => $d['source'],
+            'ai_note' => $d['ai_note'],
+            'error' => $d['error'],
+            'created_at' => MailService::iso($d['created_at']),
+            'updated_at' => MailService::iso($d['updated_at']),
+            'sent_at' => MailService::iso($d['sent_at']),
+            'attachments' => self::attachments((int) $d['id']),
+            'preview' => mb_substr(HtmlToText::convert((string) $d['body_html'], false), 0, 200),
+        ];
+        if ($withBody) {
+            $out['body_html'] = (string) $d['body_html'];
+        }
+        return $out;
+    }
+
+    public static function attachments(int $draftId): array
+    {
+        return array_map(static fn ($a) => [
+            'id' => (int) $a['id'],
+            'filename' => $a['filename'],
+            'mime' => $a['mime'],
+            'size' => (int) $a['size'],
+        ], Database::get()->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d ORDER BY id', ['d' => $draftId]));
+    }
+
+    /** Neuen Entwurf anlegen, optional als Antwort/Weiterleitung. */
+    public static function create(array $in, string $source = 'user', ?int $tokenId = null): int
+    {
+        $db = Database::get();
+        $mode = in_array($in['mode'] ?? null, ['reply', 'reply_all', 'forward'], true) ? $in['mode'] : null;
+        $refId = isset($in['ref_message_id']) ? (int) $in['ref_message_id'] : null;
+        $data = [
+            'account_id' => isset($in['account_id']) ? (int) $in['account_id'] : null,
+            'to_list' => '[]',
+            'cc_list' => '[]',
+            'bcc_list' => '[]',
+            'subject' => '',
+            'body_html' => '',
+            'ref_message_id' => $mode !== null ? $refId : null,
+            'ref_mode' => $mode,
+            'include_quote' => 1,
+            'status' => $source === 'ai' ? 'pending_approval' : 'draft',
+            'source' => $source,
+            'ai_note' => $in['ai_note'] ?? null,
+            'token_id' => $tokenId,
+            'created_at' => $db->now(),
+            'updated_at' => $db->now(),
+        ];
+
+        $forwardAttachments = [];
+        if ($mode !== null && $refId) {
+            $svc = new MailService();
+            $msg = $svc->findOrFail($refId);
+            $p = $svc->parsed($msg);
+            $data['account_id'] ??= (int) $msg['account_id'];
+            $account = Accounts::find((int) $data['account_id']);
+            $own = strtolower((string) ($account['email'] ?? ''));
+            $subject = $p->subject;
+            if ($mode === 'forward') {
+                $data['subject'] = preg_match('/^(fwd?|wg):/i', $subject) ? $subject : 'WG: ' . $subject;
+                foreach ($p->attachments as $a) {
+                    $part = $p->part($a['part']);
+                    if ($part !== null) {
+                        $forwardAttachments[] = [$a['filename'], $a['mime'], $part->decodedBody()];
+                    }
+                }
+            } else {
+                $data['subject'] = preg_match('/^(re|aw|antw):/i', $subject) ? $subject : 'AW: ' . $subject;
+                $to = $p->replyTo ?: [$p->from];
+                $cc = [];
+                if ($mode === 'reply_all') {
+                    foreach (array_merge($p->to, $p->cc) as $addr) {
+                        $cc[] = $addr;
+                    }
+                }
+                $seen = [];
+                $clean = static function (array $list) use (&$seen, $own) {
+                    $out = [];
+                    foreach ($list as $a) {
+                        $e = strtolower($a['email']);
+                        if ($e === '' || $e === $own || isset($seen[$e])) {
+                            continue;
+                        }
+                        $seen[$e] = true;
+                        $out[] = $a;
+                    }
+                    return $out;
+                };
+                $toList = $clean($to);
+                if (!$toList && $to) {
+                    $toList = $to; // Antwort an sich selbst
+                }
+                $data['to_list'] = json_encode($toList, JSON_UNESCAPED_UNICODE);
+                $data['cc_list'] = json_encode($clean($cc), JSON_UNESCAPED_UNICODE);
+            }
+        }
+
+        foreach (['to' => 'to_list', 'cc' => 'cc_list', 'bcc' => 'bcc_list'] as $k => $col) {
+            if (isset($in[$k]) && $in[$k] !== '' && $in[$k] !== []) {
+                $data[$col] = json_encode(self::parseRecipients($in[$k]), JSON_UNESCAPED_UNICODE);
+            }
+        }
+        if (isset($in['subject']) && $in['subject'] !== '') {
+            $data['subject'] = mb_substr(trim((string) $in['subject']), 0, 998);
+        }
+        if (isset($in['body_html'])) {
+            $data['body_html'] = self::cleanHtml((string) $in['body_html']);
+        }
+        if ($data['account_id'] === null) {
+            $first = Accounts::all(true)[0] ?? null;
+            $data['account_id'] = $first !== null ? (int) $first['id'] : null;
+        }
+
+        $id = $db->insert('drafts', $data);
+        foreach ($forwardAttachments as [$name, $mime, $bytes]) {
+            self::addAttachmentData($id, $name, $mime, $bytes);
+        }
+        return $id;
+    }
+
+    public static function update(int $id, array $in): void
+    {
+        $d = self::findOrFail($id);
+        if (in_array($d['status'], ['sent', 'sending'], true)) {
+            throw new \InvalidArgumentException('Dieser Entwurf wurde bereits gesendet.');
+        }
+        $upd = ['updated_at' => gmdate('Y-m-d H:i:s')];
+        if (array_key_exists('account_id', $in)) {
+            $upd['account_id'] = (int) $in['account_id'];
+        }
+        foreach (['to' => 'to_list', 'cc' => 'cc_list', 'bcc' => 'bcc_list'] as $k => $col) {
+            if (array_key_exists($k, $in)) {
+                $upd[$col] = json_encode(self::parseRecipients($in[$k]), JSON_UNESCAPED_UNICODE);
+            }
+        }
+        if (array_key_exists('subject', $in)) {
+            $upd['subject'] = mb_substr(trim((string) $in['subject']), 0, 998);
+        }
+        if (array_key_exists('body_html', $in)) {
+            $upd['body_html'] = self::cleanHtml((string) $in['body_html']);
+        }
+        if (array_key_exists('include_quote', $in)) {
+            $upd['include_quote'] = filter_var($in['include_quote'], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+        }
+        Database::get()->update('drafts', $upd, 'id = :id', ['id' => $id]);
+    }
+
+    public static function delete(int $id): void
+    {
+        foreach (Database::get()->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d', ['d' => $id]) as $a) {
+            @unlink(self::attachmentPath($id, $a['storage_name']));
+        }
+        @rmdir(Paths::storage('uploads/' . $id));
+        Database::get()->delete('draft_attachments', 'draft_id = :d', ['d' => $id]);
+        Database::get()->delete('drafts', 'id = :id', ['id' => $id]);
+    }
+
+    public static function reject(int $id): void
+    {
+        $d = self::findOrFail($id);
+        Audit::log('ai.draft.rejected', ['draft_id' => $id, 'subject' => $d['subject']]);
+        if ($d['source'] !== 'ai') {
+            self::delete($id);
+            return;
+        }
+        // KI-Entwürfe bleiben als "abgelehnt" sichtbar, damit die KI den Ausgang erfährt.
+        foreach (Database::get()->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d', ['d' => $id]) as $a) {
+            @unlink(self::attachmentPath($id, $a['storage_name']));
+        }
+        Database::get()->delete('draft_attachments', 'draft_id = :d', ['d' => $id]);
+        Database::get()->update('drafts', ['status' => 'rejected', 'updated_at' => gmdate('Y-m-d H:i:s')], 'id = :id', ['id' => $id]);
+    }
+
+    /** @param string|array $value "a@b, Name <c@d>" oder Liste von {name,email} */
+    public static function parseRecipients(mixed $value): array
+    {
+        $list = [];
+        if (is_array($value)) {
+            foreach ($value as $v) {
+                if (is_array($v) && isset($v['email'])) {
+                    $list[] = ['name' => trim((string) ($v['name'] ?? '')), 'email' => trim((string) $v['email'])];
+                } elseif (is_string($v)) {
+                    array_push($list, ...AddressParser::parse($v));
+                }
+            }
+        } else {
+            $list = AddressParser::parse((string) $value);
+        }
+        foreach ($list as $a) {
+            if (!AddressParser::isValidEmail($a['email'])) {
+                throw new \InvalidArgumentException('Ungültige E-Mail-Adresse: ' . $a['email']);
+            }
+        }
+        return $list;
+    }
+
+    private static function cleanHtml(string $html): string
+    {
+        $res = (new HtmlSanitizer())->sanitize($html, ['allow_remote' => true]);
+        $out = $res['html'];
+        // Quill-Einrückungen in Inline-Stile wandeln (E-Mail-Programme kennen die Klassen nicht)
+        $out = preg_replace_callback('/class="([^"]*)"/', static function ($m) {
+            if (preg_match('/ql-indent-(\d)/', $m[1], $i)) {
+                return 'style="padding-left: ' . ((int) $i[1] * 2) . 'em"';
+            }
+            return '';
+        }, $out) ?? $out;
+        return $out;
+    }
+
+    public static function attachmentPath(int $draftId, string $storageName): string
+    {
+        return Paths::storage('uploads/' . $draftId . '/' . basename($storageName));
+    }
+
+    public static function addAttachmentData(int $draftId, string $filename, string $mime, string $bytes): array
+    {
+        $db = Database::get();
+        $total = (int) $db->value('SELECT COALESCE(SUM(size), 0) FROM #__draft_attachments WHERE draft_id = :d', ['d' => $draftId]);
+        if ($total + strlen($bytes) > self::MAX_ATTACHMENT_TOTAL) {
+            throw new \InvalidArgumentException('Anhänge dürfen zusammen höchstens 25 MB groß sein.');
+        }
+        $filename = trim(str_replace(['/', '\\', "\0", "\r", "\n"], '_', $filename)) ?: 'anhang';
+        $mime = preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#i', $mime) ? strtolower($mime) : 'application/octet-stream';
+        $storage = bin2hex(random_bytes(16)) . '.bin';
+        $path = self::attachmentPath($draftId, $storage);
+        Paths::ensureDir(dirname($path));
+        if (@file_put_contents($path, $bytes) === false) {
+            throw new \RuntimeException('Anhang kann nicht gespeichert werden – Schreibrechte für storage/ prüfen.');
+        }
+        $id = $db->insert('draft_attachments', [
+            'draft_id' => $draftId,
+            'filename' => mb_substr($filename, 0, 255),
+            'mime' => $mime,
+            'size' => strlen($bytes),
+            'storage_name' => $storage,
+            'created_at' => $db->now(),
+        ]);
+        return ['id' => $id, 'filename' => $filename, 'mime' => $mime, 'size' => strlen($bytes)];
+    }
+
+    public static function removeAttachment(int $draftId, int $attId): void
+    {
+        $a = Database::get()->one('SELECT * FROM #__draft_attachments WHERE id = :id AND draft_id = :d', ['id' => $attId, 'd' => $draftId]);
+        if ($a) {
+            @unlink(self::attachmentPath($draftId, $a['storage_name']));
+            Database::get()->delete('draft_attachments', 'id = :id', ['id' => $attId]);
+        }
+    }
+
+    /** Zitierblock der Ursprungsnachricht für Antwort/Weiterleitung. */
+    public static function quoteHtml(array $draft): string
+    {
+        if (!$draft['ref_message_id'] || !$draft['include_quote']) {
+            return '';
+        }
+        $svc = new MailService();
+        $msg = $svc->find((int) $draft['ref_message_id']);
+        if ($msg === null) {
+            return '';
+        }
+        $p = $svc->parsed($msg);
+        if ($p->html !== null && trim($p->html) !== '') {
+            $san = (new HtmlSanitizer())->sanitize($p->html, ['allow_remote' => true]);
+            $inner = $san['html'];
+        } else {
+            $inner = nl2br(htmlspecialchars((string) $p->text, ENT_QUOTES, 'UTF-8'));
+        }
+        $date = $p->date ? (new \DateTimeImmutable($p->date . ' UTC'))->setTimezone(new \DateTimeZone((string) \App\Core\Settings::get('timezone', 'Europe/Berlin')))->format('d.m.Y \u\m H:i') : '';
+        $from = htmlspecialchars(AddressParser::format($p->from), ENT_QUOTES, 'UTF-8');
+        if ($draft['ref_mode'] === 'forward') {
+            $to = htmlspecialchars(implode(', ', array_map([AddressParser::class, 'format'], $p->to)), ENT_QUOTES, 'UTF-8');
+            $head = '<p>---------- Weitergeleitete Nachricht ----------<br>Von: ' . $from . '<br>Datum: ' . htmlspecialchars($date, ENT_QUOTES, 'UTF-8')
+                . '<br>Betreff: ' . htmlspecialchars($p->subject, ENT_QUOTES, 'UTF-8') . '<br>An: ' . $to . '</p>';
+            return '<br>' . $head . '<div>' . $inner . '</div>';
+        }
+        return '<br><p>Am ' . htmlspecialchars($date, ENT_QUOTES, 'UTF-8') . ' schrieb ' . $from . ':</p>'
+            . '<blockquote type="cite" style="margin:0 0 0 .8ex;border-left:2px solid #ccc;padding-left:1ex">' . $inner . '</blockquote>';
+    }
+
+    /** Sendet einen Entwurf. Nur aus der angemeldeten Oberfläche aufrufen. */
+    public static function send(int $id, string $actor): array
+    {
+        $db = Database::get();
+        $d = self::findOrFail($id);
+        if ($d['status'] === 'sent') {
+            throw new \InvalidArgumentException('Dieser Entwurf wurde bereits gesendet.');
+        }
+        $account = Accounts::findOrFail((int) $d['account_id']);
+        $to = json_decode((string) $d['to_list'], true) ?: [];
+        $cc = json_decode((string) $d['cc_list'], true) ?: [];
+        $bcc = json_decode((string) $d['bcc_list'], true) ?: [];
+        if (!$to && !$cc && !$bcc) {
+            throw new \InvalidArgumentException('Bitte mindestens einen Empfänger angeben.');
+        }
+
+        $db->update('drafts', ['status' => 'sending', 'error' => null], 'id = :id', ['id' => $id]);
+        try {
+            $b = new MessageBuilder();
+            $b->from = ['name' => $account['display_name'] ?: '', 'email' => $account['email']];
+            $b->to = $to;
+            $b->cc = $cc;
+            $b->bcc = $bcc;
+            $b->subject = (string) $d['subject'];
+            $body = (string) $d['body_html'];
+            $b->html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.5;">'
+                . $body . self::quoteHtml($d) . '</div></body></html>';
+            $b->embedDataImages();
+
+            if ($d['ref_message_id']) {
+                $ref = (new MailService())->find((int) $d['ref_message_id']);
+                if ($ref !== null && $d['ref_mode'] !== 'forward' && $ref['message_id']) {
+                    $b->inReplyTo = $ref['message_id'];
+                    $b->references = trim((string) $ref['references_header'] . ' <' . $ref['message_id'] . '>');
+                }
+            }
+            foreach ($db->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d ORDER BY id', ['d' => $id]) as $a) {
+                $data = @file_get_contents(self::attachmentPath($id, $a['storage_name']));
+                if ($data === false) {
+                    throw new \RuntimeException('Anhang fehlt: ' . $a['filename']);
+                }
+                $b->attachments[] = ['filename' => $a['filename'], 'mime' => $a['mime'], 'data' => $data];
+            }
+            $raw = $b->build();
+
+            $rcpts = array_values(array_unique(array_map(static fn ($a) => $a['email'], array_merge($to, $cc, $bcc))));
+            Accounts::smtp($account)->send($account['email'], $rcpts, $raw);
+
+            $warning = null;
+            if ((int) $account['save_sent'] === 1) {
+                $sent = Folders::byRole((int) $account['id'], 'sent');
+                if ($sent !== null) {
+                    try {
+                        $svc = new MailService();
+                        $svc->imap((int) $account['id'])->append($sent['path'], $raw, ['\\Seen']);
+                    } catch (\Throwable $e) {
+                        $warning = 'Gesendet, aber Ablage im Ordner „Gesendet“ fehlgeschlagen: ' . $e->getMessage();
+                    }
+                }
+            }
+            if ($d['ref_message_id'] && $d['ref_mode'] !== 'forward') {
+                try {
+                    (new MailService())->setFlag([(int) $d['ref_message_id']], 'answered', true);
+                } catch (\Throwable) {
+                }
+            }
+
+            $db->update('drafts', ['status' => 'sent', 'sent_at' => $db->now(), 'updated_at' => $db->now()], 'id = :id', ['id' => $id]);
+            foreach ($db->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d', ['d' => $id]) as $a) {
+                @unlink(self::attachmentPath($id, $a['storage_name']));
+            }
+            $db->delete('draft_attachments', 'draft_id = :d', ['d' => $id]);
+            Audit::log('mail.sent', [
+                'draft_id' => $id,
+                'account' => $account['email'],
+                'to' => $rcpts,
+                'subject' => $d['subject'],
+                'source' => $d['source'],
+            ], $actor);
+            return ['ok' => true, 'warning' => $warning];
+        } catch (\Throwable $e) {
+            $db->update('drafts', [
+                'status' => $d['source'] === 'ai' ? 'pending_approval' : 'draft',
+                'error' => mb_substr($e->getMessage(), 0, 1000),
+            ], 'id = :id', ['id' => $id]);
+            throw $e;
+        }
+    }
+
+    /** Alte, gesendete oder leere Entwürfe aufräumen. */
+    public static function cleanup(): void
+    {
+        $db = Database::get();
+        $old = gmdate('Y-m-d H:i:s', time() - 30 * 86400);
+        foreach ($db->all("SELECT id FROM #__drafts WHERE (status = 'sent' AND sent_at < :d) OR (status = 'rejected' AND updated_at < :d2)", ['d' => $old, 'd2' => $old]) as $r) {
+            self::delete((int) $r['id']);
+        }
+        $day = gmdate('Y-m-d H:i:s', time() - 86400);
+        foreach ($db->all("SELECT id FROM #__drafts WHERE status = 'draft' AND subject = '' AND (body_html = '' OR body_html IS NULL) AND to_list = '[]' AND updated_at < :d", ['d' => $day]) as $r) {
+            if (!self::attachments((int) $r['id'])) {
+                self::delete((int) $r['id']);
+            }
+        }
+    }
+}

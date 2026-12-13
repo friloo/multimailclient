@@ -1,0 +1,460 @@
+// MultiMailClient – Nachrichtenliste und Lesebereich.
+import {
+  h, icon, api, post, mount, clear, toast, errorToast, BASE, modal, popupMenu, confirmDialog,
+  formatListDate, formatFullDate, formatSize, addrText, addrShort, initials, colorFor, linkifyText, debounce,
+} from './lib.js';
+import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark } from './app.js';
+import { openCompose } from './compose.js';
+
+const list = { items: [], total: 0, offset: 0, loading: false, selected: new Set(), key: '', abort: null };
+let current = null;
+
+// ---------------------------------------------------------------- Liste
+export function renderList(pane) {
+  const { title, sub } = viewTitle();
+  const search = h('input', { type: 'search', placeholder: 'Suchen …  (from:, is:unread, has:attachment)', value: state.query, 'aria-label': 'Suchen' });
+  const onSearch = debounce(() => { state.query = search.value.trim(); loadList(true); }, 350);
+  search.addEventListener('input', onSearch);
+  search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; state.query = ''; loadList(true); search.blur(); } });
+
+  const scope = h('select', { class: 'scope', title: 'Suchbereich', onchange: (e) => { state.queryScope = e.target.value; if (state.query) loadList(true); } },
+    h('option', { value: 'all', selected: state.queryScope === 'all' }, 'Überall'),
+    h('option', { value: 'here', selected: state.queryScope === 'here' }, 'Hier'));
+
+  ui.bulkbar = h('div', { class: 'bulkbar', hidden: true });
+  ui.msgList = h('div', { class: 'msg-list', role: 'list' });
+  ui.msgList.addEventListener('scroll', () => {
+    if (ui.msgList.scrollTop + ui.msgList.clientHeight > ui.msgList.scrollHeight - 300) loadMore();
+  });
+  enableSwipe(ui.msgList);
+
+  mount(pane,
+    h('header', { class: 'pane-head' },
+      h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
+      h('div', { class: 'pane-title' }, h('h1', null, title), sub ? h('small', null, sub) : null),
+      h('button', { class: 'icon-btn sync-btn', title: 'Abrufen', onclick: () => syncNow(state.route.folderId ? { folder_id: state.route.folderId, force: true } : { force: true }) }, icon('refresh'))),
+    h('div', { class: 'search' }, icon('search', 16), search, scope),
+    ui.bulkbar,
+    ui.msgList);
+}
+
+export async function loadList(reset, silent = false) {
+  const r = state.route;
+  let view = r.view;
+  if (state.query && state.queryScope === 'all') view = 'all';
+  const key = view + '|' + state.query;
+  if (reset) {
+    list.offset = 0;
+    list.selected.clear();
+    if (!silent) mount(ui.msgList, h('div', { class: 'list-loading' }, h('div', { class: 'spinner' })));
+  }
+  list.abort?.abort();
+  list.abort = new AbortController();
+  list.loading = true;
+  try {
+    const limit = Number(state.settings.page_size || 50);
+    const count = reset ? limit : Math.max(limit, list.items.length);
+    const params = new URLSearchParams({ view, q: state.query, limit: String(count), offset: '0' });
+    const data = await api('/api/messages?' + params, { signal: list.abort.signal });
+    list.items = data.items;
+    list.total = data.total;
+    list.offset = data.items.length;
+    list.key = key;
+    drawItems();
+  } catch (e) {
+    if (e.name !== 'AbortError') mount(ui.msgList, h('div', { class: 'empty' }, e.message));
+  } finally {
+    list.loading = false;
+  }
+}
+
+async function loadMore() {
+  if (list.loading || list.offset >= list.total) return;
+  list.loading = true;
+  try {
+    let view = state.route.view;
+    if (state.query && state.queryScope === 'all') view = 'all';
+    const params = new URLSearchParams({ view, q: state.query, limit: String(state.settings.page_size || 50), offset: String(list.offset) });
+    const data = await api('/api/messages?' + params);
+    const known = new Set(list.items.map((m) => m.id));
+    for (const m of data.items) if (!known.has(m.id)) { list.items.push(m); ui.msgList.querySelector('.load-more')?.before(itemEl(m)); }
+    list.offset += data.items.length;
+    list.total = data.total;
+    if (list.offset >= list.total) ui.msgList.querySelector('.load-more')?.remove();
+  } catch (e) { errorToast(e); } finally { list.loading = false; }
+}
+
+function drawItems() {
+  if (!list.items.length) {
+    const empty = state.query ? 'Keine Treffer.' : (state.accounts.length ? 'Keine Nachrichten.' : 'Richten Sie zuerst ein Konto ein.');
+    mount(ui.msgList, h('div', { class: 'empty' }, icon('inbox', 40), h('p', null, empty),
+      !state.accounts.length ? h('a', { class: 'btn', href: '#/settings/accounts' }, 'Konto hinzufügen') : null));
+    updateBulkbar();
+    return;
+  }
+  mount(ui.msgList, list.items.map(itemEl), list.offset < list.total ? h('div', { class: 'load-more' }, h('div', { class: 'spinner' })) : null);
+  updateBulkbar();
+}
+
+function itemEl(m) {
+  const unified = !state.route.folderId;
+  const sentView = m.folder_role === 'sent' || state.route.view === 'sent';
+  const who = sentView ? 'An: ' + (m.to.map(addrShort).join(', ') || '–') : (m.from_name || m.from_email || '(unbekannt)');
+  const cb = h('input', { type: 'checkbox', checked: list.selected.has(m.id), 'aria-label': 'Auswählen', onclick: (e) => {
+    e.stopPropagation();
+    if (e.target.checked) list.selected.add(m.id); else list.selected.delete(m.id);
+    e.target.closest('.msg-item').classList.toggle('selected', e.target.checked);
+    updateBulkbar();
+  } });
+  const star = h('button', { class: 'star' + (m.flagged ? ' on' : ''), title: m.flagged ? 'Markierung entfernen' : 'Markieren', onclick: (e) => {
+    e.preventDefault(); e.stopPropagation(); doAction([m.id], m.flagged ? 'unflag' : 'flag');
+  } }, icon('star', 16));
+  const el = h('a', {
+    class: 'msg-item' + (m.seen ? '' : ' unread') + (state.route.messageId === m.id ? ' active' : '') + (list.selected.has(m.id) ? ' selected' : ''),
+    href: viewHref(m.id), 'data-id': m.id, role: 'listitem',
+  },
+  unified && m.account_color ? h('span', { class: 'acc-bar', style: { background: m.account_color }, title: m.account_name }) : null,
+  h('label', { class: 'sel', onclick: (e) => e.stopPropagation() }, cb),
+  h('div', { class: 'avatar', style: { background: colorFor(m.from_email || who) } }, initials(who.replace(/^An: /, ''))),
+  h('div', { class: 'msg-main' },
+    h('div', { class: 'row1' }, h('span', { class: 'from' }, who), h('span', { class: 'date', title: formatFullDate(m.date) }, formatListDate(m.received_at))),
+    h('div', { class: 'row2' },
+      m.answered ? h('span', { class: 'answered', title: 'Beantwortet' }, icon('reply', 14)) : null,
+      h('span', { class: 'subject' }, m.subject || '(kein Betreff)'),
+      m.has_attachments ? h('span', { class: 'clip', title: 'Anhang' }, icon('paperclip', 14)) : null,
+      star),
+    h('div', { class: 'row3' }, m.snippet || ' ')));
+  el.addEventListener('click', (e) => {
+    if (e.shiftKey || e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      cb.checked = !cb.checked;
+      if (cb.checked) list.selected.add(m.id); else list.selected.delete(m.id);
+      el.classList.toggle('selected', cb.checked);
+      updateBulkbar();
+    }
+  });
+  return el;
+}
+
+function updateBulkbar() {
+  const n = list.selected.size;
+  ui.bulkbar.hidden = n === 0;
+  document.getElementById('app').classList.toggle('selecting', n > 0);
+  if (!n) return;
+  const ids = [...list.selected];
+  const allBox = h('input', { type: 'checkbox', checked: n === list.items.length, title: 'Alle auswählen', onchange: (e) => {
+    if (e.target.checked) list.items.forEach((m) => list.selected.add(m.id)); else list.selected.clear();
+    drawItems();
+  } });
+  const btn = (ic, label, action) => h('button', { class: 'icon-btn', title: label, onclick: () => doAction(ids, action) }, icon(ic));
+  mount(ui.bulkbar,
+    h('label', { class: 'sel' }, allBox),
+    h('span', { class: 'count' }, `${n} ausgewählt`),
+    h('div', { class: 'spacer' }),
+    btn('mailOpen', 'Als gelesen markieren', 'read'),
+    btn('mail', 'Als ungelesen markieren', 'unread'),
+    btn('star', 'Markieren', 'flag'),
+    btn('archive', 'Archivieren', 'archive'),
+    h('button', { class: 'icon-btn', title: 'Verschieben', onclick: () => moveDialog(ids) }, icon('folderMove')),
+    btn('trash', 'Löschen', 'delete'),
+    h('button', { class: 'icon-btn', title: 'Auswahl aufheben', onclick: () => { list.selected.clear(); drawItems(); } }, icon('close')));
+}
+
+export function listKeyNav(dir) {
+  if (!list.items.length) return;
+  const idx = list.items.findIndex((m) => m.id === state.route.messageId);
+  const next = list.items[Math.max(0, Math.min(list.items.length - 1, idx + dir))] || list.items[0];
+  location.hash = viewHref(next.id);
+  ui.msgList.querySelector(`.msg-item[data-id="${next.id}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+
+function neighbourOf(id) {
+  const idx = list.items.findIndex((m) => m.id === id);
+  if (idx < 0) return null;
+  return list.items[idx + 1] || list.items[idx - 1] || null;
+}
+
+// ---------------------------------------------------------------- Aktionen
+const REMOVING = new Set(['move', 'archive', 'spam', 'notspam', 'delete', 'delete_forever']);
+
+export async function doAction(ids, action, extra = {}) {
+  if (action === 'delete_forever' && !(await confirmDialog('Endgültig löschen?', 'Die Nachricht(en) werden unwiderruflich gelöscht.', { okLabel: 'Löschen', danger: true }))) return;
+  const openId = state.route.messageId;
+  const next = openId && ids.includes(openId) && REMOVING.has(action) ? neighbourOf(openId) : null;
+  // Optimistisch aktualisieren
+  if (REMOVING.has(action)) {
+    list.items = list.items.filter((m) => !ids.includes(m.id));
+    list.total = Math.max(0, list.total - ids.length);
+    ids.forEach((id) => { ui.msgList?.querySelector(`.msg-item[data-id="${id}"]`)?.remove(); list.selected.delete(id); });
+    if (!list.items.length) drawItems();
+    updateBulkbar();
+    if (openId && ids.includes(openId)) location.hash = viewHref(next && !isNarrow() ? next.id : null);
+  } else {
+    const patch = { read: { seen: true }, unread: { seen: false }, flag: { flagged: true }, unflag: { flagged: false } }[action] || {};
+    for (const m of list.items) if (ids.includes(m.id)) Object.assign(m, patch);
+    ids.forEach((id) => {
+      const el = ui.msgList?.querySelector(`.msg-item[data-id="${id}"]`);
+      const m = list.items.find((x) => x.id === id);
+      if (el && m) el.replaceWith(itemEl(m));
+    });
+    if (current && ids.includes(current.id)) { Object.assign(current, patch); renderReader(); }
+  }
+  try {
+    const res = await post('/api/messages/action', { ids, action, ...extra });
+    applyCounts(res);
+    const labels = { archive: 'Archiviert', delete: 'In den Papierkorb gelegt', delete_forever: 'Endgültig gelöscht', spam: 'Als Spam verschoben', notspam: 'In den Posteingang verschoben', move: 'Verschoben' };
+    if (labels[action]) toast(`${labels[action]} (${res.count}).`, 'success', 2500);
+  } catch (e) {
+    errorToast(e);
+    loadList(false, true);
+  }
+}
+
+function isNarrow() { return window.matchMedia('(max-width: 760px)').matches; }
+
+export function currentMessageAction(action) {
+  if (!current) return;
+  if (action === 'toggleFlag') return doAction([current.id], current.flagged ? 'unflag' : 'flag');
+  if (action === 'unread') { doAction([current.id], 'unread'); location.hash = viewHref(null); return; }
+  return doAction([current.id], action);
+}
+
+function moveDialog(ids) {
+  const items = ids.map((id) => list.items.find((m) => m.id === id) || (current && current.id === id ? current : null)).filter(Boolean);
+  const accIds = [...new Set(items.map((m) => m.account_id))];
+  if (accIds.length !== 1) { toast('Bitte nur Nachrichten eines Kontos gemeinsam verschieben.', 'error'); return; }
+  const acc = accountById(accIds[0]);
+  const currentFolders = new Set(items.map((m) => m.folder_id));
+  const filter = h('input', { type: 'search', placeholder: 'Ordner suchen …' });
+  const box = h('div', { class: 'folder-pick' });
+  let dlg;
+  const draw = () => {
+    const q = filter.value.toLowerCase();
+    mount(box, acc.folders.filter((f) => f.selectable && !currentFolders.has(f.id) && f.name.toLowerCase().includes(q)).map((f) =>
+      h('button', { class: 'folder-choice', style: { paddingLeft: (10 + f.depth * 14) + 'px' }, onclick: () => { dlg.close(); doAction(ids, 'move', { folder_id: f.id }); } },
+        icon(f.role === 'inbox' ? 'inbox' : f.role === 'trash' ? 'trash' : f.role === 'archive' ? 'archive' : 'folder', 16), f.label)));
+  };
+  filter.addEventListener('input', draw);
+  draw();
+  dlg = modal('Verschieben nach …', h('div', null, filter, box));
+}
+
+// ---------------------------------------------------------------- Lesebereich
+export function renderReaderEmpty(pane, text) {
+  current = null;
+  mount(pane, h('div', { class: 'reader-empty' }, icon('mailOpen', 56), h('p', null, text || 'Wählen Sie eine Nachricht aus.'),
+    h('p', { class: 'muted small' }, 'Tipp: Mit „?“ sehen Sie alle Tastenkürzel.')));
+}
+
+let openToken = 0;
+export async function openMessage(id) {
+  const my = ++openToken;
+  if (!current || current.id !== id) {
+    mount(ui.reader, h('div', { class: 'reader-loading' }, h('div', { class: 'spinner' })));
+  }
+  try {
+    const d = await api(`/api/messages/${id}`);
+    if (my !== openToken) return;
+    current = d;
+    renderReader();
+    const m = list.items.find((x) => x.id === id);
+    if (m && !m.seen && d.seen) {
+      m.seen = true;
+      ui.msgList?.querySelector(`.msg-item[data-id="${id}"]`)?.classList.remove('unread');
+      api('/api/counts').then(applyCounts).catch(() => {});
+    }
+  } catch (e) {
+    if (my !== openToken) return;
+    mount(ui.reader, h('div', { class: 'reader-empty' }, icon('alert', 40), h('p', null, e.message),
+      h('a', { class: 'btn', href: viewHref(null) }, 'Zurück')));
+    if (e.status === 422 || e.status === 404) loadList(false, true);
+  }
+}
+
+function renderReader() {
+  const d = current;
+  if (!d) return;
+  const isJunk = d.folder_role === 'junk';
+  const isTrash = d.folder_role === 'trash';
+  const tb = (ic, label, fn, cls = '') => h('button', { class: 'icon-btn ' + cls, title: label, 'aria-label': label, onclick: fn }, icon(ic));
+
+  const toolbar = h('header', { class: 'reader-toolbar' },
+    h('a', { class: 'icon-btn only-narrow', href: viewHref(null), title: 'Zurück' }, icon('back')),
+    tb('reply', 'Antworten (r)', () => openCompose({ mode: 'reply', refId: d.id })),
+    tb('replyAll', 'Allen antworten (a)', () => openCompose({ mode: 'reply_all', refId: d.id })),
+    tb('forward', 'Weiterleiten (f)', () => openCompose({ mode: 'forward', refId: d.id })),
+    h('span', { class: 'tb-sep' }),
+    tb('archive', 'Archivieren (e)', () => doAction([d.id], 'archive')),
+    tb('trash', isTrash ? 'Endgültig löschen' : 'Löschen (#)', () => doAction([d.id], isTrash ? 'delete_forever' : 'delete')),
+    tb('folderMove', 'Verschieben', () => moveDialog([d.id]), 'hide-xs'),
+    tb('star', d.flagged ? 'Markierung entfernen (s)' : 'Markieren (s)', () => doAction([d.id], d.flagged ? 'unflag' : 'flag'), d.flagged ? 'on star-btn' : 'star-btn'),
+    h('div', { class: 'spacer' }),
+    h('button', { class: 'icon-btn', title: 'Weitere Aktionen', onclick: (e) => popupMenu(e.currentTarget, [
+      { label: 'Als ungelesen markieren', icon: 'mail', onclick: () => currentMessageAction('unread') },
+      { label: 'Verschieben …', icon: 'folderMove', onclick: () => moveDialog([d.id]) },
+      isJunk ? { label: 'Kein Spam', icon: 'inbox', onclick: () => doAction([d.id], 'notspam') } : { label: 'Als Spam verschieben', icon: 'alert', onclick: () => doAction([d.id], 'spam') },
+      '-',
+      { label: 'Quelltext anzeigen', icon: 'code', onclick: () => window.open(`${BASE}/message/${d.id}/source?view=1`, '_blank', 'noopener') },
+      { label: 'Als .eml herunterladen', icon: 'download', onclick: () => { location.href = `${BASE}/message/${d.id}/source`; } },
+      { label: 'Endgültig löschen', icon: 'trash', danger: true, onclick: () => doAction([d.id], 'delete_forever') },
+    ]) }, icon('more')));
+
+  const showDetails = h('button', { class: 'link-btn small' }, 'Details');
+  const details = h('div', { class: 'meta-details', hidden: true },
+    d.to.length ? h('div', null, h('span', { class: 'lbl' }, 'An: '), d.to.map(addrText).join(', ')) : null,
+    d.cc.length ? h('div', null, h('span', { class: 'lbl' }, 'Cc: '), d.cc.map(addrText).join(', ')) : null,
+    d.reply_to.length ? h('div', null, h('span', { class: 'lbl' }, 'Antwort an: '), d.reply_to.map(addrText).join(', ')) : null,
+    h('div', null, h('span', { class: 'lbl' }, 'Datum: '), formatFullDate(d.date)),
+    h('div', null, h('span', { class: 'lbl' }, 'Konto: '), `${d.account_name} · ${d.folder_name}`));
+  showDetails.addEventListener('click', () => { details.hidden = !details.hidden; });
+
+  const banners = [];
+  if (d.unsubscribe) banners.push(unsubscribeBanner(d));
+  if (d.has_html && d.has_remote_content && !d.images_allowed) banners.push(imagesBanner(d));
+
+  const body = h('div', { class: 'mail-body' });
+  if (d.has_html) body.append(mailFrame(d));
+  else body.append(linkifyText(d.text || '', (to) => openCompose({ to })));
+
+  const atts = d.attachments.length ? h('div', { class: 'attachments' },
+    h('div', { class: 'att-head' }, icon('paperclip', 16), `${d.attachments.length} Anhang/Anhänge`),
+    h('div', { class: 'att-list' }, d.attachments.map((a) => {
+      const viewable = /^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/.test(a.mime);
+      return h('a', {
+        class: 'att', href: `${BASE}/message/${d.id}/part/${a.part}${viewable ? '?inline=1' : ''}`, target: viewable ? '_blank' : null, rel: 'noopener',
+        title: a.filename,
+      }, icon(a.mime.startsWith('image/') ? 'image' : 'file', 20), h('span', { class: 'att-name' }, a.filename), h('small', null, formatSize(a.size)));
+    }))) : null;
+
+  mount(ui.reader,
+    toolbar,
+    h('div', { class: 'reader-scroll' },
+      h('h1', { class: 'subject' }, d.subject || '(kein Betreff)'),
+      h('div', { class: 'meta' },
+        h('div', { class: 'avatar big', style: { background: colorFor(d.from.email) } }, initials(d.from.name || d.from.email)),
+        h('div', { class: 'meta-main' },
+          h('div', { class: 'from-line' },
+            h('strong', null, d.from.name || d.from.email),
+            d.from.name ? h('span', { class: 'muted' }, ' <' + d.from.email + '>') : null),
+          h('div', { class: 'muted small' },
+            h('span', { class: 'acc-chip', style: { '--c': d.account_color } }, d.account_name),
+            ' an ', d.to.slice(0, 2).map(addrShort).join(', ') + (d.to.length > 2 ? ` +${d.to.length - 2}` : ''), ' · ', showDetails),
+          details),
+        h('div', { class: 'meta-date muted small', title: formatFullDate(d.date) }, formatListDate(d.date))),
+      banners,
+      body,
+      atts,
+      h('div', { class: 'reader-actions' },
+        h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply', refId: d.id }) }, icon('reply', 16), 'Antworten'),
+        h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply_all', refId: d.id }) }, icon('replyAll', 16), 'Allen antworten'),
+        h('button', { class: 'btn', onclick: () => openCompose({ mode: 'forward', refId: d.id }) }, icon('forward', 16), 'Weiterleiten'))));
+}
+
+/** HTML-Mail im abgeschotteten iframe (ohne Skripte). */
+function mailFrame(d, images = false) {
+  const frame = h('iframe', {
+    class: 'mail-frame',
+    title: 'Inhalt der Nachricht',
+    sandbox: 'allow-same-origin allow-popups allow-popups-to-escape-sandbox',
+    referrerpolicy: 'no-referrer',
+    loading: 'eager',
+    src: `${BASE}/message/${d.id}/html?images=${images || d.images_allowed ? 1 : 0}&dark=${isDark() ? 1 : 0}`,
+  });
+  const resize = () => {
+    try {
+      const doc = frame.contentDocument;
+      if (!doc?.documentElement) return;
+      frame.style.height = Math.max(120, doc.documentElement.scrollHeight + 4) + 'px';
+    } catch { /* ignorieren */ }
+  };
+  frame.addEventListener('load', () => {
+    resize();
+    try {
+      const doc = frame.contentDocument;
+      doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', resize));
+      if (window.ResizeObserver) new ResizeObserver(resize).observe(doc.body);
+      // mailto-Links im eigenen Editor öffnen
+      doc.addEventListener('click', (e) => {
+        const a = e.target.closest?.('a[href^="mailto:"]');
+        if (a) { e.preventDefault(); openCompose({ to: decodeURIComponent(a.getAttribute('href').slice(7).split('?')[0]) }); }
+      });
+    } catch { /* ignorieren */ }
+    setTimeout(resize, 300);
+    setTimeout(resize, 1500);
+  });
+  return frame;
+}
+
+function imagesBanner(d) {
+  const el = h('div', { class: 'banner banner-info' }, icon('image', 18),
+    h('span', null, 'Externe Bilder wurden zum Schutz Ihrer Privatsphäre blockiert.'),
+    h('div', { class: 'banner-actions' },
+      h('button', { class: 'btn btn-small', onclick: () => {
+        d.images_allowed = true; el.remove();
+        ui.reader.querySelector('.mail-body').replaceChildren(mailFrame(d, true));
+      } }, 'Bilder laden'),
+      d.from.email ? h('button', { class: 'btn btn-small', onclick: async () => {
+        try { await post('/api/senders/allow-images', { email: d.from.email }); } catch (e) { errorToast(e); return; }
+        d.images_allowed = true; el.remove();
+        ui.reader.querySelector('.mail-body').replaceChildren(mailFrame(d, true));
+        toast('Bilder dieses Absenders werden künftig geladen.', 'success');
+      } }, 'Immer von diesem Absender') : null));
+  return el;
+}
+
+function unsubscribeBanner(d) {
+  const u = d.unsubscribe;
+  const el = h('div', { class: 'banner banner-news' }, icon('newspaper', 18),
+    h('span', null, 'Dies ist ein Newsletter oder eine Massenmail.'),
+    h('div', { class: 'banner-actions' },
+      u.automatic ? h('button', { class: 'btn btn-small', onclick: async (e) => {
+        if (!(await confirmDialog('Abmelden?', `Vom Verteiler von ${d.from.name || d.from.email} abmelden?`, { okLabel: 'Abmelden' }))) return;
+        e.target.disabled = true;
+        try {
+          const r = await post(`/api/messages/${d.id}/unsubscribe`);
+          if (r.status === 'manual' && r.url) {
+            mount(el.querySelector('.banner-actions'), h('a', { class: 'btn btn-small', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abmeldeseite öffnen'));
+          } else {
+            mount(el.querySelector('.banner-actions'), h('span', { class: 'ok' }, icon('check', 16), r.message));
+          }
+          toast(r.message, r.status === 'done' ? 'success' : 'info', 6000);
+        } catch (err) { e.target.disabled = false; errorToast(err); }
+      } }, 'Abmelden') : null,
+      !u.automatic && u.url ? h('a', { class: 'btn btn-small', href: u.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abmeldeseite öffnen') : null));
+  return el;
+}
+
+// ---------------------------------------------------------------- Wischgesten (Smartphone)
+function enableSwipe(container) {
+  let startX = 0; let startY = 0; let item = null; let dx = 0; let active = false;
+  container.addEventListener('touchstart', (e) => {
+    item = e.target.closest('.msg-item');
+    if (!item) return;
+    startX = e.touches[0].clientX; startY = e.touches[0].clientY; dx = 0; active = false;
+  }, { passive: true });
+  container.addEventListener('touchmove', (e) => {
+    if (!item) return;
+    dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    if (!active && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) active = true;
+    if (active) {
+      item.style.transform = `translateX(${dx}px)`;
+      item.classList.toggle('swipe-left', dx < -60);
+      item.classList.toggle('swipe-right', dx > 60);
+    }
+  }, { passive: true });
+  container.addEventListener('touchend', () => {
+    if (!item) return;
+    const id = Number(item.dataset.id);
+    const el = item;
+    el.style.transform = '';
+    el.classList.remove('swipe-left', 'swipe-right');
+    if (active && dx < -90) doAction([id], 'archive');
+    else if (active && dx > 90) {
+      const m = list.items.find((x) => x.id === id);
+      if (m) doAction([id], m.seen ? 'unread' : 'read');
+    }
+    if (active) el.addEventListener('click', (ev) => ev.preventDefault(), { once: true, capture: true });
+    item = null; active = false;
+  });
+}

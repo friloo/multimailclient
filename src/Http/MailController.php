@@ -1,0 +1,303 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Http;
+
+use App\Core\Audit;
+use App\Core\Database;
+use App\Core\Request;
+use App\Core\Response;
+use App\Core\Session;
+use App\Core\Settings;
+use App\Mail\Accounts;
+use App\Mail\Folders;
+use App\Mail\HtmlSanitizer;
+use App\Mail\MailService;
+use App\Mail\Sync;
+use App\Mail\Unsubscriber;
+
+final class MailController
+{
+    /** Abgleich mit Zeitbudget. Body: { account_id?, folder_id?, force? } */
+    public function sync(Request $req): Response
+    {
+        Session::release();
+        @set_time_limit(60);
+        ignore_user_abort(true);
+        $deadline = microtime(true) + 20;
+        $sync = new Sync();
+        $folderId = $req->input('folder_id') !== null ? (int) $req->input('folder_id') : null;
+        $accountId = $req->input('account_id') !== null ? (int) $req->input('account_id') : null;
+        $force = (bool) $req->input('force', false);
+
+        if ($folderId !== null) {
+            $folder = Folders::find($folderId);
+            if ($folder === null) {
+                return Response::error('Ordner nicht gefunden.', 404);
+            }
+            $accounts = [Accounts::findOrFail((int) $folder['account_id'])];
+            $folders = [$folderId];
+        } else {
+            $accounts = $accountId !== null ? [Accounts::findOrFail($accountId)] : Accounts::all(true);
+            $folders = null;
+        }
+        $results = [];
+        foreach ($accounts as $a) {
+            $results[] = $sync->syncAccount($a, $deadline, $folders, $force);
+        }
+        return Response::json(['ok' => true, 'results' => $results] + AppController::countsData());
+    }
+
+    public function list(Request $req): Response
+    {
+        $svc = new MailService();
+        $limit = (int) ($req->query['limit'] ?? Settings::get('page_size', 50));
+        $res = $svc->list(
+            (string) ($req->query['view'] ?? 'inbox'),
+            (string) ($req->query['q'] ?? ''),
+            $limit,
+            (int) ($req->query['offset'] ?? 0),
+            isset($req->query['account']) && $req->query['account'] !== '' ? (int) $req->query['account'] : null,
+        );
+        return Response::json($res);
+    }
+
+    public function show(Request $req): Response
+    {
+        $svc = new MailService();
+        $markRead = ($req->query['mark_read'] ?? '1') === '1' && (bool) Settings::get('mark_read_on_open', true);
+        Session::release();
+        return Response::json($svc->detail((int) $req->param('id'), $markRead));
+    }
+
+    /**
+     * Bereinigtes HTML als eigenes Dokument für das sandboxed iframe.
+     * CSP mit "sandbox" verhindert jede Skriptausführung – auch beim direkten Öffnen.
+     */
+    public function html(Request $req): Response
+    {
+        $svc = new MailService();
+        $id = (int) $req->param('id');
+        $msg = $svc->findOrFail($id);
+        $p = $svc->parsed($msg);
+        Session::release();
+        $allowRemote = ($req->query['images'] ?? '0') === '1'
+            || Settings::get('images_default') === 'allow'
+            || $svc->senderAllowsImages((string) $msg['from_email']);
+        $base = $req->basePath;
+        $san = (new HtmlSanitizer())->sanitize((string) $p->html, [
+            'allow_remote' => $allowRemote,
+            'cid_resolver' => static function (string $cid) use ($p, $base, $id): ?string {
+                $partId = $p->cidMap[$cid] ?? null;
+                if ($partId === null) {
+                    foreach ($p->attachments as $a) {
+                        if ($a['cid'] === $cid) {
+                            $partId = $a['part'];
+                        }
+                    }
+                }
+                return $partId !== null ? $base . '/message/' . $id . '/part/' . $partId . '?inline=1' : null;
+            },
+        ]);
+        $dark = ($req->query['dark'] ?? '0') === '1';
+        $doc = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<style>html,body{margin:0;padding:0}body{padding:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#111;background:#fff;overflow-wrap:anywhere;word-break:break-word}'
+            . 'img{max-width:100%;height:auto}table{max-width:100%}pre{white-space:pre-wrap}blockquote{margin:0 0 0 .8ex;border-left:2px solid #ccc;padding-left:1ex}'
+            . 'img[data-mmc-blocked]{display:inline-block;min-width:16px;min-height:16px;background:repeating-linear-gradient(45deg,#eee,#eee 4px,#f8f8f8 4px,#f8f8f8 8px)}'
+            . ($dark ? 'html{filter:invert(0.9) hue-rotate(180deg)}img,picture,video,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)}' : '')
+            . '</style>'
+            . ($san['css'] !== '' ? '<style>' . $san['css'] . '</style>' : '')
+            . '</head><body>' . $san['html'] . '</body></html>';
+
+        $imgSrc = "'self' data:" . ($allowRemote ? ' https: http:' : '');
+        $csp = "default-src 'none'; img-src {$imgSrc}; style-src 'unsafe-inline'; font-src data:; media-src 'none'; "
+            . "form-action 'none'; base-uri 'none'; frame-ancestors 'self'; "
+            . 'sandbox allow-same-origin allow-popups allow-popups-to-escape-sandbox';
+        return Response::html($doc)
+            ->header('Content-Security-Policy', $csp)
+            ->header('X-Blocked-Images', (string) $san['blocked_images'])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    /** Anhang bzw. eingebettetes Bild ausliefern. */
+    public function part(Request $req): Response
+    {
+        $svc = new MailService();
+        $id = (int) $req->param('id');
+        $p = $svc->parsed($svc->findOrFail($id));
+        Session::release();
+        $partId = (string) $req->param('part');
+        $part = $p->part($partId);
+        if ($part === null || $part->isMultipart()) {
+            return Response::error('Anhang nicht gefunden.', 404);
+        }
+        $name = $part->filename() ?? ('anhang-' . $partId . '.bin');
+        foreach ($p->attachments as $a) {
+            if ($a['part'] === $partId) {
+                $name = $a['filename'];
+            }
+        }
+        $data = $part->decodedBody();
+        $inlineSafe = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'application/pdf'];
+        $mime = $part->contentType;
+        $inline = ($req->query['inline'] ?? '0') === '1' && in_array($mime, $inlineSafe, true);
+        if (!$inline) {
+            // Herunterladen erzwingen – HTML/SVG etc. werden nie im Kontext der App angezeigt
+            $mime = 'application/octet-stream';
+        }
+        $headers = [
+            'Content-Type' => $mime,
+            'Content-Disposition' => Response::disposition($inline ? 'inline' : 'attachment', $name),
+            'Cache-Control' => 'private, max-age=3600',
+        ];
+        if ($mime !== 'application/pdf') {
+            $headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
+        }
+        return new Response($data, 200, $headers);
+    }
+
+    public function source(Request $req): Response
+    {
+        $svc = new MailService();
+        $msg = $svc->findOrFail((int) $req->param('id'));
+        $raw = $svc->raw($msg);
+        $name = preg_replace('/[^\w äöüÄÖÜß.-]+/u', '_', mb_substr((string) $msg['subject'], 0, 60)) ?: 'nachricht';
+        if (($req->query['view'] ?? '') === '1') {
+            return Response::text($raw)->header('Content-Security-Policy', "default-src 'none'; sandbox");
+        }
+        return new Response($raw, 200, [
+            'Content-Type' => 'message/rfc822',
+            'Content-Disposition' => Response::disposition('attachment', $name . '.eml'),
+        ]);
+    }
+
+    /** Sammelaktionen: { ids: [], action: read|unread|flag|unflag|move|archive|spam|notspam|delete|delete_forever, folder_id? } */
+    public function action(Request $req): Response
+    {
+        $ids = array_values(array_filter(array_map('intval', (array) $req->input('ids', []))));
+        if (!$ids) {
+            return Response::error('Keine Nachrichten ausgewählt.', 422);
+        }
+        $svc = new MailService();
+        $action = (string) $req->input('action', '');
+        $n = match ($action) {
+            'read' => $svc->setFlag($ids, 'seen', true),
+            'unread' => $svc->setFlag($ids, 'seen', false),
+            'flag' => $svc->setFlag($ids, 'flagged', true),
+            'unflag' => $svc->setFlag($ids, 'flagged', false),
+            'move' => $svc->move($ids, (int) $req->input('folder_id')),
+            'archive' => $svc->moveToRole($ids, 'archive'),
+            'spam' => $svc->moveToRole($ids, 'junk'),
+            'notspam' => $svc->moveToRole($ids, 'inbox'),
+            'delete' => $svc->delete($ids, false),
+            'delete_forever' => $svc->delete($ids, true),
+            default => throw new \InvalidArgumentException('Unbekannte Aktion.'),
+        };
+        if (in_array($action, ['delete_forever'], true)) {
+            Audit::log('mail.delete_forever', ['count' => $n]);
+        }
+        return Response::json(['ok' => true, 'count' => $n] + AppController::countsData());
+    }
+
+    public function unsubscribe(Request $req): Response
+    {
+        $user = \App\Core\Auth::user();
+        $res = Unsubscriber::unsubscribe((int) $req->param('id'), (string) $user['username']);
+        return Response::json(['ok' => in_array($res['status'], ['done', 'manual', 'pending'], true)] + $res);
+    }
+
+    public function unsubscribes(Request $req): Response
+    {
+        return Response::json(['items' => Database::get()->all('SELECT * FROM #__unsubscribes ORDER BY id DESC LIMIT 200')]);
+    }
+
+    public function allowImages(Request $req): Response
+    {
+        $email = (string) $req->input('email', '');
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return Response::error('Ungültige Adresse.', 422);
+        }
+        (new MailService())->allowImagesFor($email);
+        return Response::json(['ok' => true]);
+    }
+
+    /** Adressvorschläge aus bisherigen Nachrichten (keine Kontaktverwaltung). */
+    public function addresses(Request $req): Response
+    {
+        $q = trim((string) ($req->query['q'] ?? ''));
+        if (mb_strlen($q) < 2) {
+            return Response::json(['items' => []]);
+        }
+        $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+        $db = Database::get();
+        $rows = $db->all(
+            "SELECT from_email AS email, MAX(from_name) AS name, COUNT(*) AS n FROM #__messages
+             WHERE (from_email LIKE :a OR from_name LIKE :b) AND is_newsletter = 0 GROUP BY from_email ORDER BY n DESC LIMIT 10",
+            ['a' => $like, 'b' => $like]
+        );
+        $items = [];
+        foreach ($rows as $r) {
+            $items[strtolower($r['email'])] = ['name' => $r['name'], 'email' => $r['email']];
+        }
+        // Empfänger aus gesendeten Nachrichten
+        $sent = $db->all(
+            "SELECT m.to_list FROM #__messages m JOIN #__folders f ON f.id = m.folder_id WHERE f.role = 'sent' AND m.to_list LIKE :a ORDER BY m.received_at DESC LIMIT 50",
+            ['a' => $like]
+        );
+        foreach ($sent as $s) {
+            foreach (json_decode((string) $s['to_list'], true) ?: [] as $addr) {
+                $e = strtolower((string) ($addr['email'] ?? ''));
+                if ($e !== '' && (stripos($e, $q) !== false || stripos((string) ($addr['name'] ?? ''), $q) !== false)) {
+                    $items[$e] ??= ['name' => (string) ($addr['name'] ?? ''), 'email' => (string) $addr['email']];
+                }
+            }
+        }
+        return Response::json(['items' => array_slice(array_values($items), 0, 12)]);
+    }
+
+    public function createFolder(Request $req): Response
+    {
+        $f = (new MailService())->createFolder(
+            (int) $req->input('account_id'),
+            (string) $req->input('name', ''),
+            null,
+            $req->input('parent_id') ? (int) $req->input('parent_id') : null,
+        );
+        return Response::json(['ok' => true, 'folder' => Folders::toPublic($f)] + AppController::countsData());
+    }
+
+    public function deleteFolder(Request $req): Response
+    {
+        (new MailService())->deleteFolder((int) $req->param('id'));
+        return Response::json(['ok' => true] + AppController::countsData());
+    }
+
+    /** Ordner-Einstellungen: { sync_enabled?, role? } */
+    public function folderSettings(Request $req): Response
+    {
+        $id = (int) $req->param('id');
+        $f = Folders::find($id);
+        if ($f === null) {
+            return Response::error('Ordner nicht gefunden.', 404);
+        }
+        $upd = [];
+        if ($req->input('sync_enabled') !== null) {
+            $upd['sync_enabled'] = filter_var($req->input('sync_enabled'), FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+        }
+        if ($req->input('role') !== null) {
+            $role = (string) $req->input('role');
+            if (!in_array($role, ['', 'inbox', 'sent', 'drafts', 'trash', 'junk', 'archive'], true)) {
+                return Response::error('Ungültige Rolle.', 422);
+            }
+            if ($role !== '') {
+                Database::get()->update('folders', ['role' => null], 'account_id = :a AND role = :r', ['a' => (int) $f['account_id'], 'r' => $role]);
+            }
+            $upd['role'] = $role === '' ? null : $role;
+        }
+        if ($upd) {
+            Database::get()->update('folders', $upd, 'id = :id', ['id' => $id]);
+        }
+        return Response::json(['ok' => true] + AppController::countsData());
+    }
+}

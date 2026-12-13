@@ -1,0 +1,292 @@
+// MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
+import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog } from './lib.js';
+import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction } from './mail.js';
+import { openCompose, renderDraftList } from './compose.js';
+import { renderSettings } from './settings.js';
+
+export const state = {
+  user: null,
+  settings: {},
+  version: '',
+  accounts: [],
+  unified: { inbox_unread: 0, flagged: 0, pending: 0, drafts: 0 },
+  route: { name: 'view', view: 'inbox', folderId: null, messageId: null, tab: null },
+  query: '',
+  queryScope: 'all',
+  syncing: false,
+  collapsed: JSON.parse(localStorage.getItem('mmc.collapsed') || '{}'),
+};
+
+export const ui = {};
+
+// ---------------------------------------------------------------- Start
+export async function boot() {
+  try {
+    const data = await api('/api/bootstrap');
+    state.user = data.user;
+    state.settings = data.settings;
+    state.version = data.version;
+    setCsrf(data.csrf);
+    applyCounts(data);
+    applyTheme();
+  } catch (e) {
+    mount(document.getElementById('app'), h('div', { class: 'boot' }, h('p', null, e.message)));
+    return;
+  }
+  buildShell();
+  window.addEventListener('hashchange', route);
+  route();
+  document.addEventListener('keydown', onKey);
+  startSyncLoop();
+}
+
+export function applyTheme() {
+  const t = state.settings.theme || 'auto';
+  document.documentElement.dataset.theme = t;
+}
+
+export function isDark() {
+  const t = document.documentElement.dataset.theme;
+  return t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+}
+
+export function applyCounts(data) {
+  if (data.accounts) state.accounts = data.accounts;
+  if (data.unified) state.unified = data.unified;
+  if (ui.sidebar) renderSidebar();
+  const n = state.unified.inbox_unread;
+  document.title = (n > 0 ? `(${n}) ` : '') + 'MultiMailClient';
+}
+
+export function folderById(id) {
+  for (const a of state.accounts) for (const f of a.folders) if (f.id === id) return f;
+  return null;
+}
+export function accountById(id) { return state.accounts.find((a) => a.id === id) || null; }
+
+// ---------------------------------------------------------------- Layout
+function buildShell() {
+  const app = document.getElementById('app');
+  app.className = 'shell';
+  ui.sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Ordner' });
+  ui.scrim = h('div', { class: 'scrim', onclick: () => toggleDrawer(false) });
+  ui.listPane = h('section', { class: 'list-pane' });
+  ui.reader = h('section', { class: 'reader-pane', 'aria-live': 'polite' });
+  ui.page = h('section', { class: 'page-pane' });
+  ui.fab = h('button', { class: 'fab', title: 'Neue E-Mail (c)', onclick: () => openCompose({}) }, icon('pen', 22));
+  mount(app, ui.sidebar, ui.scrim, h('div', { class: 'main' }, ui.listPane, ui.reader, ui.page), ui.fab);
+  renderSidebar();
+}
+
+export function toggleDrawer(open) {
+  document.getElementById('app').classList.toggle('drawer-open', open ?? !document.getElementById('app').classList.contains('drawer-open'));
+}
+
+function navItem(label, iconName, href, count, opts = {}) {
+  const active = location.hash === href || (href === '#/v/inbox' && (location.hash === '' || location.hash === '#/'))
+    || (opts.prefix && location.hash.startsWith(opts.prefix));
+  return h('a', {
+    class: 'nav-item' + (active ? ' active' : '') + (opts.highlight && count ? ' highlight' : ''),
+    href,
+    onclick: () => toggleDrawer(false),
+    style: opts.indent ? { paddingLeft: (12 + opts.indent * 14) + 'px' } : null,
+  },
+  opts.dot ? h('span', { class: 'acc-dot', style: { background: opts.dot } }) : icon(iconName, 18),
+  h('span', { class: 'nav-label' }, label),
+  count ? h('span', { class: 'badge' + (opts.muted ? ' muted' : '') }, count > 999 ? '999+' : String(count)) : null);
+}
+
+const ROLE_ICON = { inbox: 'inbox', sent: 'send', drafts: 'file', trash: 'trash', junk: 'alert', archive: 'archive' };
+
+export function renderSidebar() {
+  const u = state.unified;
+  const accounts = state.accounts.filter((a) => a.enabled);
+  const nodes = [
+    h('div', { class: 'side-head' },
+      h('a', { class: 'brand-link', href: '#/v/inbox' }, h('img', { src: BASE + '/assets/img/icon.svg', alt: '', width: 28, height: 28 }), h('span', null, 'MultiMail')),
+      h('button', { class: 'icon-btn only-mobile', title: 'Schließen', onclick: () => toggleDrawer(false) }, icon('close'))),
+    h('button', { class: 'btn btn-primary btn-compose', onclick: () => { toggleDrawer(false); openCompose({}); } }, icon('pen', 18), 'Neue E-Mail'),
+    h('nav', { class: 'nav' },
+      navItem('Alle Posteingänge', 'layers', '#/v/inbox', u.inbox_unread),
+      navItem('Ungelesen', 'mail', '#/v/unread', 0),
+      navItem('Markiert', 'star', '#/v/flagged', u.flagged, { muted: true }),
+      navItem('Newsletter', 'newspaper', '#/v/newsletters', 0),
+      navItem('Gesendet', 'send', '#/v/sent', 0),
+      navItem('Entwürfe', 'file', '#/drafts', u.drafts, { muted: true }),
+      navItem('KI-Freigaben', 'bot', '#/approvals', u.pending, { highlight: true })),
+  ];
+
+  if (!state.accounts.length) {
+    nodes.push(h('div', { class: 'side-empty' }, h('p', null, 'Noch kein Konto eingerichtet.'),
+      h('a', { class: 'btn btn-small', href: '#/settings/accounts' }, icon('plus', 16), 'Konto hinzufügen')));
+  }
+
+  for (const a of accounts) {
+    const collapsed = !!state.collapsed[a.id];
+    const inbox = a.folders.find((f) => f.role === 'inbox');
+    const head = h('div', { class: 'acc-head' },
+      h('button', { class: 'acc-toggle' + (collapsed ? ' collapsed' : ''), title: collapsed ? 'Ausklappen' : 'Einklappen', onclick: () => {
+        state.collapsed[a.id] = !collapsed; localStorage.setItem('mmc.collapsed', JSON.stringify(state.collapsed)); renderSidebar();
+      } }, icon('chevron', 14)),
+      h('span', { class: 'acc-dot', style: { background: a.color } }),
+      h('span', { class: 'acc-name', title: a.email }, a.name),
+      a.last_error ? h('span', { class: 'acc-error', title: a.last_error }, icon('alert', 14)) : null,
+      inbox && inbox.unread ? h('span', { class: 'badge' }, String(inbox.unread)) : null,
+      h('button', { class: 'icon-btn small acc-menu', title: 'Kontomenü', onclick: (e) => accountMenu(e.currentTarget, a) }, icon('more', 16)));
+    const list = h('div', { class: 'acc-folders', hidden: collapsed },
+      a.folders.filter((f) => f.selectable || f.role).map((f) => navItem(f.label, ROLE_ICON[f.role] || 'folder', '#/f/' + f.id,
+        f.role === 'sent' || f.role === 'drafts' || f.role === 'trash' ? 0 : f.unread,
+        { indent: f.depth, muted: f.role === 'junk' })));
+    nodes.push(h('div', { class: 'acc' }, head, list));
+  }
+
+  nodes.push(h('div', { class: 'side-foot' },
+    navItem('Einstellungen', 'settings', '#/settings/accounts', 0, { prefix: '#/settings' }),
+    h('button', { class: 'nav-item', onclick: logout }, icon('logout', 18), h('span', { class: 'nav-label' }, 'Abmelden')),
+    h('div', { class: 'side-version' }, 'Version ' + state.version)));
+  mount(ui.sidebar, ...nodes);
+}
+
+function accountMenu(anchor, a) {
+  popupMenu(anchor, [
+    { label: 'Jetzt abrufen', icon: 'refresh', onclick: () => syncNow({ account_id: a.id, force: true }) },
+    { label: 'Neuer Ordner …', icon: 'plus', onclick: async () => {
+      const name = await promptDialog('Neuer Ordner', 'Name des Ordners');
+      if (!name) return;
+      try { applyCounts(await post('/api/folders', { account_id: a.id, name })); toast('Ordner angelegt.', 'success'); } catch (e) { errorToast(e); }
+    } },
+    { label: 'Konto bearbeiten', icon: 'settings', onclick: () => { location.hash = '#/settings/accounts/' + a.id; } },
+  ]);
+}
+
+async function logout() {
+  try { await post('/logout'); } catch { /* egal */ }
+  location.href = BASE + '/login';
+}
+
+// ---------------------------------------------------------------- Routing
+export function route() {
+  const hash = location.hash.replace(/^#\/?/, '');
+  const parts = hash.split('/').filter(Boolean);
+  const app = document.getElementById('app');
+  const r = { name: 'view', view: 'inbox', folderId: null, messageId: null, tab: null, sub: null };
+  if (parts[0] === 'v' && parts[1]) { r.view = parts[1]; r.messageId = parts[2] ? Number(parts[2]) : null; }
+  else if (parts[0] === 'f' && parts[1]) { r.view = 'folder:' + Number(parts[1]); r.folderId = Number(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
+  else if (parts[0] === 'drafts' || parts[0] === 'approvals') { r.name = parts[0]; }
+  else if (parts[0] === 'settings') { r.name = 'settings'; r.tab = parts[1] || 'accounts'; r.sub = parts[2] || null; }
+
+  const prev = state.route;
+  state.route = r;
+  renderSidebar();
+  app.classList.toggle('mode-page', r.name === 'settings');
+  app.classList.toggle('show-reader', !!r.messageId);
+
+  if (r.name === 'settings') {
+    renderSettings(ui.page, r.tab, r.sub);
+    return;
+  }
+  if (r.name === 'drafts' || r.name === 'approvals') {
+    renderDraftList(ui.listPane, r.name);
+    renderReaderEmpty(ui.reader, r.name === 'approvals' ? 'Von der KI vorbereitete E-Mails erscheinen hier und werden erst nach Ihrer Freigabe gesendet.' : 'Wählen Sie einen Entwurf aus.');
+    return;
+  }
+
+  const listChanged = prev.view !== r.view || prev.name !== r.name || !ui.listPane.querySelector('.msg-list');
+  if (listChanged) {
+    state.query = '';
+    renderList(ui.listPane);
+    loadList(true);
+    if (r.folderId) syncNow({ folder_id: r.folderId, quiet: true });
+  } else {
+    ui.listPane.querySelectorAll('.msg-item.active').forEach((el) => el.classList.remove('active'));
+    if (r.messageId) ui.listPane.querySelector(`.msg-item[data-id="${r.messageId}"]`)?.classList.add('active');
+  }
+  if (r.messageId) openMessage(r.messageId);
+  else renderReaderEmpty(ui.reader);
+}
+
+export function viewHref(messageId) {
+  const r = state.route;
+  const base = r.folderId ? '#/f/' + r.folderId : '#/v/' + r.view;
+  return messageId ? base + '/' + messageId : base;
+}
+
+export function viewTitle() {
+  const r = state.route;
+  if (r.folderId) {
+    const f = folderById(r.folderId);
+    const a = f ? accountById(f.account_id) : null;
+    return { title: f ? f.label : 'Ordner', sub: a ? a.name : '' };
+  }
+  const titles = { inbox: 'Alle Posteingänge', unread: 'Ungelesen', flagged: 'Markiert', newsletters: 'Newsletter', sent: 'Gesendet', all: 'Alle Nachrichten' };
+  return { title: titles[r.view] || 'Nachrichten', sub: '' };
+}
+
+// ---------------------------------------------------------------- Abgleich
+let syncTimer = null;
+export async function syncNow({ account_id, folder_id, force = false, quiet = false } = {}) {
+  if (state.syncing && !folder_id) return;
+  state.syncing = true;
+  document.getElementById('app').classList.add('is-syncing');
+  try {
+    const body = {};
+    if (account_id) body.account_id = account_id;
+    if (folder_id) body.folder_id = folder_id;
+    if (force) body.force = true;
+    const res = await post('/api/sync', body);
+    applyCounts(res);
+    const newCount = (res.results || []).reduce((s, r) => s + (r.new || 0), 0);
+    const errors = (res.results || []).filter((r) => r.error);
+    if (newCount > 0) loadList(false, true);
+    if (!quiet && errors.length) toast('Abruf teilweise fehlgeschlagen: ' + errors[0].error, 'error', 7000);
+    else if (!quiet && force) toast(newCount ? `${newCount} neue Nachricht(en).` : 'Keine neuen Nachrichten.', 'success');
+    if ((res.results || []).some((r) => !r.complete && !r.error && !r.skipped)) {
+      setTimeout(() => syncNow({ account_id, folder_id, quiet: true }), 1500);
+    }
+  } catch (e) {
+    if (!quiet) errorToast(e);
+  } finally {
+    state.syncing = false;
+    document.getElementById('app').classList.remove('is-syncing');
+  }
+}
+
+function startSyncLoop() {
+  syncNow({ quiet: true });
+  const interval = Math.max(30, Number(state.settings.sync_interval || 120)) * 1000;
+  clearInterval(syncTimer);
+  syncTimer = setInterval(() => { if (!document.hidden) syncNow({ quiet: true }); }, interval);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow({ quiet: true }); });
+}
+
+// ---------------------------------------------------------------- Tastenkürzel
+function onKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t.closest && (t.closest('input, textarea, select, [contenteditable="true"], .ql-editor, .modal, .compose'))) return;
+  const r = state.route;
+  switch (e.key) {
+    case 'c': e.preventDefault(); openCompose({}); break;
+    case '/': e.preventDefault(); ui.listPane.querySelector('.search input')?.focus(); break;
+    case 'j': case 'ArrowDown': if (r.name === 'view') { e.preventDefault(); listKeyNav(1); } break;
+    case 'k': case 'ArrowUp': if (r.name === 'view') { e.preventDefault(); listKeyNav(-1); } break;
+    case 'r': if (r.messageId) { e.preventDefault(); openCompose({ mode: 'reply', refId: r.messageId }); } break;
+    case 'a': if (r.messageId) { e.preventDefault(); openCompose({ mode: 'reply_all', refId: r.messageId }); } break;
+    case 'f': if (r.messageId) { e.preventDefault(); openCompose({ mode: 'forward', refId: r.messageId }); } break;
+    case 'e': if (r.messageId) { e.preventDefault(); currentMessageAction('archive'); } break;
+    case '#': case 'Delete': if (r.messageId) { e.preventDefault(); currentMessageAction('delete'); } break;
+    case 's': if (r.messageId) { e.preventDefault(); currentMessageAction('toggleFlag'); } break;
+    case 'u': if (r.messageId) { e.preventDefault(); currentMessageAction('unread'); } break;
+    case 'Escape': if (r.messageId) { location.hash = viewHref(null); } break;
+    case '?': e.preventDefault(); showShortcuts(); break;
+    default:
+  }
+}
+
+function showShortcuts() {
+  import('./lib.js').then(({ modal }) => {
+    const rows = [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'],
+      ['f', 'Weiterleiten'], ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['Esc', 'Nachricht schließen']];
+    modal('Tastenkürzel', h('table', { class: 'table' }, h('tbody', null, rows.map(([k, l]) => h('tr', null, h('td', null, h('kbd', null, k)), h('td', null, l))))));
+  });
+}

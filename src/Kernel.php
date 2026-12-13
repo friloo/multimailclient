@@ -1,0 +1,221 @@
+<?php
+declare(strict_types=1);
+
+namespace App;
+
+use App\Core\Auth;
+use App\Core\Config;
+use App\Core\Log;
+use App\Core\Request;
+use App\Core\Response;
+use App\Core\Router;
+use App\Core\Session;
+use App\Core\View;
+use App\Http\AppController;
+use App\Http\AuthController;
+use App\Http\ComposeController;
+use App\Http\InstallController;
+use App\Http\AiController;
+use App\Http\MailController;
+use App\Http\McpController;
+use App\Http\SettingsController;
+use App\Http\UpdateController;
+use App\Update\AutoMigrator;
+use App\Update\Maintenance;
+
+final class Kernel
+{
+    public function handle(Request $req): Response
+    {
+        try {
+            // 1) Wartungsmodus (selbstheilend) – vor jedem Datenbankzugriff
+            $maintenance = new Maintenance();
+            if ($maintenance->isActive() && !self::maintenanceExempt($req->path)) {
+                return self::maintenanceResponse($req, $maintenance);
+            }
+
+            // 2) Noch nicht installiert → Installer
+            if (!Config::isInstalled()) {
+                if ($req->path === '/health') {
+                    return Response::json(['status' => 'ok', 'installed' => false]);
+                }
+                return (new InstallController())->handle($req);
+            }
+
+            // 3) Nach einem Update: ausstehende Migrationen beim ersten Aufruf
+            AutoMigrator::run();
+
+            // 4) Routing
+            [$route, $pathExists] = $this->router()->match($req);
+            if ($route === null) {
+                if ($pathExists) {
+                    return Response::error('Methode nicht erlaubt.', 405);
+                }
+                return $req->wantsJson() ? Response::error('Nicht gefunden.', 404) : Response::html(View::render('error', ['title' => 'Nicht gefunden', 'message' => 'Diese Seite gibt es nicht.', 'base' => $req->basePath]), 404);
+            }
+            $opt = $route['options'];
+            if (empty($opt['stateless'])) {
+                Session::start($req);
+            }
+            if (!empty($opt['session_admin'])) {
+                // Fortschrittsabfrage: nur Sitzungsdaten, kein DB-Zugriff (DB könnte gerade migriert werden)
+                if (!Session::get('user_id') || !Session::get('is_admin')) {
+                    return Response::error('Bitte anmelden.', 401);
+                }
+            } elseif ($opt['auth'] && Auth::user() === null) {
+                return $req->wantsJson()
+                    ? Response::error('Sitzung abgelaufen – bitte erneut anmelden.', 401, ['login' => true])
+                    : Response::redirect($req->url('/login'));
+            }
+            if ($opt['admin'] && !Auth::isAdmin()) {
+                return Response::error('Nur für Administratoren.', 403);
+            }
+            $needsCsrf = $opt['csrf'] ?? !in_array($req->method, ['GET', 'HEAD', 'OPTIONS'], true);
+            if ($needsCsrf && !Session::verifyCsrf($req->header('x-csrf-token') ?? (string) $req->input('_csrf', ''))) {
+                return $req->wantsJson() ? Response::error('Sicherheitstoken ungültig – bitte Seite neu laden.', 419) : Response::redirect($req->url('/login'));
+            }
+            return ($route['handler'])($req);
+        } catch (\InvalidArgumentException $e) {
+            return $req->wantsJson() ? Response::error($e->getMessage(), 422) : Response::html(View::render('error', ['title' => 'Fehler', 'message' => $e->getMessage(), 'base' => $req->basePath]), 422);
+        } catch (\Throwable $e) {
+            Log::exception($e, 'Unbehandelter Fehler bei ' . $req->method . ' ' . $req->path);
+            $msg = $e instanceof \PDOException ? 'Datenbankfehler – Details im Protokoll (storage/logs).' : $e->getMessage();
+            if ($req->wantsJson()) {
+                return Response::error($msg, 500);
+            }
+            try {
+                return Response::html(View::render('error', ['title' => 'Fehler', 'message' => $msg, 'base' => $req->basePath]), 500);
+            } catch (\Throwable) {
+                return Response::text('Interner Fehler: ' . $msg, 500);
+            }
+        }
+    }
+
+    /** Update-Endpunkte, Anmeldeseite und Health-Check bleiben im Wartungsmodus erreichbar. */
+    public static function maintenanceExempt(string $path): bool
+    {
+        return str_starts_with($path, '/admin/update/') || $path === '/login' || $path === '/health' || str_starts_with($path, '/assets/');
+    }
+
+    private static function maintenanceResponse(Request $req, Maintenance $m): Response
+    {
+        $retry = $m->retryAfter();
+        if ($req->wantsJson()) {
+            $r = Response::error('Die Anwendung wird gerade aktualisiert. Bitte in Kürze erneut versuchen.', 503, ['maintenance' => true]);
+        } else {
+            $r = Response::html(View::render('maintenance', ['base' => $req->basePath, 'retry' => $retry], null), 503);
+        }
+        return $r->header('Retry-After', (string) $retry);
+    }
+
+    private function router(): Router
+    {
+        $r = new Router();
+        $app = new AppController();
+        $auth = new AuthController();
+        $mail = new MailController();
+        $compose = new ComposeController();
+        $settings = new SettingsController();
+        $update = new UpdateController();
+        $mcp = new McpController();
+
+        $public = ['auth' => false];
+        $stateless = ['auth' => false, 'csrf' => false, 'stateless' => true];
+
+        $r->get('/health', static fn () => Response::json(['status' => 'ok', 'installed' => true]), $stateless);
+        $r->get('/login', [$auth, 'form'], $public);
+        $r->post('/login', [$auth, 'login'], $public);
+        $r->post('/login/totp', [$auth, 'totp'], $public);
+        $r->post('/logout', [$auth, 'logout']);
+
+        $r->get('/', [$app, 'shell']);
+        $r->get('/manifest.webmanifest', [$app, 'manifest'], $stateless);
+        $r->get('/api/bootstrap', [$app, 'bootstrap']);
+        $r->get('/api/counts', [$app, 'counts']);
+        $r->post('/api/sync', [$mail, 'sync']);
+
+        $r->get('/api/messages', [$mail, 'list']);
+        $r->get('/api/messages/{id:\d+}', [$mail, 'show']);
+        $r->post('/api/messages/action', [$mail, 'action']);
+        $r->post('/api/messages/{id:\d+}/unsubscribe', [$mail, 'unsubscribe']);
+        $r->post('/api/senders/allow-images', [$mail, 'allowImages']);
+        $r->get('/api/addresses', [$mail, 'addresses']);
+        $r->post('/api/folders', [$mail, 'createFolder']);
+        $r->post('/api/folders/{id:\d+}/delete', [$mail, 'deleteFolder']);
+        $r->post('/api/folders/{id:\d+}/settings', [$mail, 'folderSettings']);
+        $r->get('/api/unsubscribes', [$mail, 'unsubscribes']);
+        $r->get('/message/{id:\d+}/html', [$mail, 'html']);
+        $r->get('/message/{id:\d+}/part/{part:[0-9.]+}', [$mail, 'part']);
+        $r->get('/message/{id:\d+}/source', [$mail, 'source']);
+
+        $r->get('/api/drafts', [$compose, 'list']);
+        $r->post('/api/drafts', [$compose, 'create']);
+        $r->get('/api/drafts/{id:\d+}', [$compose, 'show']);
+        $r->post('/api/drafts/{id:\d+}', [$compose, 'update']);
+        $r->post('/api/drafts/{id:\d+}/delete', [$compose, 'delete']);
+        $r->post('/api/drafts/{id:\d+}/attachments', [$compose, 'upload']);
+        $r->post('/api/drafts/{id:\d+}/attachments/{att:\d+}/delete', [$compose, 'removeAttachment']);
+        $r->get('/api/drafts/{id:\d+}/attachments/{att:\d+}', [$compose, 'downloadAttachment']);
+        $r->get('/api/drafts/{id:\d+}/quote', [$compose, 'quote']);
+        $r->get('/draft/{id:\d+}/quote', [$compose, 'quoteDocument']);
+        $r->post('/api/drafts/{id:\d+}/send', [$compose, 'send']);
+        $r->post('/api/drafts/{id:\d+}/reject', [$compose, 'reject']);
+
+        $r->get('/api/accounts', [$settings, 'accounts']);
+        $r->post('/api/accounts', [$settings, 'createAccount']);
+        $r->post('/api/accounts/test', [$settings, 'testAccount']);
+        $r->post('/api/accounts/{id:\d+}', [$settings, 'updateAccount']);
+        $r->post('/api/accounts/{id:\d+}/delete', [$settings, 'deleteAccount']);
+        $r->post('/api/accounts/order', [$settings, 'orderAccounts']);
+        $r->get('/api/settings', [$settings, 'settings']);
+        $r->post('/api/settings', [$settings, 'saveSettings']);
+        $r->get('/api/tokens', [$settings, 'tokens']);
+        $r->post('/api/tokens', [$settings, 'createToken']);
+        $r->post('/api/tokens/{id:\d+}/revoke', [$settings, 'revokeToken']);
+        $ai = new AiController();
+        $r->get('/api/ai/presets', [$ai, 'presets']);
+        $r->post('/api/ai/rewrite', [$ai, 'rewrite']);
+        $r->post('/api/ai/test', [$ai, 'test']);
+        $r->post('/api/security/password', [$settings, 'changePassword']);
+        $r->post('/api/security/totp/setup', [$settings, 'totpSetup']);
+        $r->post('/api/security/totp/enable', [$settings, 'totpEnable']);
+        $r->post('/api/security/totp/disable', [$settings, 'totpDisable']);
+        $r->get('/api/audit', [$settings, 'audit'], ['admin' => true]);
+
+        // Self-Updater (nur Administratoren, CSRF-geschützt)
+        $admin = ['admin' => true];
+        $r->get('/admin/update/info', [$update, 'info'], $admin);
+        $r->post('/admin/update/check', [$update, 'check'], $admin);
+        $r->post('/admin/update/install', [$update, 'install'], $admin);
+        $r->get('/admin/update/progress', [$update, 'progress'], ['admin' => false, 'session_admin' => true]);
+        $r->post('/admin/update/channel', [$update, 'channel'], $admin);
+        $r->post('/admin/update/migrations', [$update, 'migrations'], $admin);
+
+        // MCP-Schnittstelle (Token statt Sitzung)
+        $r->add(['POST', 'GET', 'DELETE'], '/mcp', [$mcp, 'handle'], $stateless);
+        $r->add(['POST', 'GET', 'DELETE'], '/mcp/t/{token}', [$mcp, 'handle'], $stateless);
+
+        // Webcron
+        $r->get('/cron', [$app, 'webcron'], $stateless);
+        return $r;
+    }
+
+    /** Cron: alle Konten abgleichen (CLI). */
+    public function runCron($out): int
+    {
+        if (!Config::isInstalled()) {
+            fwrite($out, "Nicht installiert.\n");
+            return 1;
+        }
+        if ((new Maintenance())->isActive()) {
+            fwrite($out, "Wartungsmodus aktiv – übersprungen.\n");
+            return 0;
+        }
+        AutoMigrator::run();
+        $result = AppController::cronRun(50);
+        foreach ($result as $r) {
+            fwrite($out, sprintf("Konto %d: %d neu, %s%s\n", $r['account'], $r['new'], $r['complete'] ? 'vollständig' : 'teilweise', $r['error'] ? ' – Fehler: ' . $r['error'] : ''));
+        }
+        return 0;
+    }
+}
