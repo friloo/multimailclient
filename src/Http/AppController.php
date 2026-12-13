@@ -15,9 +15,12 @@ use App\Core\Session;
 use App\Core\Settings;
 use App\Core\View;
 use App\Mail\Accounts;
+use App\Mail\Contacts;
 use App\Mail\Drafts;
 use App\Mail\Folders;
+use App\Mail\Snooze;
 use App\Mail\Sync;
+use App\Mail\Threads;
 use App\Update\Version;
 
 final class AppController
@@ -84,9 +87,13 @@ final class AppController
         $flagged = (int) $db->value("SELECT COUNT(*) FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE m.flagged = 1 AND a.enabled = 1 AND (f.role IS NULL OR f.role <> 'trash')");
         $pending = (int) $db->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'pending_approval'");
         $drafts = (int) $db->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'draft'");
+        $scheduled = (int) $db->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'scheduled'");
         return [
             'accounts' => $accounts,
-            'unified' => ['inbox_unread' => $unifiedUnread, 'flagged' => $flagged, 'pending' => $pending, 'drafts' => $drafts],
+            'unified' => [
+                'inbox_unread' => $unifiedUnread, 'flagged' => $flagged, 'pending' => $pending, 'drafts' => $drafts,
+                'scheduled' => $scheduled, 'snoozed' => Snooze::count(),
+            ],
         ];
     }
 
@@ -100,6 +107,7 @@ final class AppController
             'theme' => $s['theme'],
             'density' => $s['density'] === 'compact' ? 'compact' : 'comfortable',
             'sender_icons' => (bool) ($s['sender_icons'] ?? true),
+            'undo_send_seconds' => (int) ($s['undo_send_seconds'] ?? 10),
             'page_size' => (int) $s['page_size'],
             'ai_unsubscribe_mailto' => (bool) $s['ai_unsubscribe_mailto'],
             'privacy_url' => (string) $s['privacy_url'],
@@ -123,9 +131,55 @@ final class AppController
         return Response::json(['ok' => true, 'result' => self::cronRun(40)]);
     }
 
+    /**
+     * Regelmäßige Kleinarbeit – vom Browser etwa jede Minute und vom Cron aufgerufen:
+     * geplante Nachrichten senden, Zurückgestelltes aufwecken, Verlauf und Adressbuch nachtragen.
+     */
+    public static function tick(float $deadline): array
+    {
+        $out = ['sent' => [], 'woken' => 0];
+        $steps = [
+            'Geplante Nachrichten senden' => static function () use (&$out, $deadline) {
+                $out['sent'] = Drafts::processDue($deadline);
+            },
+            'Zurückgestellte Nachrichten' => static function () use (&$out) {
+                $out['woken'] = Snooze::wake();
+            },
+            'Verlauf nachtragen' => static function () use ($deadline) {
+                if (microtime(true) < $deadline) {
+                    Threads::backfill(1000);
+                }
+            },
+            'Adressbuch füllen' => static function () use ($deadline) {
+                if (microtime(true) < $deadline) {
+                    Contacts::backfill();
+                }
+            },
+        ];
+        foreach ($steps as $label => $fn) {
+            try {
+                $fn();
+            } catch (\Throwable $e) {
+                Log::exception($e, $label);
+            }
+        }
+        return $out;
+    }
+
+    public function tickApi(Request $req): Response
+    {
+        $res = self::tick(microtime(true) + 20);
+        return Response::json([
+            'sent' => array_map(static fn ($r) => ['id' => $r['id'], 'ok' => $r['ok'], 'error' => $r['error'] ?? null], $res['sent']),
+            'woken' => $res['woken'],
+            'counts' => self::countsData(),
+        ]);
+    }
+
     public static function cronRun(int $budgetSeconds): array
     {
         $deadline = microtime(true) + $budgetSeconds;
+        self::tick(microtime(true) + max(5, intdiv($budgetSeconds, 3)));
         $sync = new Sync();
         $out = [];
         foreach (Accounts::all(true) as $a) {

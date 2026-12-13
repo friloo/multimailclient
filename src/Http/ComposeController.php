@@ -18,7 +18,8 @@ final class ComposeController
             'pending' => ['pending_approval'],
             'drafts' => ['draft'],
             'sent' => ['sent'],
-            default => ['draft', 'pending_approval'],
+            'scheduled' => ['scheduled'],
+            default => ['draft', 'pending_approval', 'scheduled'],
         };
         return Response::json(['items' => Drafts::list($statuses)]);
     }
@@ -121,6 +122,31 @@ final class ComposeController
         @set_time_limit(120);
         $res = Drafts::send($id, (string) $user['username']);
         return Response::json($res + AppController::countsData());
+    }
+
+    /** Versand planen: { send_at: ISO-Zeit } oder { delay: Sekunden } (für „Senden rückgängig“). */
+    public function schedule(Request $req): Response
+    {
+        $id = (int) $req->param('id');
+        if (is_array($req->input('draft'))) {
+            Drafts::update($id, (array) $req->input('draft'));
+        }
+        if ($req->input('delay') !== null) {
+            $at = time() + max(0, min(60, (int) $req->input('delay')));
+        } else {
+            $at = strtotime((string) $req->input('send_at', ''));
+            if ($at === false || $at < time() - 60) {
+                return Response::error('Bitte einen Zeitpunkt in der Zukunft wählen.', 422);
+            }
+        }
+        $res = Drafts::schedule($id, $at, (string) Auth::user()['username']);
+        return Response::json($res + AppController::countsData());
+    }
+
+    public function unschedule(Request $req): Response
+    {
+        Drafts::unschedule((int) $req->param('id'));
+        return Response::json(['ok' => true, 'draft' => Drafts::toPublic(Drafts::findOrFail((int) $req->param('id')), true)] + AppController::countsData());
     }
 
     public function reject(Request $req): Response

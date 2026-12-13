@@ -162,6 +162,9 @@ final class Kernel
         $r->get('/draft/{id:\d+}/quote', [$compose, 'quoteDocument']);
         $r->post('/api/drafts/{id:\d+}/send', [$compose, 'send']);
         $r->post('/api/drafts/{id:\d+}/reject', [$compose, 'reject']);
+        $r->post('/api/drafts/{id:\d+}/schedule', [$compose, 'schedule']);
+        $r->post('/api/drafts/{id:\d+}/unschedule', [$compose, 'unschedule']);
+        $r->post('/api/tick', [$app, 'tickApi']);
 
         $r->get('/api/accounts', [$settings, 'accounts']);
         $r->post('/api/accounts', [$settings, 'createAccount']);

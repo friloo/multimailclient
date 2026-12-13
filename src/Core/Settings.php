@@ -18,7 +18,8 @@ final class Settings
             'sync_interval' => 120,              // Sekunden, Abgleich im Browser
             'theme' => 'auto',                   // auto | light | dark
             'density' => 'comfortable',
-            'sender_icons' => true,             // Favicon der Absender-Domain als Bild          // comfortable | compact
+            'sender_icons' => true,             // Favicon der Absender-Domain als Bild
+            'undo_send_seconds' => 10,          // Senden rückgängig: Wartezeit in Sekunden (0 = aus)
             'page_size' => 50,
             'ai_unsubscribe_mailto' => false,    // KI darf Abmelde-Mails ohne Rückfrage senden (Standard: nein – erst Freigabe)
             'privacy_url' => '',

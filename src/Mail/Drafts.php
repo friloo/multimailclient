@@ -5,6 +5,7 @@ namespace App\Mail;
 
 use App\Core\Audit;
 use App\Core\Database;
+use App\Core\Log;
 use App\Core\Paths;
 use App\Mail\Mime\AddressParser;
 
@@ -62,6 +63,7 @@ final class Drafts
             'created_at' => MailService::iso($d['created_at']),
             'updated_at' => MailService::iso($d['updated_at']),
             'sent_at' => MailService::iso($d['sent_at']),
+            'send_at' => MailService::iso($d['send_at'] ?? null),
             'attachments' => self::attachments((int) $d['id']),
             'preview' => mb_substr(HtmlToText::convert((string) $d['body_html'], false), 0, 200),
         ];
@@ -197,6 +199,9 @@ final class Drafts
         $d = self::findOrFail($id);
         if (in_array($d['status'], ['sent', 'sending'], true)) {
             throw new \InvalidArgumentException('Dieser Entwurf wurde bereits gesendet.');
+        }
+        if ($d['status'] === 'scheduled') {
+            throw new \InvalidArgumentException('Diese Nachricht ist zum Senden geplant. Bitte die Planung zuerst aufheben.');
         }
         $upd = ['updated_at' => gmdate('Y-m-d H:i:s')];
         if (array_key_exists('account_id', $in)) {
@@ -399,7 +404,7 @@ final class Drafts
     }
 
     /** Sendet einen Entwurf. Nur aus der angemeldeten Oberfläche aufrufen. */
-    public static function send(int $id, string $actor): array
+    public static function send(int $id, string $actor, bool $claimed = false): array
     {
         $db = Database::get();
         $d = self::findOrFail($id);
@@ -414,7 +419,13 @@ final class Drafts
             throw new \InvalidArgumentException('Bitte mindestens einen Empfänger angeben.');
         }
 
-        $db->update('drafts', ['status' => 'sending', 'error' => null], 'id = :id', ['id' => $id]);
+        if (!$claimed) {
+            // Atomar übernehmen – nie zweimal senden (Doppelklick, geplanter Versand parallel)
+            $n = $db->query("UPDATE #__drafts SET status = 'sending', error = NULL, updated_at = :u WHERE id = :id AND status NOT IN ('sent', 'sending')", ['u' => $db->now(), 'id' => $id])->rowCount();
+            if ($n !== 1) {
+                throw new \InvalidArgumentException('Diese Nachricht wird bereits gesendet.');
+            }
+        }
         try {
             $b = new MessageBuilder();
             $b->from = Accounts::sender($account, $d['from_email'] ?? null);
@@ -465,7 +476,11 @@ final class Drafts
                 }
             }
 
-            $db->update('drafts', ['status' => 'sent', 'sent_at' => $db->now(), 'updated_at' => $db->now()], 'id = :id', ['id' => $id]);
+            $db->update('drafts', ['status' => 'sent', 'sent_at' => $db->now(), 'send_at' => null, 'updated_at' => $db->now()], 'id = :id', ['id' => $id]);
+            try {
+                Contacts::touchRecipients(array_merge($to, $cc, $bcc));
+            } catch (\Throwable) {
+            }
             foreach ($db->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d', ['d' => $id]) as $a) {
                 @unlink(self::attachmentPath($id, $a['storage_name']));
             }
@@ -481,10 +496,91 @@ final class Drafts
         } catch (\Throwable $e) {
             $db->update('drafts', [
                 'status' => $d['source'] === 'ai' ? 'pending_approval' : 'draft',
+                'send_at' => null,
                 'error' => mb_substr($e->getMessage(), 0, 1000),
             ], 'id = :id', ['id' => $id]);
             throw $e;
         }
+    }
+
+    /** Höchstens so weit im Voraus planen. */
+    public const SCHEDULE_MAX_DAYS = 366;
+
+    /**
+     * Versand planen – auch für „Senden rückgängig“ (dann wenige Sekunden in der Zukunft).
+     * Bei KI-Entwürfen ist das die Freigabe durch den Menschen.
+     */
+    public static function schedule(int $id, int $sendAt, string $actor): array
+    {
+        $db = Database::get();
+        $d = self::findOrFail($id);
+        if (!in_array($d['status'], ['draft', 'pending_approval', 'scheduled'], true)) {
+            throw new \InvalidArgumentException('Diese Nachricht kann nicht mehr geplant werden.');
+        }
+        Accounts::findOrFail((int) $d['account_id']);
+        $rcpts = array_merge(json_decode((string) $d['to_list'], true) ?: [], json_decode((string) $d['cc_list'], true) ?: [], json_decode((string) $d['bcc_list'], true) ?: []);
+        if (!$rcpts) {
+            throw new \InvalidArgumentException('Bitte mindestens einen Empfänger angeben.');
+        }
+        if ($sendAt > time() + self::SCHEDULE_MAX_DAYS * 86400) {
+            throw new \InvalidArgumentException('Höchstens ein Jahr im Voraus planen.');
+        }
+        $sendAt = max(time(), $sendAt);
+        $db->update('drafts', [
+            'status' => 'scheduled',
+            'send_at' => gmdate('Y-m-d H:i:s', $sendAt),
+            'scheduled_by' => mb_substr($actor, 0, 100),
+            'error' => null,
+            'updated_at' => $db->now(),
+        ], 'id = :id', ['id' => $id]);
+        Audit::log('mail.scheduled', ['draft_id' => $id, 'send_at' => gmdate('c', $sendAt), 'subject' => $d['subject'], 'source' => $d['source']], $actor);
+        return ['send_at' => MailService::iso(gmdate('Y-m-d H:i:s', $sendAt))];
+    }
+
+    /** Geplanten Versand zurücknehmen – solange die Nachricht noch nicht unterwegs ist. */
+    public static function unschedule(int $id): void
+    {
+        $d = self::findOrFail($id);
+        $n = Database::get()->query(
+            "UPDATE #__drafts SET status = :s, send_at = NULL, updated_at = :u WHERE id = :id AND status = 'scheduled'",
+            ['s' => $d['source'] === 'ai' ? 'pending_approval' : 'draft', 'u' => Database::get()->now(), 'id' => $id]
+        )->rowCount();
+        if ($n !== 1) {
+            throw new \InvalidArgumentException($d['status'] === 'sent' || $d['status'] === 'sending'
+                ? 'Zu spät – die Nachricht ist schon unterwegs.'
+                : 'Diese Nachricht ist nicht geplant.');
+        }
+    }
+
+    /**
+     * Fällige geplante Nachrichten senden (Cron, Webcron und Hintergrundaufgabe der Oberfläche).
+     * @return array<int, array{id: int, subject: string, ok: bool, error?: string}>
+     */
+    public static function processDue(float $deadline): array
+    {
+        $db = Database::get();
+        $out = [];
+        $due = $db->all("SELECT id, subject, scheduled_by FROM #__drafts WHERE status = 'scheduled' AND send_at <= :n ORDER BY send_at LIMIT 20", ['n' => $db->now()]);
+        foreach ($due as $r) {
+            if (microtime(true) > $deadline) {
+                break;
+            }
+            $id = (int) $r['id'];
+            $claimed = $db->query("UPDATE #__drafts SET status = 'sending', updated_at = :u WHERE id = :id AND status = 'scheduled'", ['u' => $db->now(), 'id' => $id])->rowCount() === 1;
+            if (!$claimed) {
+                continue;
+            }
+            try {
+                $res = self::send($id, trim((string) $r['scheduled_by']) . ' (geplant)', true);
+                $out[] = ['id' => $id, 'subject' => (string) $r['subject'], 'ok' => true] + (!empty($res['warning']) ? ['warning' => $res['warning']] : []);
+            } catch (\Throwable $e) {
+                Log::exception($e, 'Geplanter Versand');
+                // Fehler vor dem eigentlichen Versand (z. B. Konto gelöscht): nicht in „sending“ hängen lassen
+                $db->query("UPDATE #__drafts SET status = 'draft', send_at = NULL, error = :e WHERE id = :id AND status = 'sending'", ['e' => mb_substr($e->getMessage(), 0, 1000), 'id' => $id]);
+                $out[] = ['id' => $id, 'subject' => (string) $r['subject'], 'ok' => false, 'error' => $e->getMessage()];
+            }
+        }
+        return $out;
     }
 
     /** Alte, gesendete oder leere Entwürfe aufräumen. */
@@ -495,6 +591,13 @@ final class Drafts
         foreach ($db->all("SELECT id FROM #__drafts WHERE (status = 'sent' AND sent_at < :d) OR (status = 'rejected' AND updated_at < :d2)", ['d' => $old, 'd2' => $old]) as $r) {
             self::delete((int) $r['id']);
         }
+        // Abgebrochener Versand (Absturz mitten im Senden): nach 30 Minuten wieder als Entwurf zeigen
+        $db->query(
+            "UPDATE #__drafts SET status = IF(source = 'ai', 'pending_approval', 'draft'), send_at = NULL,
+                error = 'Der Versand wurde unterbrochen. Bitte prüfen, ob die Nachricht im Ordner „Gesendet“ liegt, bevor Sie erneut senden.'
+             WHERE status = 'sending' AND updated_at < :d",
+            ['d' => gmdate('Y-m-d H:i:s', time() - 1800)]
+        );
         $day = gmdate('Y-m-d H:i:s', time() - 86400);
         foreach ($db->all("SELECT id FROM #__drafts WHERE status = 'draft' AND subject = '' AND (body_html = '' OR body_html IS NULL) AND to_list = '[]' AND updated_at < :d", ['d' => $day]) as $r) {
             if (!self::attachments((int) $r['id'])) {

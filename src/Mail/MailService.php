@@ -46,6 +46,12 @@ final class MailService
     public function list(string $view, string $query = '', int $limit = 50, int $offset = 0, ?int $accountId = null): array
     {
         [$where, $params] = $this->viewFilter($view, $accountId);
+        // Zurückgestellte Nachrichten tauchen erst zum gewählten Zeitpunkt wieder auf – außer in der eigenen
+        // Ansicht und bei einer Suche (gesucht wird immer alles).
+        if ($view !== 'snoozed' && trim($query) === '') {
+            $where .= ' AND (m.snoozed_until IS NULL OR m.snoozed_until <= :snow)';
+            $params['snow'] = $this->db->now();
+        }
         if (trim($query) !== '') {
             [$qw, $qp] = self::searchFilter($query);
             $where .= ' AND ' . $qw;
@@ -53,9 +59,10 @@ final class MailService
         }
         $total = (int) $this->db->value("SELECT COUNT(*) FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE {$where}", $params);
         $rows = $this->db->all(
-            "SELECT m.*, f.role AS folder_role, f.name AS folder_name, a.color AS account_color, a.name AS account_name
+            "SELECT m.*, f.role AS folder_role, f.name AS folder_name, a.color AS account_color, a.name AS account_name,
+                    (SELECT COUNT(*) FROM #__messages t WHERE m.thread_key <> '' AND t.thread_key = m.thread_key) AS thread_count
              FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id
-             WHERE {$where} ORDER BY m.received_at DESC, m.id DESC LIMIT " . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
+             WHERE {$where} ORDER BY " . ($view === 'snoozed' ? 'm.snoozed_until ASC' : 'GREATEST(m.received_at, COALESCE(m.resurfaced_at, m.received_at)) DESC') . ", m.id DESC LIMIT " . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
             $params
         );
         return ['items' => array_map([self::class, 'toListItem'], $rows), 'total' => $total];
@@ -85,6 +92,10 @@ final class MailService
                 break;
             case $view === 'sent':
                 $where .= " AND f.role = 'sent'";
+                break;
+            case $view === 'snoozed':
+                $where .= ' AND m.snoozed_until > :snz';
+                $params['snz'] = $this->db->now();
                 break;
             case $view === 'all':
                 $where .= " AND (f.role IS NULL OR f.role NOT IN ('trash', 'junk'))";
@@ -178,6 +189,9 @@ final class MailService
             'has_attachments' => (bool) $r['has_attachments'],
             'is_newsletter' => (bool) $r['is_newsletter'],
             'size' => (int) $r['size'],
+            'snoozed_until' => !empty($r['snoozed_until']) && $r['snoozed_until'] > gmdate('Y-m-d H:i:s') ? self::iso($r['snoozed_until']) : null,
+            'resurfaced' => !empty($r['resurfaced_at']),
+            'thread_count' => isset($r['thread_count']) ? (int) $r['thread_count'] : 0,
         ];
     }
 
