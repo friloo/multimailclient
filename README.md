@@ -266,7 +266,7 @@ Unter *Einstellungen → KI-Schnittstelle* ein Zugangstoken erzeugen und die Rec
 Nach dem Erzeugen zeigt die Einstellungsseite fertige Schnipsel zum Kopieren, zum Beispiel für Claude Code:
 
 ```bash
-claude mcp add --transport http multimail https://mail.example.de/mcp --header "Authorization: Bearer mmc_…"
+claude mcp add --transport http multimailclient https://mail.example.de/mcp --header "Authorization: Bearer mmc_…"
 ```
 
 > [!NOTE]
@@ -277,6 +277,9 @@ claude mcp add --transport http multimail https://mail.example.de/mcp --header "
 Newsletter-Abmeldungen per One-Click (RFC 8058) führt die KI selbstständig aus. Verlangt ein Newsletter eine
 Abmelde-**Mail**, legt die KI standardmäßig einen Entwurf zur Freigabe an. Wer das nicht möchte, erlaubt es unter
 *KI-Schnittstelle* ausdrücklich.
+
+Den Namen, unter dem die Verbindung in Claude erscheint, legen Sie beim Hinzufügen fest – am besten
+**MultiMailClient**. Ohne eigenen Namen benennen manche Clients die Verbindung nach der Domain.
 
 Technisch: Streamable HTTP unter `https://ihre-adresse/mcp`, Token als `Authorization: Bearer …`. Für Clients ohne
 eigene Kopfzeilen gibt es zusätzlich eine Adresse mit eingebettetem Token.

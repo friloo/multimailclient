@@ -352,8 +352,8 @@ async function aiTab(el) {
 
 function showToken(out, r) {
   const header = `Authorization: Bearer ${r.token}`;
-  const claudeCode = `claude mcp add --transport http multimail ${r.endpoint} --header "${header}"`;
-  const desktop = JSON.stringify({ mcpServers: { multimail: { command: 'npx', args: ['-y', 'mcp-remote', r.endpoint, '--header', header] } } }, null, 2);
+  const claudeCode = `claude mcp add --transport http multimailclient ${r.endpoint} --header "${header}"`;
+  const desktop = JSON.stringify({ mcpServers: { multimailclient: { command: 'npx', args: ['-y', 'mcp-remote', r.endpoint, '--header', header] } } }, null, 2);
   const row = (label, text) => h('div', { class: 'snippet' }, h('div', { class: 'snippet-head' }, h('strong', null, label), h('button', { class: 'btn btn-small', onclick: () => copyText(text) }, 'Kopieren')), h('pre', null, text));
   mount(out, h('div', { class: 'banner banner-info column' },
     h('strong', null, 'Token erzeugt – es wird nur dieses eine Mal angezeigt.'),
@@ -361,6 +361,8 @@ function showToken(out, r) {
     row('Claude Code', claudeCode),
     row('Claude Desktop (claude_desktop_config.json)', desktop),
     row('Adresse mit eingebettetem Token (für Clients ohne Kopfzeilen, z. B. benutzerdefinierte Konnektoren)', r.endpoint_with_token),
+    row('Name für den Konnektor (z. B. in claude.ai unter Einstellungen → Konnektoren)', 'MultiMailClient'),
+    h('small', { class: 'hint' }, 'Den angezeigten Namen vergibt Claude beim Hinzufügen. Tragen Sie dort „MultiMailClient“ ein, sonst nennt Claude die Verbindung womöglich nach Ihrer Domain.'),
     h('small', { class: 'hint' }, 'Die Adresse mit Token ist ein Geheimnis – behandeln Sie sie wie ein Passwort.')));
 }
 
