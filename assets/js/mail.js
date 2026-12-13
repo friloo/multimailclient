@@ -2,13 +2,14 @@
 import {
   h, icon, api, post, mount, clear, toast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
   formatListDate, formatFullDate, formatSize, addrText, addrShort, initials, colorFor, linkifyText, debounce,
+  formatWhen, timePresets, pickDateTime,
 } from './lib.js';
 import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark, toggleDensity, drawDensityBtn } from './app.js';
 import { openCompose } from './compose.js';
 import { openRuleEditor } from './settings.js';
 import { canPreview, openLightbox } from './lightbox.js';
 
-const list = { items: [], total: 0, offset: 0, loading: false, selected: new Set(), key: '', abort: null };
+const list = { items: [], total: 0, offset: 0, loading: false, selected: new Set(), key: '', abort: null, allMatching: false };
 let current = null;
 
 // ---------------------------------------------------------------- Liste
@@ -49,6 +50,7 @@ export async function loadList(reset, silent = false) {
   if (reset) {
     list.offset = 0;
     list.selected.clear();
+    list.allMatching = false;
     if (!silent) mount(ui.msgList, h('div', { class: 'list-loading' }, h('div', { class: 'spinner' })));
   }
   list.abort?.abort();
@@ -169,8 +171,12 @@ function itemEl(m) {
   h('label', { class: 'sel', onclick: (e) => e.stopPropagation() }, cb),
   avatarEl(sentView ? (m.to[0]?.email || '') : m.from_email, who.replace(/^An: /, ''), m.from_email || who),
   h('div', { class: 'msg-main' },
-    h('div', { class: 'row1' }, h('span', { class: 'from' }, who), h('span', { class: 'date', title: formatFullDate(m.date) }, formatListDate(m.received_at))),
+    h('div', { class: 'row1' }, h('span', { class: 'from' }, who),
+      m.thread_count > 1 ? h('span', { class: 'thread-count', title: `${m.thread_count} Nachrichten im Verlauf` }, String(m.thread_count)) : null,
+      m.snoozed_until ? h('span', { class: 'date snoozed', title: 'Zurückgestellt bis ' + formatFullDate(m.snoozed_until) }, icon('clock', 13), ' ', formatWhen(m.snoozed_until))
+        : h('span', { class: 'date', title: formatFullDate(m.date) }, formatListDate(m.received_at))),
     h('div', { class: 'row2' },
+      m.resurfaced ? h('span', { class: 'resurfaced', title: sentView || m.folder_role === 'sent' ? 'Erinnerung: bisher keine Antwort' : 'Wieder vorgelegt' }, icon('bell', 12), sentView || m.folder_role === 'sent' ? 'Keine Antwort' : 'Wieder da') : null,
       m.answered ? h('span', { class: 'answered', title: 'Beantwortet' }, icon('reply', 14)) : null,
       h('span', { class: 'subject' }, m.subject || '(kein Betreff)'),
       m.has_attachments ? h('span', { class: 'clip', title: 'Anhang' }, icon('paperclip', 14)) : null,
@@ -189,27 +195,68 @@ function itemEl(m) {
 }
 
 function updateBulkbar() {
-  const n = list.selected.size;
+  const n = list.allMatching ? list.total : list.selected.size;
   ui.bulkbar.hidden = n === 0;
   document.getElementById('app').classList.toggle('selecting', n > 0);
   if (!n) return;
   const ids = [...list.selected];
-  const allBox = h('input', { type: 'checkbox', checked: n === list.items.length, title: 'Alle auswählen', onchange: (e) => {
+  const allBox = h('input', { type: 'checkbox', checked: list.allMatching || n === list.items.length, title: 'Alle auswählen', onchange: (e) => {
+    list.allMatching = false;
     if (e.target.checked) list.items.forEach((m) => list.selected.add(m.id)); else list.selected.clear();
     drawItems();
   } });
-  const btn = (ic, label, action) => h('button', { class: 'icon-btn', title: label, onclick: () => doAction(ids, action) }, icon(ic));
+  const run = (action, extra = {}) => (list.allMatching ? bulkAll(action, extra) : doAction(ids, action, extra));
+  const btn = (ic, label, action) => h('button', { class: 'icon-btn', title: label, onclick: () => run(action) }, icon(ic));
+  const snoozed = state.route.view === 'snoozed';
+  // Alle geladenen ausgewählt, aber es gibt mehr Treffer → „Alle … auswählen“ anbieten
+  const offerAll = !list.allMatching && n === list.items.length && list.total > list.items.length;
   mount(ui.bulkbar,
     h('label', { class: 'sel' }, allBox),
-    h('span', { class: 'count' }, `${n} ausgewählt`),
+    h('span', { class: 'count' }, list.allMatching ? `Alle ${n} ${state.query ? 'Treffer' : 'Nachrichten'} ausgewählt` : `${n} ausgewählt`),
+    offerAll ? h('button', { class: 'link-btn small', onclick: () => { list.allMatching = true; updateBulkbar(); } }, `Alle ${list.total} auswählen`) : null,
+    list.allMatching ? h('button', { class: 'link-btn small', onclick: () => { list.allMatching = false; updateBulkbar(); } }, 'Nur sichtbare') : null,
     h('div', { class: 'spacer' }),
     btn('mailOpen', 'Als gelesen markieren', 'read'),
     btn('mail', 'Als ungelesen markieren', 'unread'),
     btn('star', 'Markieren', 'flag'),
     btn('archive', 'Archivieren', 'archive'),
-    h('button', { class: 'icon-btn', title: 'Verschieben', onclick: () => moveDialog(ids) }, icon('folderMove')),
+    snoozed ? btn('inbox', 'Zurückstellen aufheben', 'unsnooze')
+      : h('button', { class: 'icon-btn', title: 'Zurückstellen', onclick: (e) => snoozeMenu(e.currentTarget, (until, noReply) => run('snooze', { until, no_reply: noReply })) }, icon('clock')),
+    list.allMatching ? null : h('button', { class: 'icon-btn', title: 'Verschieben', onclick: () => moveDialog(ids) }, icon('folderMove')),
     btn('trash', 'Löschen', 'delete'),
-    h('button', { class: 'icon-btn', title: 'Auswahl aufheben', onclick: () => { list.selected.clear(); drawItems(); } }, icon('close')));
+    h('button', { class: 'icon-btn', title: 'Auswahl aufheben', onclick: () => { list.selected.clear(); list.allMatching = false; drawItems(); } }, icon('close')));
+}
+
+/** Massenaktion über alle Treffer der Ansicht/Suche (auch nicht geladene). */
+async function bulkAll(action, extra = {}) {
+  const n = list.total;
+  const verbs = { delete: 'in den Papierkorb legen', archive: 'archivieren', read: 'als gelesen markieren', unread: 'als ungelesen markieren', flag: 'markieren', snooze: 'zurückstellen', unsnooze: 'wieder in den Posteingang holen' };
+  if (!(await confirmDialog(`Alle ${n} Nachrichten?`, `Wirklich alle ${n} ${state.query ? 'Treffer' : 'Nachrichten dieser Ansicht'} ${verbs[action] || 'bearbeiten'}?`, { okLabel: 'Ja, alle', danger: action === 'delete' }))) return;
+  let view = state.route.view;
+  if (state.query && state.queryScope === 'all') view = 'all';
+  try {
+    const res = await post('/api/messages/action', { select: { view, q: state.query }, action, ...extra });
+    applyCounts(res);
+    toast(`${res.count} Nachricht(en) bearbeitet.`, 'success');
+  } catch (e) { errorToast(e); }
+  list.selected.clear();
+  list.allMatching = false;
+  loadList(true);
+}
+
+/** Menü „Zurückstellen“: Vorschläge + eigener Zeitpunkt. cb(untilIso, nurOhneAntwort) */
+export function snoozeMenu(anchor, cb) {
+  popupMenu(anchor, [
+    { note: 'Verschwindet aus dem Posteingang und taucht zum gewählten Zeitpunkt wieder oben auf.' },
+    ...timePresets('snooze').map((p) => ({ label: p.label, icon: 'clock', onclick: () => cb(p.date.toISOString(), false) })),
+    '-',
+    { label: 'Zeitpunkt wählen …', icon: 'clock', onclick: async () => {
+      const noReply = h('input', { type: 'checkbox' });
+      const d = await pickDateTime('Zurückstellen', { label: 'Wieder anzeigen am', extra: h('label', { class: 'check' }, noReply,
+        h('span', null, 'Nur wieder anzeigen, wenn bis dahin keine Antwort kam', h('small', { class: 'hint block' }, 'Praktisch für eigene Anfragen: Antwortet jemand, bleibt die Nachricht weg.'))) });
+      if (d) cb(d.toISOString(), noReply.checked);
+    } },
+  ]);
 }
 
 export function listKeyNav(dir) {
@@ -227,14 +274,16 @@ function neighbourOf(id) {
 }
 
 // ---------------------------------------------------------------- Aktionen
-const REMOVING = new Set(['move', 'archive', 'spam', 'notspam', 'delete', 'delete_forever']);
+const REMOVING = new Set(['move', 'archive', 'spam', 'notspam', 'delete', 'delete_forever', 'snooze', 'unsnooze']);
 
 export async function doAction(ids, action, extra = {}) {
   if (action === 'delete_forever' && !(await confirmDialog('Endgültig löschen?', 'Die Nachricht(en) werden unwiderruflich gelöscht.', { okLabel: 'Löschen', danger: true }))) return;
   const openId = state.route.messageId;
-  const next = openId && ids.includes(openId) && REMOVING.has(action) ? neighbourOf(openId) : null;
+  // Zurückstellen entfernt nur aus normalen Listen, Aufheben nur aus „Zurückgestellt“
+  const removing = REMOVING.has(action) && !(action === 'unsnooze' && state.route.view !== 'snoozed') && !(action === 'snooze' && (state.query || state.route.view === 'snoozed'));
+  const next = openId && ids.includes(openId) && removing ? neighbourOf(openId) : null;
   // Optimistisch aktualisieren
-  if (REMOVING.has(action)) {
+  if (removing) {
     list.items = list.items.filter((m) => !ids.includes(m.id));
     list.total = Math.max(0, list.total - ids.length);
     ids.forEach((id) => { ui.msgList?.querySelector(`.msg-item[data-id="${id}"]`)?.remove(); list.selected.delete(id); });
@@ -254,8 +303,13 @@ export async function doAction(ids, action, extra = {}) {
   try {
     const res = await post('/api/messages/action', { ids, action, ...extra });
     applyCounts(res);
-    const labels = { archive: 'Archiviert', delete: 'In den Papierkorb gelegt', delete_forever: 'Endgültig gelöscht', spam: 'Als Spam verschoben', notspam: 'In den Posteingang verschoben', move: 'Verschoben' };
-    if (labels[action]) toast(`${labels[action]} (${res.count}).`, 'success', 2500);
+    if ((action === 'snooze' || action === 'unsnooze') && !removing) {
+      if (current && ids.includes(current.id)) openMessage(current.id);
+      loadList(false, true);
+    }
+    const labels = { archive: 'Archiviert', delete: 'In den Papierkorb gelegt', delete_forever: 'Endgültig gelöscht', spam: 'Als Spam verschoben', notspam: 'In den Posteingang verschoben', move: 'Verschoben', unsnooze: 'Wieder im Posteingang' };
+    if (action === 'snooze') toast(`Zurückgestellt bis ${formatWhen(extra.until)}${extra.no_reply ? ' (falls keine Antwort)' : ''}.`, 'success', 3000);
+    else if (labels[action]) toast(`${labels[action]} (${res.count}).`, 'success', 2500);
   } catch (e) {
     errorToast(e);
     loadList(false, true);
@@ -264,8 +318,10 @@ export async function doAction(ids, action, extra = {}) {
 
 function isNarrow() { return window.matchMedia('(max-width: 760px)').matches; }
 
-export function currentMessageAction(action) {
+export function currentMessageAction(action, anchor = null) {
   if (!current) return;
+  if (action === 'snooze') return snoozeMenu(anchor || ui.reader.querySelector('.snooze-btn') || ui.reader, (until, noReply) => doAction([current.id], 'snooze', { until, no_reply: noReply }));
+  if (action === 'print') return printMessage(current.id);
   if (action === 'toggleFlag') return doAction([current.id], current.flagged ? 'unflag' : 'flag');
   if (action === 'unread') { doAction([current.id], 'unread'); location.hash = viewHref(null); return; }
   return doAction([current.id], action);
@@ -339,6 +395,8 @@ function renderReader() {
     tb('archive', 'Archivieren (e)', () => doAction([d.id], 'archive')),
     tb('trash', isTrash ? 'Endgültig löschen' : 'Löschen (#)', () => doAction([d.id], isTrash ? 'delete_forever' : 'delete')),
     tb('folderMove', 'Verschieben', () => moveDialog([d.id]), 'hide-xs'),
+    d.snoozed_until ? tb('inbox', 'Zurückstellen aufheben', () => doAction([d.id], 'unsnooze'), 'snooze-btn')
+      : h('button', { class: 'icon-btn snooze-btn', title: 'Zurückstellen (b)', 'aria-label': 'Zurückstellen', onclick: (e) => currentMessageAction('snooze', e.currentTarget) }, icon('clock')),
     tb('star', d.flagged ? 'Markierung entfernen (s)' : 'Markieren (s)', () => doAction([d.id], d.flagged ? 'unflag' : 'flag'), d.flagged ? 'on star-btn' : 'star-btn'),
     h('div', { class: 'spacer' }),
     h('button', { class: 'icon-btn', title: 'Weitere Aktionen', onclick: (e) => popupMenu(e.currentTarget, [
@@ -351,6 +409,7 @@ function renderReader() {
       }, () => toast('Die Regel gilt ab jetzt für neue Nachrichten. Unter Einstellungen → Regeln lässt sie sich auch auf vorhandene anwenden.', 'info', 6000)) } : null,
       isJunk ? { label: 'Kein Spam', icon: 'inbox', onclick: () => doAction([d.id], 'notspam') } : { label: 'Als Spam verschieben', icon: 'alert', onclick: () => doAction([d.id], 'spam') },
       '-',
+      { label: 'Drucken / als PDF speichern', icon: 'printer', onclick: () => printMessage(d.id) },
       { label: 'Quelltext anzeigen', icon: 'code', onclick: () => window.open(`${BASE}/message/${d.id}/source?view=1`, '_blank', 'noopener') },
       { label: 'Als .eml herunterladen', icon: 'download', onclick: () => { location.href = `${BASE}/message/${d.id}/source`; } },
       { label: 'Endgültig löschen', icon: 'trash', danger: true, onclick: () => doAction([d.id], 'delete_forever') },
@@ -374,6 +433,12 @@ function renderReader() {
   if (cached?.replies) aiBox.append(suggestCard(d, cached.replies, aiBox, cached.hint));
 
   const banners = [];
+  if (d.snoozed_until) {
+    banners.push(h('div', { class: 'banner' }, icon('clock', 18),
+      h('span', null, `Zurückgestellt bis ${formatWhen(d.snoozed_until)}${d.snooze_no_reply ? ' – nur falls bis dahin keine Antwort kommt' : ''}.`),
+      h('div', { class: 'spacer' }),
+      h('button', { class: 'btn btn-small', onclick: () => doAction([d.id], 'unsnooze') }, 'Aufheben')));
+  }
   if (d.unsubscribe) banners.push(unsubscribeBanner(d));
   if (d.has_html && d.has_remote_content && !d.images_allowed) banners.push(imagesBanner(d));
 
@@ -414,6 +479,7 @@ function renderReader() {
             ' an ', d.to.slice(0, 2).map(addrShort).join(', ') + (d.to.length > 2 ? ` +${d.to.length - 2}` : ''), ' · ', showDetails),
           details),
         h('div', { class: 'meta-date muted small', title: formatFullDate(d.date) }, formatListDate(d.date))),
+      d.thread?.length ? threadBox(d) : null,
       aiTools,
       aiBox,
       banners,
@@ -423,6 +489,37 @@ function renderReader() {
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply', refId: d.id }) }, icon('reply', 16), 'Antworten'),
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply_all', refId: d.id }) }, icon('replyAll', 16), 'Allen antworten'),
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'forward', refId: d.id }) }, icon('forward', 16), 'Weiterleiten'))));
+}
+
+function printMessage(id) {
+  const w = window.open(`${BASE}/message/${id}/print`, '_blank');
+  if (!w) toast('Das Druckfenster wurde blockiert – bitte Pop-ups für diese Seite erlauben.', 'error', 6000);
+}
+
+/** Verlauf: alle Nachrichten derselben Unterhaltung (über Konten und Ordner hinweg, inkl. Gesendet). */
+const threadOpen = new Set();
+function threadBox(d) {
+  const key = d.thread[0]?.id;
+  const expanded = threadOpen.has(key);
+  const box = h('div', { class: 'thread-box' + (expanded ? ' open' : '') });
+  const toggle = h('button', { class: 'thread-toggle', 'aria-expanded': expanded ? 'true' : 'false', onclick: () => {
+    if (threadOpen.has(key)) threadOpen.delete(key); else threadOpen.add(key);
+    box.replaceWith(threadBox(d));
+  } }, icon('thread', 16), h('span', null, `Verlauf (${d.thread.length})`), h('span', { class: 'acc-toggle' + (expanded ? '' : ' collapsed') }, icon('chevron', 14)));
+  box.append(toggle);
+  if (expanded) {
+    box.append(h('ol', { class: 'thread-list' }, d.thread.map((t) => {
+      const mine = t.folder_role === 'sent';
+      const cur = t.id === d.id;
+      return h('li', { class: (cur ? 'current' : '') + (t.seen ? '' : ' unread') },
+        h('a', { href: viewHref(t.id), 'aria-current': cur ? 'true' : null },
+          h('span', { class: 'thread-who' }, mine ? icon('send', 13) : null, mine ? 'Sie' : (t.from_name || t.from_email)),
+          h('span', { class: 'thread-date muted small' }, formatListDate(t.date)),
+          t.has_attachments ? icon('paperclip', 12) : null,
+          h('span', { class: 'thread-snip muted small' }, t.snippet || '')));
+    })));
+  }
+  return box;
 }
 
 // ---------------------------------------------------------------- Claude: Zusammenfassen und Antwortvorschläge

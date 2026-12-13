@@ -93,6 +93,14 @@ const ICONS = {
   bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9|M10.3 21a1.94 1.94 0 0 0 3.4 0',
   up: 'm18 15-6-6-6 6',
   down: 'm6 9 6 6 6-6',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z|M12 6v6l4 2',
+  users: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2|M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z|M22 21v-2a4 4 0 0 0-3-3.87|M16 3.13a4 4 0 0 1 0 7.75',
+  snippet: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z|M14 2v6h6|M8 13h8|M8 17h5',
+  printer: 'M6 9V2h12v7|M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2|M6 14h12v8H6z',
+  keyboard: 'M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z|M6 9h.01|M10 9h.01|M14 9h.01|M18 9h.01|M8 13h.01|M12 13h.01|M16 13h.01|M7 16h10',
+  upload: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4|M17 8l-5-5-5 5|M12 3v12',
+  plane: 'M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z',
+  thread: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z|M8 9h8|M8 13h5',
 };
 
 export function icon(name, size = 18, cls = '') {
@@ -151,6 +159,73 @@ export function toast(message, type = 'info', timeout = 4000) {
   const t = h('div', { class: 'toast toast-' + type }, message);
   toastBox.append(t);
   setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, timeout);
+}
+
+/** Hinweis mit Knopf (z. B. „Rückgängig“), bleibt bis close() oder Zeitablauf. */
+export function actionToast(content, { timeout = 0 } = {}) {
+  if (!toastBox) { toastBox = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.append(toastBox); }
+  const t = h('div', { class: 'toast toast-info toast-action' }, content);
+  toastBox.append(t);
+  let done = false;
+  const close = () => { if (done) return; done = true; t.classList.add('out'); setTimeout(() => t.remove(), 300); };
+  if (timeout) setTimeout(close, timeout);
+  return { el: t, close };
+}
+
+/** Datum für „zurückgestellt bis“ / „geplant für“: heute 14:00, morgen 08:00, Mo., 15.12., 08:00 */
+export function formatWhen(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const now = new Date();
+  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(now)) / 86400000);
+  if (diff === 0) return 'heute ' + time;
+  if (diff === 1) return 'morgen ' + time;
+  return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined }) + ', ' + time;
+}
+
+/** Wert für <input type="datetime-local"> in lokaler Zeit */
+export function localInputValue(date) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}T${p(date.getHours())}:${p(date.getMinutes())}`;
+}
+
+/** Vorschläge für Zeitpunkte (Zurückstellen, Später senden, Erinnern) */
+export function timePresets(kind = 'snooze') {
+  const now = new Date();
+  const at = (days, hour, min = 0) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(hour, min, 0, 0); return d; };
+  const out = [];
+  if (kind === 'send') out.push({ label: 'In 1 Stunde', date: new Date(now.getTime() + 3600e3) });
+  if (now.getHours() < 17) out.push({ label: 'Später heute (' + (now.getHours() < 13 ? '13:00' : '18:00') + ')', date: at(0, now.getHours() < 13 ? 13 : 18) });
+  out.push({ label: 'Morgen früh (08:00)', date: at(1, 8) });
+  const dow = now.getDay(); // 0 = So
+  if (kind !== 'send' && dow >= 1 && dow <= 4) out.push({ label: 'Am Wochenende (Sa. 09:00)', date: at(6 - dow, 9) });
+  out.push({ label: 'Nächste Woche (Mo. 08:00)', date: at(((8 - dow) % 7) || 7, 8) });
+  if (kind === 'followup') out.splice(0, out.length, { label: 'In 2 Tagen', date: at(2, 9) }, { label: 'In 1 Woche', date: at(7, 9) }, { label: 'In 2 Wochen', date: at(14, 9) });
+  return out;
+}
+
+/** Dialog: eigenes Datum wählen. Liefert ein Date oder null. */
+export function pickDateTime(title, { label = 'Zeitpunkt', initial = null, extra = null } = {}) {
+  return new Promise((resolve) => {
+    const d0 = initial || (() => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0); return d; })();
+    const input = h('input', { type: 'datetime-local', value: localInputValue(d0), min: localInputValue(new Date()) });
+    let result = null;
+    const dlg = modal(title, h('div', { class: 'form' }, h('label', { class: 'field' }, h('span', null, label), input), extra), {
+      actions: [
+        { label: 'Abbrechen' },
+        { label: 'Übernehmen', primary: true, onclick: () => {
+          const d = new Date(input.value);
+          if (isNaN(d.getTime()) || d.getTime() < Date.now() - 60e3) { toast('Bitte einen Zeitpunkt in der Zukunft wählen.', 'error'); return false; }
+          result = d;
+        } },
+      ],
+      onClose: () => resolve(result),
+    });
+    setTimeout(() => input.focus(), 30);
+    return dlg;
+  });
 }
 
 export function errorToast(e) {

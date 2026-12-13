@@ -1,6 +1,7 @@
 // MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
 import { signatureEditor } from './sigeditor.js';
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate, debounce } from './lib.js';
+import { registerQuillFormats, resetComposeCaches } from './compose.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route } from './app.js';
 import { notifyState, setNotify } from './notify.js';
 
@@ -8,10 +9,13 @@ const TABS = [
   ['accounts', 'Konten', 'mail'],
   ['general', 'Allgemein', 'settings'],
   ['rules', 'Regeln', 'filter'],
+  ['contacts', 'Adressbuch', 'users'],
+  ['snippets', 'Textbausteine', 'snippet'],
   ['ai', 'KI-Schnittstelle', 'bot'],
   ['security', 'Sicherheit', 'shield'],
   ['update', 'Aktualisierung', 'cloud'],
   ['unsubscribes', 'Abmeldungen', 'unsubscribe'],
+  ['backup', 'Sicherung', 'download'],
   ['audit', 'Protokoll', 'list'],
 ];
 
@@ -22,10 +26,10 @@ export function renderSettings(pane, tab, sub) {
       h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
       h('div', { class: 'pane-title' }, h('h1', null, 'Einstellungen'))),
     h('div', { class: 'settings' },
-      h('nav', { class: 'settings-tabs' }, TABS.filter(([id]) => id !== 'update' && id !== 'audit' || state.user.is_admin).map(([id, label, ic]) =>
+      h('nav', { class: 'settings-tabs' }, TABS.filter(([id]) => !['update', 'audit', 'backup'].includes(id) || state.user.is_admin).map(([id, label, ic]) =>
         h('a', { href: '#/settings/' + id, class: 'tab' + (id === tab ? ' active' : '') }, icon(ic, 16), label))),
       content));
-  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab }[tab] || accountsTab;
+  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab, contacts: contactsTab, snippets: snippetsTab, backup: backupTab }[tab] || accountsTab;
   Promise.resolve(fn(content, sub)).catch(errorToast);
 }
 
@@ -77,7 +81,7 @@ async function accountsTab(el, sub) {
       h('a', { class: 'btn btn-primary', href: '#/settings/accounts/new' }, icon('plus', 16), 'Konto hinzufügen')));
 }
 
-function accountForm(el, a) {
+async function accountForm(el, a) {
   const isNew = !a;
   const v = a || { name: '', email: '', display_name: '', color: ['#2563eb', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2'][state.accounts.length % 6],
     imap_host: '', imap_port: 993, imap_security: 'ssl', imap_user: '', smtp_host: '', smtp_port: 465, smtp_security: 'ssl', smtp_user: '',
@@ -122,14 +126,18 @@ function accountForm(el, a) {
 
   const aliases = h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'Rechnungen <rechnung@beispiel.de>\ninfo@beispiel.de' },
     (v.aliases || []).map((x) => (x.name ? `${x.name} <${x.email}>` : x.email)).join('\n'));
-  const sig = signatureEditor(v.signature_html || '');
+  let sigData = { items: [], sig_new_id: null, sig_reply_id: null };
+  if (a) {
+    try { sigData = await api(`/api/accounts/${a.id}/signatures`); } catch (e) { errorToast(e); }
+  }
+  const sigs = signatureManager(sigData);
   const result = h('div', { class: 'test-result' });
 
   const collect = () => {
     const d = {};
     for (const [k, input] of Object.entries(f)) d[k] = input.type === 'checkbox' ? input.checked : input.value;
     d.aliases = aliases.value;
-    d.signature_html = sig.getHtml();
+    Object.assign(d, sigs.collect());
     if (a) d.id = a.id;
     return d;
   };
@@ -150,6 +158,7 @@ function accountForm(el, a) {
       const d = collect();
       const r = isNew ? await post('/api/accounts', d) : await post('/api/accounts/' + a.id, d);
       applyCounts(r);
+      resetComposeCaches();
       toast(isNew ? 'Konto angelegt – Nachrichten werden abgerufen.' : 'Gespeichert.', 'success');
       if (isNew) {
         import('./app.js').then((m) => m.syncNow({ account_id: r.id, quiet: true }));
@@ -184,17 +193,143 @@ function accountForm(el, a) {
       check('Konto aktiv', f.enabled),
       h('h3', null, 'Weitere Absenderadressen'),
       field('Aliase (eine Adresse pro Zeile)', aliases, 'Adressen, die über dasselbe Postfach laufen – z. B. info@ oder rechnung@. Beim Schreiben wählbar; Antworten gehen automatisch von der Adresse aus, an die die Nachricht ging. Der Mailserver muss das Senden mit diesen Adressen erlauben.'),
-      h('h3', null, 'Signatur'),
-      h('p', { class: 'muted small' }, 'Steht unter jeder neuen Nachricht dieses Kontos. Ein hochgeladenes Logo wird in die Mail eingebettet – Empfänger sehen es ohne „Bilder nachladen“.'),
-      sig.el,
+      h('h3', null, 'Signaturen'),
+      h('p', { class: 'muted small' }, 'Mehrere Signaturen möglich – z. B. ausführlich für neue Nachrichten, kurz für Antworten. Beim Schreiben lässt sich jede auswählen. Ein hochgeladenes Logo wird in die Mail eingebettet – Empfänger sehen es ohne „Bilder nachladen“.'),
+      sigs.el,
       result,
       h('div', { class: 'actions' },
         h('button', { class: 'btn', onclick: (e) => test(e.currentTarget) }, 'Verbindung testen'),
         h('button', { class: 'btn btn-primary', onclick: (e) => save(e.currentTarget) }, isNew ? 'Konto anlegen' : 'Speichern'),
         h('div', { class: 'spacer' }),
         !isNew ? h('button', { class: 'btn btn-danger-outline', onclick: del }, 'Konto entfernen') : null)),
+    !isNew ? vacationCard(a) : null,
     !isNew ? folderSettings(a) : null);
+}
 
+// ---------------------------------------------------------------- Signaturen eines Kontos
+function signatureManager({ items, sig_new_id: newId, sig_reply_id: replyId }) {
+  let seq = 0;
+  const entries = [];
+  const tabs = h('div', { class: 'sig-tabs', role: 'tablist' });
+  const body = h('div', { class: 'sig-body' });
+  const newSel = h('select');
+  const replySel = h('select');
+  let active = null;
+  let wantNew = newId != null ? 'id' + newId : null;
+  let wantReply = replyId != null ? 'id' + replyId : null;
+
+  const add = (s) => {
+    const key = s.id ? 'id' + s.id : 'n' + (++seq);
+    const name = h('input', { type: 'text', value: s.name || '', placeholder: 'Name, z. B. Ausführlich', maxlength: 100 });
+    const delim = h('input', { type: 'checkbox', checked: s.delimiter !== false });
+    const editor = signatureEditor(s.html || '', s.builder || null);
+    const e = { key, id: s.id || null, name, delim, editor };
+    e.panel = h('div', { class: 'sig-panel', hidden: true },
+      h('div', { class: 'sig-panel-head' },
+        h('label', { class: 'field grow' }, h('span', { class: 'field-label' }, 'Name der Signatur'), name),
+        h('button', { type: 'button', class: 'btn btn-small btn-danger-outline', onclick: () => remove(e) }, icon('trash', 15), 'Löschen')),
+      check('Trennzeile „-- “ über der Signatur', delim, 'Üblich in E-Mails. Abschalten, wenn die Signatur mit einem Gruß beginnt (z. B. „Mit freundlichen Grüßen“).'),
+      editor.el);
+    name.addEventListener('input', () => { drawTabs(); drawSelects(); });
+    entries.push(e);
+    body.append(e.panel);
+    return e;
+  };
+  const remove = async (e) => {
+    if (!(await confirmDialog('Signatur löschen?', `„${e.name.value || 'Ohne Namen'}“ wird beim Speichern entfernt.`, { okLabel: 'Löschen', danger: true }))) return;
+    entries.splice(entries.indexOf(e), 1);
+    e.panel.remove();
+    if (wantNew === e.key) wantNew = null;
+    if (wantReply === e.key) wantReply = null;
+    show(entries[0] || null);
+  };
+  const label = (e, i) => e.name.value.trim() || 'Signatur ' + (i + 1);
+  const drawTabs = () => {
+    mount(tabs, entries.map((e, i) => h('button', { type: 'button', role: 'tab', class: 'sig-tab' + (e === active ? ' active' : ''), onclick: () => show(e) },
+      label(e, i), e.key === wantNew ? h('small', { class: 'sig-badge' }, 'Neu') : null, e.key === wantReply ? h('small', { class: 'sig-badge' }, 'Antwort') : null)),
+    h('button', { type: 'button', class: 'sig-tab add', title: 'Weitere Signatur', onclick: () => {
+      const e = add({ name: entries.length ? '' : 'Standard', delimiter: true });
+      if (!entries.length || entries.length === 1) { wantNew = wantNew || e.key; wantReply = wantReply || e.key; }
+      show(e);
+      e.name.focus();
+    } }, icon('plus', 14), 'Neue Signatur'));
+  };
+  const drawSelects = () => {
+    for (const [sel, want] of [[newSel, wantNew], [replySel, wantReply]]) {
+      mount(sel, h('option', { value: '' }, 'Keine'), entries.map((e, i) => h('option', { value: e.key, selected: e.key === want }, label(e, i))));
+    }
+  };
+  newSel.addEventListener('change', () => { wantNew = newSel.value || null; drawTabs(); });
+  replySel.addEventListener('change', () => { wantReply = replySel.value || null; drawTabs(); });
+  const show = (e) => {
+    active = e;
+    entries.forEach((x) => { x.panel.hidden = x !== e; });
+    drawTabs(); drawSelects();
+  };
+  items.forEach(add);
+  if (!entries.length) {
+    const e = add({ name: 'Standard', delimiter: true });
+    wantNew = e.key; wantReply = e.key;
+  }
+  show(entries[0]);
+  return {
+    el: h('div', { class: 'sig-manager' },
+      h('div', { class: 'grid2' },
+        field('Standard für neue Nachrichten', newSel),
+        field('Standard für Antworten und Weiterleitungen', replySel)),
+      tabs, body),
+    collect() {
+      return {
+        signatures: entries.map((e) => ({ key: e.key, id: e.id, name: e.name.value, html: e.editor.getHtml(), builder: e.editor.getBuilder(), delimiter: e.delim.checked })),
+        sig_new: wantNew, sig_reply: wantReply,
+      };
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Abwesenheitsnotiz (Sieve)
+function vacationCard(a) {
+  const box = h('div', null, h('div', { class: 'spinner tiny' }), h('span', { class: 'muted small' }, ' Mailserver wird gefragt …'));
+  const el = card('Abwesenheitsnotiz', box);
+  (async () => {
+    let st;
+    try { st = await api(`/api/accounts/${a.id}/vacation`); } catch (e) { mount(box, h('p', { class: 'error-text' }, e.message)); return; }
+    if (!st.available) {
+      mount(box, h('p', { class: 'muted' }, 'Für dieses Konto nicht verfügbar: ', st.reason || 'Der Mailserver bietet keine Sieve-Filter an.'),
+        h('p', { class: 'muted small' }, 'Die Abwesenheitsnotiz läuft direkt auf dem Mailserver (ManageSieve) – sie antwortet auch, wenn MultiMailClient geschlossen ist. Manche Anbieter bieten sie nur in ihrer eigenen Weboberfläche an.'));
+      return;
+    }
+    const c = st.config || {};
+    const enabled = h('input', { type: 'checkbox', checked: !!st.enabled });
+    const subject = h('input', { type: 'text', value: c.subject || 'Abwesenheitsnotiz', maxlength: 200 });
+    const text = h('textarea', { rows: 6, placeholder: 'Vielen Dank für Ihre Nachricht. Ich bin bis einschließlich … nicht im Büro …' }, c.text || '');
+    const from = h('input', { type: 'date', value: c.from || '' });
+    const until = h('input', { type: 'date', value: c.until || '' });
+    const days = h('input', { type: 'number', min: 1, max: 30, value: c.days || 1 });
+    const status = h('p', { class: st.enabled ? 'ok-text' : 'muted small' }, st.enabled
+      ? (c.from || c.until ? `Eingeschaltet${c.from ? ' ab ' + new Date(c.from).toLocaleDateString('de-DE') : ''}${c.until ? ' bis ' + new Date(c.until).toLocaleDateString('de-DE') : ''}.` : 'Eingeschaltet.')
+      : 'Ausgeschaltet.');
+    const save = async (btn) => {
+      btn.disabled = true;
+      try {
+        await post(`/api/accounts/${a.id}/vacation`, { enabled: enabled.checked, subject: subject.value, text: text.value, from: from.value, until: until.value, days: days.value });
+        toast(enabled.checked ? 'Abwesenheitsnotiz ist eingeschaltet.' : 'Abwesenheitsnotiz ist ausgeschaltet.', 'success');
+        el.replaceWith(vacationCard(a));
+      } catch (e) { errorToast(e); btn.disabled = false; }
+    };
+    mount(box,
+      status,
+      check('Abwesenheitsnotiz einschalten', enabled, 'Der Mailserver beantwortet eingehende Nachrichten automatisch – auch wenn MultiMailClient geschlossen ist. Newsletter und Mailinglisten erhalten keine Antwort.'),
+      field('Betreff', subject),
+      field('Text', text),
+      h('div', { class: 'grid3' },
+        field('Von (optional)', from),
+        field('Bis einschließlich (optional)', until),
+        field('Gleichem Absender höchstens alle … Tage', days)),
+      st.other_active ? h('p', { class: 'muted small' }, `Auf dem Server ist bereits der Filter „${st.other_active}“ aktiv. ` + (st.can_include ? 'Er bleibt wirksam und wird beim Ausschalten wieder allein aktiviert.' : 'Der Server kann Filter nicht verknüpfen – während der Abwesenheit ist er außer Kraft und wird beim Ausschalten wieder aktiviert.')) : null,
+      h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: (e) => save(e.currentTarget) }, 'Abwesenheitsnotiz speichern')));
+  })();
+  return el;
 }
 
 function folderSettings(a) {
@@ -235,6 +370,7 @@ async function generalTab(el) {
   const tz = h('input', { type: 'text', value: s.timezone });
   const cache = h('input', { type: 'number', min: 20, max: 10000, value: s.mail_cache_mb });
   const privacy = h('input', { type: 'url', value: s.privacy_url, placeholder: 'https://…' });
+  const undo = h('select', null, [[0, 'Aus – sofort senden'], [5, '5 Sekunden'], [10, '10 Sekunden'], [20, '20 Sekunden'], [30, '30 Sekunden']].map(([v, l]) => h('option', { value: v, selected: Number(s.undo_send_seconds) === v }, l)));
   mount(el,
     card('Darstellung',
       field('Farbschema', theme),
@@ -244,6 +380,8 @@ async function generalTab(el) {
       check('Logos der Absender anzeigen', senderIcons, 'Zeigt das Website-Symbol (Favicon) der Absender-Domain statt der Initialen – nicht bei Gmail, GMX & Co. Der Server holt es einmal ab und speichert es; Ihr Browser kontaktiert keine fremden Seiten.'),
       field('Nachrichten pro Seite', pageSize)),
     notifyCard(),
+    card('Senden',
+      field('Senden rückgängig machen', undo, 'So lange wartet MultiMailClient nach „Senden“ – in dieser Zeit lässt sich die Nachricht zurückholen und weiter bearbeiten.')),
     card('Abruf',
       field('Abruf-Intervall bei geöffneter App (Sekunden)', interval),
       field('Zwischenspeicher für Nachrichten (MB)', cache),
@@ -255,7 +393,7 @@ async function generalTab(el) {
       try {
         const r = await post('/api/settings', {
           theme: theme.value, density: density.value, images_default: images.value, mark_read_on_open: markRead.checked, sender_icons: senderIcons.checked, sync_interval: Number(interval.value),
-          page_size: Number(pageSize.value), timezone: tz.value, mail_cache_mb: Number(cache.value), privacy_url: privacy.value,
+          page_size: Number(pageSize.value), timezone: tz.value, mail_cache_mb: Number(cache.value), privacy_url: privacy.value, undo_send_seconds: Number(undo.value),
         });
         state.settings = r.settings; applyTheme(); toast('Gespeichert.', 'success');
       } catch (e) { errorToast(e); }
@@ -759,4 +897,126 @@ async function auditTab(el) {
       h('tbody', null, r.items.map((x) => h('tr', null,
         h('td', { class: 'nowrap' }, formatFullDate(x.created_at.replace(' ', 'T') + 'Z')), h('td', null, x.actor), h('td', null, h('code', null, x.action)),
         h('td', { class: 'details' }, x.details ? JSON.stringify(x.details) : ''))))))));
+}
+
+// ---------------------------------------------------------------- Adressbuch
+async function contactsTab(el) {
+  const q = h('input', { type: 'search', placeholder: 'Name oder Adresse suchen …' });
+  const listBox = h('div', { class: 'contacts-list' });
+  const info = h('p', { class: 'muted small' });
+  let offset = 0;
+  const PAGE = 100;
+  const load = async (reset = true) => {
+    if (reset) offset = 0;
+    try {
+      const r = await api(`/api/contacts?limit=${PAGE}&offset=${offset}&q=${encodeURIComponent(q.value.trim())}`);
+      const rows = r.items.map(row);
+      if (reset) mount(listBox, rows.length ? rows : h('p', { class: 'muted' }, q.value ? 'Keine Treffer.' : 'Noch keine Adressen.'));
+      else { listBox.querySelector('.more')?.remove(); listBox.append(...rows); }
+      offset += r.items.length;
+      if (offset < r.total) listBox.append(h('button', { class: 'btn btn-small more', onclick: () => load(false) }, 'Weitere laden'));
+      info.textContent = `${r.total} Adresse${r.total === 1 ? '' : 'n'}`;
+    } catch (e) { errorToast(e); }
+  };
+  const row = (c) => h('div', { class: 'contact-row' },
+    h('div', { class: 'avatar small', style: { background: '#64748b' } }, (c.name || c.email).slice(0, 1).toUpperCase()),
+    h('div', { class: 'grow' }, h('strong', null, c.name || c.email), c.name ? h('div', { class: 'muted small' }, c.email) : null),
+    h('span', { class: 'muted small hide-narrow', title: 'Gesendet / empfangen' }, c.sent_count || c.received_count ? `${c.sent_count} gesendet · ${c.received_count} empfangen` : 'von Hand'),
+    h('button', { class: 'icon-btn', title: 'Bearbeiten', onclick: () => edit(c) }, icon('pen', 16)),
+    h('button', { class: 'icon-btn', title: 'Nicht mehr vorschlagen', onclick: async () => {
+      if (!(await confirmDialog('Nicht mehr vorschlagen?', `${c.email} wird aus dem Adressbuch entfernt und beim Schreiben nicht mehr vorgeschlagen – auch nicht, wenn neue Mails von dieser Adresse kommen.`, { okLabel: 'Entfernen', danger: true }))) return;
+      try { await post(`/api/contacts/${c.id}/hide`); load(); } catch (e) { errorToast(e); }
+    } }, icon('trash', 16)));
+  const edit = (c = null) => {
+    const name = h('input', { type: 'text', value: c?.name || '', placeholder: 'Max Mustermann' });
+    const email = h('input', { type: 'email', value: c?.email || '', placeholder: 'max@beispiel.de' });
+    modal(c ? 'Adresse bearbeiten' : 'Adresse hinzufügen', h('div', null, field('Name', name), field('E-Mail-Adresse', email)), {
+      actions: [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, onclick: async () => {
+        try { await post(c ? `/api/contacts/${c.id}` : '/api/contacts', { name: name.value, email: email.value }); toast('Gespeichert.', 'success'); load(); } catch (e) { errorToast(e); return false; }
+      } }],
+    });
+  };
+  q.addEventListener('input', debounce(() => load(), 250));
+  mount(el, card('Adressbuch',
+    h('p', { class: 'muted' }, 'Das Adressbuch füllt sich von selbst: mit allen, denen Sie schreiben, und mit Absendern, die Ihnen schreiben (ohne Newsletter und automatische Absender). Beim Schreiben werden die häufigsten Kontakte zuerst vorgeschlagen.'),
+    h('div', { class: 'toolbar-row' }, q, h('button', { class: 'btn btn-primary', onclick: () => edit() }, icon('plus', 16), 'Hinzufügen')),
+    info, listBox));
+  load();
+}
+
+// ---------------------------------------------------------------- Textbausteine
+async function snippetsTab(el) {
+  let items = (await api('/api/snippets')).items;
+  const listBox = h('div', { class: 'snippet-list' });
+  const draw = () => mount(listBox, items.length ? items.map((s) => h('div', { class: 'contact-row' },
+    icon('snippet', 18),
+    h('div', { class: 'grow' }, h('strong', null, s.name), h('div', { class: 'muted small snippet-preview' }, s.body_html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140))),
+    s.shortcut ? h('kbd', { title: 'Im Text #' + s.shortcut + ' tippen und Tab drücken' }, '#' + s.shortcut) : null,
+    h('button', { class: 'icon-btn', title: 'Bearbeiten', onclick: () => edit(s) }, icon('pen', 16)),
+    h('button', { class: 'icon-btn', title: 'Löschen', onclick: async () => {
+      if (!(await confirmDialog('Textbaustein löschen?', `„${s.name}“ wird gelöscht.`, { okLabel: 'Löschen', danger: true }))) return;
+      try { items = (await post(`/api/snippets/${s.id}/delete`)).items; draw(); } catch (e) { errorToast(e); }
+    } }, icon('trash', 16)))) : h('p', { class: 'muted' }, 'Noch keine Textbausteine.'));
+  const edit = (s = null) => {
+    const name = h('input', { type: 'text', value: s?.name || '', placeholder: 'z. B. Terminbestätigung', maxlength: 100 });
+    const shortcut = h('input', { type: 'text', value: s?.shortcut || '', placeholder: 'z. B. termin', maxlength: 40, spellcheck: 'false' });
+    const box = h('div', { class: 'snippet-editor' });
+    const dlg = modal(s ? 'Textbaustein bearbeiten' : 'Neuer Textbaustein', h('div', null,
+      h('div', { class: 'grid2' }, field('Name', name), field('Kürzel (optional)', shortcut, 'Im Text „#kürzel“ tippen und Tab drücken.')),
+      h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Text'), box),
+      h('p', { class: 'muted small' }, 'Platzhalter: {vorname} und {name} werden beim Einfügen mit dem ersten Empfänger gefüllt, {datum} mit dem heutigen Datum.')), {
+      wide: true,
+      actions: [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, onclick: async () => {
+        const html = quill ? (quill.getText().trim() ? (typeof quill.getSemanticHTML === 'function' ? quill.getSemanticHTML() : quill.root.innerHTML) : '') : box.textContent;
+        try {
+          items = (await post(s ? `/api/snippets/${s.id}` : '/api/snippets', { name: name.value, shortcut: shortcut.value, body_html: html.replace(/&nbsp;/g, ' ') })).items;
+          draw(); toast('Gespeichert.', 'success');
+        } catch (e) { errorToast(e); return false; }
+      } }],
+    });
+    let quill = null;
+    if (window.Quill) {
+      registerQuillFormats();
+      quill = new window.Quill(box, { theme: 'snow', placeholder: 'Text des Bausteins …', modules: { toolbar: [['bold', 'italic', 'underline'], [{ list: 'ordered' }, { list: 'bullet' }], ['link'], ['clean']] } });
+      if (s?.body_html) quill.clipboard.dangerouslyPasteHTML(s.body_html);
+    }
+    return dlg;
+  };
+  draw();
+  mount(el, card('Textbausteine',
+    h('p', { class: 'muted' }, 'Wiederkehrende Texte – Antworten, Anfahrtsbeschreibungen, Bankverbindung. Beim Schreiben über den Knopf „Textbaustein“ einfügen oder per Kürzel: „#kürzel“ tippen und Tab drücken.'),
+    h('div', { class: 'toolbar-row' }, h('button', { class: 'btn btn-primary', onclick: () => edit() }, icon('plus', 16), 'Neuer Textbaustein')),
+    listBox));
+}
+
+// ---------------------------------------------------------------- Sicherung
+async function backupTab(el) {
+  const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+  const result = h('div');
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    let data;
+    try { data = JSON.parse(await file.text()); } catch { toast('Die Datei ist keine gültige Sicherung.', 'error'); return; }
+    const n = (data.accounts || []).length;
+    if (!(await confirmDialog('Sicherung einlesen?', `Aus der Sicherung werden Einstellungen, ${n} Konto/Konten, Signaturen, Regeln, Textbausteine und Adressbuch-Einträge übernommen. Vorhandenes wird nicht überschrieben – bereits eingerichtete Konten bleiben, wie sie sind.`, { okLabel: 'Einlesen' }))) return;
+    try {
+      const r = (await post('/api/backup', { data })).result;
+      applyCounts(await api('/api/counts'));
+      mount(result, h('div', { class: 'banner banner-ok' }, icon('check', 18), h('div', null,
+        h('strong', null, 'Sicherung eingelesen.'),
+        h('div', { class: 'small' }, `${r.accounts} Konto/Konten neu angelegt (${r.accounts_skipped} bereits vorhanden), ${r.signatures} Signaturen, ${r.rules} Regeln (${r.rules_skipped} übersprungen), ${r.snippets} Textbausteine, ${r.contacts} Adressen.`),
+        r.accounts ? h('div', { class: 'small' }, 'Neue Konten sind noch ausgeschaltet: Bitte unter „Konten“ jeweils das Passwort eintragen und „Konto aktiv“ einschalten.') : null)));
+    } catch (e) { errorToast(e); }
+  });
+  mount(el,
+    card('Sicherung herunterladen',
+      h('p', { class: 'muted' }, 'Sichert die Einrichtung als Datei: Einstellungen, Konten (Server, Benutzer, Aliase – ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen.'),
+      h('p', { class: 'muted small' }, 'Nicht enthalten: Passwörter, der Claude-API-Schlüssel, KI-Zugänge und die E-Mails selbst – die liegen auf Ihren Mailservern und werden nach dem Einrichten neu abgerufen.'),
+      h('div', { class: 'actions' }, h('a', { class: 'btn btn-primary', href: BASE + '/api/backup', download: '' }, icon('download', 16), 'Sicherung herunterladen'))),
+    card('Sicherung einlesen',
+      h('p', { class: 'muted' }, 'Zum Umzug auf einen neuen Server oder nach einer Neuinstallation. Vorhandene Konten, Regeln und Textbausteine bleiben unverändert; neue Konten werden ausgeschaltet angelegt, bis Sie das Passwort eintragen.'),
+      fileInput, result,
+      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => fileInput.click() }, icon('upload', 16), 'Sicherungsdatei wählen …'))));
 }

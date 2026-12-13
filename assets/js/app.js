@@ -132,9 +132,10 @@ export function renderSidebar() {
       navItem('Alle Posteingänge', 'layers', '#/v/inbox', u.inbox_unread),
       navItem('Ungelesen', 'mail', '#/v/unread', 0),
       navItem('Markiert', 'star', '#/v/flagged', u.flagged, { muted: true }),
+      navItem('Zurückgestellt', 'clock', '#/v/snoozed', u.snoozed, { muted: true }),
       navItem('Newsletter', 'newspaper', '#/v/newsletters', 0),
       navItem('Gesendet', 'send', '#/v/sent', 0),
-      navItem('Entwürfe', 'file', '#/drafts', u.drafts, { muted: true }),
+      navItem(u.scheduled ? `Entwürfe · ${u.scheduled} geplant` : 'Entwürfe', 'file', '#/drafts', u.drafts + (u.scheduled || 0), { muted: true }),
       navItem('KI-Freigaben', 'bot', '#/approvals', u.pending, { highlight: true })),
   ];
 
@@ -266,7 +267,7 @@ export function viewTitle() {
     const a = f ? accountById(f.account_id) : null;
     return { title: f ? f.label : 'Ordner', sub: a ? a.name : '' };
   }
-  const titles = { inbox: 'Alle Posteingänge', unread: 'Ungelesen', flagged: 'Markiert', newsletters: 'Newsletter', sent: 'Gesendet', all: 'Alle Nachrichten' };
+  const titles = { inbox: 'Alle Posteingänge', unread: 'Ungelesen', flagged: 'Markiert', snoozed: 'Zurückgestellt', newsletters: 'Newsletter', sent: 'Gesendet', all: 'Alle Nachrichten' };
   return { title: titles[r.view] || 'Nachrichten', sub: '' };
 }
 
@@ -300,8 +301,26 @@ export async function syncNow({ account_id, folder_id, force = false, quiet = fa
   }
 }
 
+/** Hintergrundaufgaben auf dem Server anstoßen: geplante Nachrichten senden, Zurückgestelltes wieder vorlegen. */
+let ticking = false;
+export async function tick() {
+  if (ticking) return;
+  ticking = true;
+  try {
+    const r = await post('/api/tick');
+    applyCounts(r.counts);
+    const ok = r.sent.filter((x) => x.ok).length;
+    const failed = r.sent.filter((x) => !x.ok);
+    if (ok) toast(ok === 1 ? 'Geplante Nachricht gesendet.' : `${ok} geplante Nachrichten gesendet.`, 'success');
+    if (failed.length) toast('Geplante Nachricht nicht gesendet: ' + (failed[0].error || 'Fehler') + ' – sie liegt unter „Entwürfe“.', 'error', 9000);
+    if (r.woken && state.route.name === 'view') loadList(false, true);
+  } catch { /* still – nächster Versuch beim nächsten Takt */ } finally { ticking = false; }
+}
+
 function startSyncLoop() {
   syncNow({ quiet: true });
+  tick();
+  setInterval(() => { if (!document.hidden || notifyEnabled()) tick(); }, 60000);
   const interval = Math.max(30, Number(state.settings.sync_interval || 120)) * 1000;
   clearInterval(syncTimer);
   // Im Hintergrund nur abrufen, wenn Benachrichtigungen eingeschaltet sind
@@ -328,6 +347,8 @@ function onKey(e) {
     case '#': case 'Delete': if (r.messageId) { e.preventDefault(); currentMessageAction('delete'); } break;
     case 's': if (r.messageId) { e.preventDefault(); currentMessageAction('toggleFlag'); } break;
     case 'u': if (r.messageId) { e.preventDefault(); currentMessageAction('unread'); } break;
+    case 'b': if (r.messageId) { e.preventDefault(); currentMessageAction('snooze'); } break;
+    case 'p': if (r.messageId) { e.preventDefault(); currentMessageAction('print'); } break;
     case 'Escape': if (r.messageId) { location.hash = viewHref(null); } break;
     case 'd': e.preventDefault(); toggleDensity(); break;
     case '?': e.preventDefault(); showShortcuts(); break;
@@ -337,9 +358,15 @@ function onKey(e) {
 
 function showShortcuts() {
   import('./lib.js').then(({ modal }) => {
-    const rows = [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'],
-      ['f', 'Weiterleiten'], ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['d', 'Kompakte Ansicht umschalten'], ['Esc', 'Nachricht schließen']];
-    modal('Tastenkürzel', h('table', { class: 'table' }, h('tbody', null, rows.map(([k, l]) => h('tr', null, h('td', null, h('kbd', null, k)), h('td', null, l))))));
+    const groups = [
+      ['Allgemein', [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['d', 'Kompakte Ansicht umschalten'], ['?', 'Diese Hilfe']]],
+      ['Liste und Lesen', [['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'], ['f', 'Weiterleiten'],
+        ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['b', 'Zurückstellen'], ['p', 'Drucken / PDF'], ['Esc', 'Nachricht schließen'],
+        ['Umschalt + Klick', 'Mehrere auswählen']]],
+      ['Beim Schreiben', [['Strg + Enter', 'Senden'], ['#kürzel + Tab', 'Textbaustein einfügen'], ['Esc', 'Schließen (Entwurf bleibt)']]],
+    ];
+    modal('Tastenkürzel', h('div', { class: 'shortcut-help' }, groups.map(([title, rows]) => h('section', null, h('h3', null, title),
+      h('table', { class: 'table' }, h('tbody', null, rows.map(([k, l]) => h('tr', null, h('td', null, h('kbd', null, k)), h('td', null, l)))))))), { wide: true });
   });
 }
 

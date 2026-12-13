@@ -1,8 +1,67 @@
 // MultiMailClient – Verfassen, Entwürfe und KI-Freigaben.
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce, actionToast, formatWhen, timePresets, pickDateTime } from './lib.js';
 import { state, applyCounts, toggleDrawer, accountById } from './app.js';
 
 let open = null; // aktuell geöffnetes Fenster
+const sigCache = new Map(); // Konto-ID → { items, sig_new_id, sig_reply_id }
+let snippetCache = null;
+
+export function resetComposeCaches() { sigCache.clear(); snippetCache = null; }
+
+async function loadSnippets() {
+  if (snippetCache === null) {
+    try { snippetCache = (await api('/api/snippets')).items; } catch { snippetCache = []; }
+    setTimeout(() => { snippetCache = null; }, 60000); // Änderungen in den Einstellungen nach spätestens einer Minute
+  }
+  return snippetCache;
+}
+
+/** Ist im Text von einem Anhang die Rede? (ohne Zitat) */
+const ATTACH_WORDS = /\b(anbei|anhang|anhänge|angehängt|anhängend|beigefügt|beiliegend|im anhang|attached|attachment|enclosed)\b/i;
+function mentionsAttachment(quill) {
+  if (!quill) return false;
+  const text = quill.getText().split(/\n(?:Am .{5,80} schrieb|On .{5,80} wrote|-{3,} ?(?:Ursprüngliche|Weitergeleitete|Original))/)[0];
+  return ATTACH_WORDS.test(text);
+}
+
+/** „Senden rückgängig“: Nachricht ist mit kurzer Verzögerung geplant. */
+function undoSendToast(draftId, seconds) {
+  let left = seconds;
+  let done = false;
+  const label = h('span', null);
+  const draw = () => { label.textContent = `Wird gesendet … ${left}`; };
+  draw();
+  const t = actionToast([icon('send', 16), label, h('button', { class: 'btn btn-small', onclick: async () => {
+    if (done) return;
+    done = true;
+    clearInterval(timer);
+    try {
+      const r = await post(`/api/drafts/${draftId}/unschedule`);
+      applyCounts(r);
+      t.close();
+      toast('Senden abgebrochen.', 'info', 2500);
+      openCompose({ draftId });
+    } catch (e) { t.close(); errorToast(e); }
+  } }, 'Rückgängig')]);
+  const timer = setInterval(async () => {
+    left--;
+    if (left > 0) { draw(); return; }
+    clearInterval(timer);
+    if (done) return;
+    done = true;
+    label.textContent = 'Wird gesendet …';
+    t.el.querySelector('button')?.remove();
+    try {
+      let r = await post('/api/tick');
+      let mine = r.sent.find((x) => x.id === draftId);
+      if (!mine) { await new Promise((res) => setTimeout(res, 2500)); r = await post('/api/tick'); mine = r.sent.find((x) => x.id === draftId); }
+      applyCounts(r.counts);
+      t.close();
+      if (mine && !mine.ok) toast('Senden fehlgeschlagen: ' + (mine.error || 'unbekannter Fehler') + ' – die Nachricht liegt unter „Entwürfe“.', 'error', 9000);
+      else toast('Nachricht gesendet.', 'success', 2500);
+    } catch (e) { t.close(); errorToast(e); }
+  }, 1000);
+}
 
 // Schnellauswahl fürs Umformulieren (Schlüssel wie in App\Ai\Rewriter::PRESETS)
 const AI_PRESETS = [
@@ -54,7 +113,7 @@ function recipientInput(initial = [], placeholder = '') {
   let items = [];
   const search = debounce(async () => {
     const q = input.value.trim();
-    if (q.length < 2) { sugg.hidden = true; return; }
+    if (q.length < 1) { sugg.hidden = true; return; }
     try {
       const r = await api('/api/addresses?q=' + encodeURIComponent(q));
       items = r.items;
@@ -168,6 +227,13 @@ export async function openCompose(opts = {}) {
   try {
     if (opts.draftId) {
       draft = (await api('/api/drafts/' + opts.draftId)).draft;
+      if (draft.status === 'scheduled') {
+        // Bearbeiten nur ungeplant – sonst könnte der Versand mitten in der Änderung starten
+        const r = await post(`/api/drafts/${draft.id}/unschedule`);
+        draft = r.draft;
+        applyCounts(r);
+        toast('Geplanter Versand aufgehoben. Zum erneuten Planen „Später senden“ wählen.', 'info', 6000);
+      }
     } else {
       const body = {};
       if (opts.mode) { body.mode = opts.mode; body.ref_message_id = opts.refId; }
@@ -230,22 +296,45 @@ function buildCompose(shell, draft) {
 
   // Signatur als eigener Block unter dem Text – so bleibt ihr Layout (Tabellen, Logo) unangetastet
   let sigHtml = draft.signature_html || '';
+  let sigId = draft.signature_id || null;
   let sigRemoved = false;
   const sigWrap = h('div', { class: 'compose-sig' });
+  const sigFor = (accId) => sigCache.get(accId)?.items || [];
+  const defaultSig = (accId) => {
+    const c = sigCache.get(accId);
+    if (!c) return null;
+    const want = draft.ref_mode ? c.sig_reply_id : c.sig_new_id;
+    return c.items.find((x) => x.id === want) || null;
+  };
+  const useSig = (sg) => { sigId = sg ? sg.id : null; sigHtml = sg ? sg.html : ''; sigRemoved = !sg; drawSig(); markDirty(); };
   const drawSig = () => {
-    const acc = accountById(fromValue().account_id);
+    const accId = fromValue().account_id;
+    const list = sigFor(accId);
+    const current = list.find((x) => x.id === sigId);
+    const delimiter = current ? current.delimiter : true;
+    const select = list.length > 1 || (list.length === 1 && !sigHtml) ? h('select', { class: 'sig-select', title: 'Signatur wählen', onchange: (e) => useSig(list.find((x) => x.id === Number(e.target.value)) || null) },
+      h('option', { value: '', selected: !sigHtml }, 'Keine Signatur'),
+      list.map((x) => h('option', { value: x.id, selected: sigHtml && x.id === sigId }, x.name))) : null;
     if (sigHtml) {
       const content = h('div', { class: 'compose-sig-content' });
       content.innerHTML = sigHtml; // serverseitig bereinigt (HtmlSanitizer)
       mount(sigWrap,
         h('div', { class: 'compose-sig-head' },
-          h('span', { class: 'muted small' }, '-- Signatur'),
-          h('button', { type: 'button', class: 'link-btn small', title: 'Signatur aus dieser Nachricht entfernen', onclick: () => { sigHtml = ''; sigRemoved = true; drawSig(); markDirty(); } }, 'Entfernen')),
+          select || h('span', { class: 'muted small' }, 'Signatur'),
+          h('button', { type: 'button', class: 'link-btn small', title: 'Signatur aus dieser Nachricht entfernen', onclick: () => useSig(null) }, 'Entfernen')),
+        delimiter ? h('div', { class: 'compose-sig-delim muted' }, '-- ') : null,
         content);
-    } else if (acc?.signature_html) {
-      mount(sigWrap, h('button', { type: 'button', class: 'link-btn small', onclick: () => { sigHtml = acc.signature_html; sigRemoved = false; drawSig(); markDirty(); } }, '+ Signatur einfügen'));
+    } else if (select) {
+      mount(sigWrap, h('div', { class: 'compose-sig-head' }, select));
+    } else if (list.length === 1) {
+      mount(sigWrap, h('button', { type: 'button', class: 'link-btn small', onclick: () => useSig(list[0]) }, '+ Signatur einfügen'));
     } else {
       mount(sigWrap);
+    }
+  };
+  const loadSigs = async (accId) => {
+    if (!sigCache.has(accId)) {
+      try { sigCache.set(accId, await api(`/api/accounts/${accId}/signatures`)); } catch { sigCache.set(accId, { items: [], sig_new_id: null, sig_reply_id: null }); }
     }
   };
 
@@ -279,7 +368,17 @@ function buildCompose(shell, draft) {
 
   const aiBtn = h('button', { class: 'btn btn-ghost ai-rewrite-btn', title: 'Mit Claude umformulieren', onmousedown: (e) => e.preventDefault(), onclick: (e) => aiMenu(e.currentTarget) }, icon('sparkles', 16), h('span', { class: 'hide-narrow' }, 'Umformulieren'));
   const aiUndo = h('div', { class: 'banner banner-ai ai-undo', hidden: true });
-  const sendBtn = h('button', { class: 'btn btn-primary', onclick: () => send() }, icon('send', 16), isAi && pending ? 'Freigeben & senden' : 'Senden');
+  const sendBtn = h('button', { class: 'btn btn-primary split-main', onclick: () => send() }, icon('send', 16), isAi && pending ? 'Freigeben & senden' : 'Senden');
+  const laterBtn = h('button', { class: 'btn btn-primary split-more', title: 'Später senden …', 'aria-label': 'Später senden', onclick: (e) => laterMenu(e.currentTarget) }, icon('down', 16));
+  let followupAt = draft.followup_at || null;
+  const followChip = h('span', { class: 'followup-chip', hidden: true });
+  const drawFollow = () => {
+    followChip.hidden = !followupAt;
+    if (followupAt) mount(followChip, icon('bell', 13), 'Erinnern ', formatWhen(followupAt), ' ohne Antwort',
+      h('button', { type: 'button', title: 'Keine Erinnerung', onclick: () => { followupAt = null; drawFollow(); markDirty(); } }, '×'));
+  };
+  const followBtn = h('button', { class: 'icon-btn', title: 'Erinnern, falls keine Antwort kommt', onmousedown: (e) => e.preventDefault(), onclick: (e) => followMenu(e.currentTarget) }, icon('bell'));
+  const snippetBtn = h('button', { class: 'icon-btn', title: 'Textbaustein einfügen (oder #kürzel + Tab)', onmousedown: (e) => e.preventDefault(), onclick: (e) => snippetMenu(e.currentTarget) }, icon('snippet'));
   const header = h('div', { class: 'compose-head' },
     h('strong', null, draft.ref_mode === 'forward' ? 'Weiterleiten' : draft.ref_mode ? 'Antworten' : 'Neue Nachricht'),
     h('div', { class: 'spacer' }),
@@ -299,9 +398,12 @@ function buildCompose(shell, draft) {
       attList,
       quoteBox),
     h('div', { class: 'compose-foot' },
-      sendBtn,
+      h('div', { class: 'split-btn' }, sendBtn, laterBtn),
       h('button', { class: 'icon-btn', title: 'Datei anhängen', onclick: () => fileInput.click() }, icon('paperclip')),
+      snippetBtn,
+      followBtn,
       aiBtn,
+      followChip,
       fileInput,
       status,
       h('div', { class: 'spacer' }),
@@ -399,7 +501,9 @@ function buildCompose(shell, draft) {
     subject: subject.value,
     body_html: editorHtml(quill),
     signature_html: sigHtml,
+    signature_id: sigHtml ? sigId : null,
     include_quote: includeQuote,
+    followup_at: followupAt,
   });
 
   const save = async (final = false) => {
@@ -419,13 +523,21 @@ function buildCompose(shell, draft) {
   function markDirty() { dirty = true; status.textContent = ''; autosave(); }
   [to, cc, bcc].forEach((r) => r.onChange(markDirty));
   subject.addEventListener('input', markDirty);
-  from.addEventListener('change', () => {
-    // Anderes Konto → dessen Signatur, solange sie nicht bewusst entfernt wurde
-    if (!sigRemoved) sigHtml = accountById(fromValue().account_id)?.signature_html || '';
+  from.addEventListener('change', async () => {
+    // Anderes Konto → dessen Standard-Signatur, solange sie nicht bewusst entfernt wurde
+    const accId = fromValue().account_id;
+    await loadSigs(accId);
+    if (!sigRemoved) { const sg = defaultSig(accId); sigId = sg ? sg.id : null; sigHtml = sg ? sg.html : ''; }
     drawSig();
     markDirty();
   });
   drawSig();
+  drawFollow();
+  loadSigs(draft.account_id).then(() => {
+    // Ältere Entwürfe ohne gespeicherte Signatur-ID: passende Signatur am Inhalt erkennen
+    if (sigHtml && !sigId) sigId = sigFor(draft.account_id).find((x) => x.html === sigHtml)?.id || null;
+    drawSig();
+  });
 
   const isEmpty = () => {
     const c = collect(true);
@@ -472,10 +584,28 @@ function buildCompose(shell, draft) {
     const data = collect(true);
     if (!data.to.length && !data.cc.length && !data.bcc.length) { toast('Bitte mindestens einen Empfänger angeben.', 'error'); to.focus(); return; }
     if (!data.subject.trim() && !(await confirmDialog('Ohne Betreff senden?', 'Die Nachricht hat keinen Betreff.', { okLabel: 'Trotzdem senden' }))) return;
+    if (!(draft.attachments || []).length && mentionsAttachment(quill)
+      && !(await confirmDialog('Anhang vergessen?', 'Im Text ist von einem Anhang die Rede, es ist aber keine Datei angehängt.', { okLabel: 'Ohne Anhang senden' }))) { return; }
     if (isAi && pending && !(await confirmDialog('Freigeben und senden?', `Die von der KI vorbereitete Nachricht wird jetzt an ${data.to.concat(data.cc, data.bcc).map(addrText).join(', ')} gesendet.`, { okLabel: 'Senden' }))) return;
     sendBtn.disabled = true;
     status.textContent = 'Wird gesendet …';
     if (saving) await saving.catch(() => {});
+    const undoSec = Number(state.settings.undo_send_seconds || 0);
+    if (undoSec > 0) {
+      try {
+        const r = await post(`/api/drafts/${draft.id}/schedule`, { draft: data, delay: undoSec });
+        closed = true;
+        dirty = false;
+        applyCounts(r);
+        teardown();
+        undoSendToast(draft.id, undoSec);
+      } catch (e) {
+        sendBtn.disabled = false;
+        status.textContent = '';
+        errorToast(e);
+      }
+      return;
+    }
     try {
       const r = await post(`/api/drafts/${draft.id}/send`, { draft: data });
       closed = true;
@@ -489,6 +619,83 @@ function buildCompose(shell, draft) {
       errorToast(e);
     }
   }
+  async function scheduleAt(date) {
+    const data = collect(true);
+    if (!data.to.length && !data.cc.length && !data.bcc.length) { toast('Bitte mindestens einen Empfänger angeben.', 'error'); to.focus(); return; }
+    if (!(draft.attachments || []).length && mentionsAttachment(quill)
+      && !(await confirmDialog('Anhang vergessen?', 'Im Text ist von einem Anhang die Rede, es ist aber keine Datei angehängt.', { okLabel: 'Ohne Anhang planen' }))) return;
+    if (isAi && pending && !(await confirmDialog('Freigeben und planen?', `Die von der KI vorbereitete Nachricht wird ${formatWhen(date.toISOString())} an ${data.to.concat(data.cc, data.bcc).map(addrText).join(', ')} gesendet.`, { okLabel: 'Planen' }))) return;
+    if (saving) await saving.catch(() => {});
+    try {
+      const r = await post(`/api/drafts/${draft.id}/schedule`, { draft: data, send_at: date.toISOString() });
+      closed = true;
+      dirty = false;
+      applyCounts(r);
+      toast(`Wird ${formatWhen(r.send_at)} gesendet. Unter „Entwürfe“ lässt sich das ändern.`, 'success', 5000);
+      teardown();
+    } catch (e) { errorToast(e); }
+  }
+  function laterMenu(anchor) {
+    popupMenu(anchor, [
+      { note: 'Später senden – auch wenn der Browser dann geschlossen ist (dafür muss der Cronjob eingerichtet sein).' },
+      ...timePresets('send').map((p) => ({ label: p.label, icon: 'clock', onclick: () => scheduleAt(p.date) })),
+      '-',
+      { label: 'Zeitpunkt wählen …', icon: 'clock', onclick: async () => { const d = await pickDateTime('Später senden', { label: 'Senden am' }); if (d) scheduleAt(d); } },
+    ]);
+  }
+  function followMenu(anchor) {
+    popupMenu(anchor, [
+      { note: 'Kommt bis dahin keine Antwort, erscheint die gesendete Nachricht wieder oben im Posteingang.' },
+      ...timePresets('followup').map((p) => ({ label: p.label, icon: 'bell', onclick: () => { followupAt = p.date.toISOString(); drawFollow(); markDirty(); } })),
+      { label: 'Zeitpunkt wählen …', icon: 'clock', onclick: async () => {
+        const d = await pickDateTime('Erinnern, falls keine Antwort', { label: 'Erinnern am', initial: followupAt ? new Date(followupAt) : null });
+        if (d) { followupAt = d.toISOString(); drawFollow(); markDirty(); }
+      } },
+      followupAt ? { label: 'Keine Erinnerung', icon: 'close', onclick: () => { followupAt = null; drawFollow(); markDirty(); } } : null,
+    ]);
+  }
+  async function snippetMenu(anchor) {
+    if (!quill) return;
+    const sel = quill.getSelection() || lastSel;
+    const items = await loadSnippets();
+    popupMenu(anchor, [
+      ...(items.length ? items.map((sn) => ({ label: sn.name + (sn.shortcut ? '  #' + sn.shortcut : ''), icon: 'snippet', onclick: () => insertSnippet(sn, sel) }))
+        : [{ note: 'Noch keine Textbausteine angelegt.' }]),
+      '-',
+      { label: 'Textbausteine verwalten …', icon: 'settings', onclick: () => close(true).then(() => { location.hash = '#/settings/snippets'; }) },
+    ]);
+  }
+  function insertSnippet(sn, sel, replaceLen = 0) {
+    const first = collect().to[0] || {};
+    const full = (first.name || '').trim();
+    const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const html = sn.body_html
+      .replace(/\{vorname\}/gi, esc(full.split(/\s+/)[0] || ''))
+      .replace(/\{name\}/gi, esc(full))
+      .replace(/\{datum\}/gi, new Date().toLocaleDateString('de-DE'));
+    const index = sel ? sel.index : Math.max(0, quill.getLength() - 1);
+    if (replaceLen) quill.deleteText(index - replaceLen, replaceLen, 'user');
+    const at = index - replaceLen;
+    quill.clipboard.dangerouslyPasteHTML(at, html, 'user');
+    quill.focus();
+    markDirty();
+  }
+  // „#kürzel“ + Tab → Textbaustein (vor Quills eigener Tab-Taste abfangen)
+  editorBox.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Tab' || e.shiftKey || !quill) return;
+    const sel = quill.getSelection();
+    if (!sel || sel.length) return;
+    const before = quill.getText(Math.max(0, sel.index - 41), Math.min(41, sel.index));
+    const m = before.match(/(?:^|\s)#([\p{L}\p{N}_-]{1,40})$/u);
+    if (!m) return;
+    const sn = (snippetCache || []).find((x) => x.shortcut && x.shortcut === m[1].toLowerCase());
+    if (!sn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    insertSnippet(sn, sel, m[1].length + 1);
+  }, true);
+  loadSnippets();
+
   const onKey = (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); send(); }
     if (e.key === 'Escape' && !document.querySelector('.modal-backdrop')) { e.preventDefault(); close(); }
@@ -512,6 +719,11 @@ export async function renderDraftList(pane, which) {
     listEl);
   try {
     const r = await api('/api/drafts?status=' + (which === 'approvals' ? 'pending' : 'drafts'));
+    if (which !== 'approvals') {
+      const sch = await api('/api/drafts?status=scheduled');
+      sch.items.sort((x, y) => (x.send_at || '').localeCompare(y.send_at || ''));
+      r.items = [...sch.items, ...r.items];
+    }
     if (!r.items.length) {
       mount(listEl, h('div', { class: 'empty' }, icon(which === 'approvals' ? 'bot' : 'file', 40),
         h('p', null, which === 'approvals' ? 'Keine offenen Freigaben.' : 'Keine Entwürfe.')));
@@ -519,12 +731,13 @@ export async function renderDraftList(pane, which) {
     }
     mount(listEl, r.items.map((d) => {
       const acc = accountById(d.account_id);
-      return h('a', { class: 'msg-item', href: '#/' + which, onclick: (e) => { e.preventDefault(); openCompose({ draftId: d.id }); } },
+      const scheduled = d.status === 'scheduled';
+      return h('a', { class: 'msg-item' + (scheduled ? ' scheduled' : ''), href: '#/' + which, onclick: (e) => { e.preventDefault(); openCompose({ draftId: d.id }); } },
         acc ? h('span', { class: 'acc-bar', style: { background: acc.color } }) : null,
         h('div', { class: 'avatar', style: { background: d.source === 'ai' ? '#7c3aed' : '#64748b' } }, d.source === 'ai' ? icon('bot', 18) : icon('file', 18)),
         h('div', { class: 'msg-main' },
           h('div', { class: 'row1' }, h('span', { class: 'from' }, d.to.length ? 'An: ' + d.to.map(addrShort).join(', ') : '(kein Empfänger)'),
-            h('span', { class: 'date' }, formatListDate(d.updated_at))),
+            scheduled ? h('span', { class: 'date sched', title: 'Geplanter Versand' }, icon('clock', 13), ' ', formatWhen(d.send_at)) : h('span', { class: 'date' }, formatListDate(d.updated_at))),
           h('div', { class: 'row2' }, h('span', { class: 'subject' }, d.subject || '(kein Betreff)')),
           h('div', { class: 'row3' }, d.ai_note ? '🤖 ' + d.ai_note : (d.preview || ' '))));
     }));
