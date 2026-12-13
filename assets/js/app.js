@@ -315,3 +315,8 @@ function showShortcuts() {
     modal('Tastenkürzel', h('table', { class: 'table' }, h('tbody', null, rows.map(([k, l]) => h('tr', null, h('td', null, h('kbd', null, k)), h('td', null, l))))));
   });
 }
+
+// „Wie System“: wechselt das Betriebssystem zwischen hell und dunkel, die geöffnete Mail passend neu darstellen
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+  if ((state.settings?.theme || 'auto') === 'auto' && state.route?.messageId) openMessage(state.route.messageId);
+});
