@@ -1,6 +1,6 @@
-<IfModule mod_authz_core.c>
-    Require all denied
-</IfModule>
-<IfModule !mod_authz_core.c>
-    Deny from all
+# Kein Zugriff aus dem Web. Bewusst per mod_rewrite statt „Require“, weil Hoster
+# „Require“ in .htaccess oft sperren (AllowOverride ohne AuthConfig → 500).
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^ - [F]
 </IfModule>

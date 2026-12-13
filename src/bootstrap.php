@@ -16,6 +16,21 @@ if (PHP_VERSION_ID < 80100) {
     exit;
 }
 
+// Fehlende Pflicht-Erweiterungen verständlich melden statt mit einem leeren „500“ abzustürzen
+$missing = [];
+foreach (['mbstring', 'json'] as $ext) {
+    if (!extension_loaded($ext)) {
+        $missing[] = $ext;
+    }
+}
+if ($missing !== [] && PHP_SAPI !== 'cli') {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "MultiMailClient: Es fehlen PHP-Erweiterungen: " . implode(', ', $missing) . ".\n"
+        . "Bitte im Verwaltungsbereich des Hosters aktivieren (PHP-Einstellungen / Erweiterungen).";
+    exit;
+}
+
 spl_autoload_register(static function (string $class): void {
     if (strncmp($class, 'App\\', 4) !== 0) {
         return;
