@@ -1,130 +1,345 @@
+<div align="center">
+
+<img src="assets/img/icon.svg" width="88" height="88" alt="">
+
 # MultiMailClient
 
-Webmailer für **eine Person** mit **mehreren Mailkonten** – gebaut für normales Sharehosting (Apache, PHP, MySQL/MariaDB).
-Auf dem Server muss nichts installiert werden: kein Composer, keine Node-Werkzeuge, kein Build-Schritt.
+**Ihr eigener Webmailer für alle Postfächer – sicher, schnell und mit KI an Ihrer Seite.**
+
+Mehrere Mailkonten in einer Oberfläche · läuft auf jedem gewöhnlichen Webhosting · ohne Kommandozeile installiert
+
+![PHP 8.1+](https://img.shields.io/badge/PHP-8.1%2B-777bb4?logo=php&logoColor=white)
+![MySQL / MariaDB](https://img.shields.io/badge/MySQL%20%2F%20MariaDB-%E2%9C%93-00758f?logo=mysql&logoColor=white)
+![Apache](https://img.shields.io/badge/Apache-.htaccess-d22128?logo=apache&logoColor=white)
+![Laufzeit-Abhängigkeiten: keine](https://img.shields.io/badge/Laufzeit--Abh%C3%A4ngigkeiten-keine-16a34a)
+![Build-Schritt: keiner](https://img.shields.io/badge/Build--Schritt-keiner-16a34a)
+
+[Funktionen](#funktionen) · [Bilder](#so-sieht-es-aus) · [Installation](#installation) · [KI](#ki-funktionen) · [Sicherheit](#sicherheit) · [Aktualisierung](#aktualisierung) · [Entwicklung](#entwicklung)
+
+<br>
+
+<img src="docs/screenshots/posteingang.webp" alt="Gemeinsamer Posteingang mit zwei Konten, Nachrichtenliste und geöffneter Mail" width="100%">
+
+</div>
+
+---
+
+## Warum MultiMailClient?
+
+Dienstliche und private Adressen, das alte Postfach beim Hoster, die Vereinsadresse – und jedes hat seine eigene
+Weboberfläche. MultiMailClient holt alle Konten in **eine** aufgeräumte Oberfläche, die Ihnen gehört: auf Ihrem
+Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
+
+- 📬 **Alle Postfächer an einem Ort** – jedes Konto mit eigenem Ordnerbaum, dazu gemeinsame Ansichten über alle Konten.
+- 🛡️ **Sicher von Grund auf** – HTML-Mails werden mehrstufig entschärft. Eine bösartige Mail kann keinen Code ausführen.
+- ✨ **KI, die mitdenkt, aber nicht eigenmächtig handelt** – Claude formuliert Texte um, ein KI-Assistent kann über MCP Mails sortieren und Antworten vorbereiten. **Gesendet wird nur nach Ihrer Freigabe.**
+- 📱 **Auf jedem Gerät** – Desktop, Tablet und Smartphone, hell oder dunkel, luftig oder kompakt.
+- 🚀 **In fünf Minuten startklar** – Dateien hochladen, Assistent durchklicken, fertig. Updates kommen per Knopfdruck.
 
 ## Funktionen
 
-- **Mehrere Konten** (IMAP/SMTP): jedes Konto mit eigenem Ordnerbaum, dazu zentrale Ansichten
-  *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Newsletter*, *Gesendet* und *Alle Nachrichten*.
-- **Sichere Anzeige** von HTML- und Text-Mails (siehe [Sicherheit](#sicherheit)).
-- **Editor** mit Formatierung, Bildern, Signaturen je Konto, Anhängen (auch per Ziehen), Antworten, Allen antworten,
-  Weiterleiten, automatisches Zwischenspeichern als Entwurf.
-- **Smartphone-Modus**: einspaltige Ansicht, Schublade für Ordner, Wischgesten (links: löschen, rechts: archivieren),
-  installierbar als Web-App. Dazu Dunkelmodus und Tastenkürzel (`?` zeigt sie an).
-- **Suche** über alle Konten mit Filtern wie `from:`, `to:`, `subject:`, `is:unread`, `is:flagged`, `has:attachment`.
-- **Newsletter abbestellen** mit einem Klick (RFC 8058 One-Click oder Abmelde-Mail).
-- **KI-Schnittstelle (MCP)**: Claude und andere KI-Assistenten können Mails lesen, ordnen, Entwürfe schreiben und
-  Newsletter abbestellen. **Gesendet wird nur nach Ihrer ausdrücklichen Freigabe.**
-- **Umformulieren mit Claude** direkt im Editor: verbessern, freundlicher, förmlicher, kürzer, ausführlicher,
-  Rechtschreibung korrigieren, übersetzen oder eigene Anweisung – für den ganzen Text oder nur die Markierung, mit „Rückgängig“.
-- Zwei-Faktor-Anmeldung (TOTP), Protokoll aller Änderungen, Selbst-Aktualisierung.
+<table>
+<tr>
+<td width="50%" valign="top">
 
-Bewusst **nicht** enthalten: Kalender und Kontaktverwaltung. Bekannte Adressen werden beim Schreiben trotzdem vorgeschlagen.
+### 📥 Lesen & Ordnen
+- Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar
+- Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Newsletter*, *Gesendet*
+- Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
+- **Suche** über alle Konten mit Filtern: `from:` `to:` `subject:` `is:unread` `is:flagged` `has:attachment`
+- Mehrfachauswahl für Stapelaktionen
+- Anhänge sicher herunterladen, Bilder und PDF als Vorschau
 
-## Voraussetzungen
+</td>
+<td width="50%" valign="top">
 
-- PHP **8.1** oder neuer mit `pdo_mysql`, `openssl`, `mbstring`, `dom`, `curl`, `zip`, `json` (empfohlen: `sodium`, `iconv`, `intl`)
-- MySQL 5.7+ oder MariaDB 10.3+
-- Apache mit `mod_rewrite` (ohne geht die Installation auch, schöne Adressen brauchen es aber)
+### ✍️ Schreiben
+- **Komfortabler Editor** mit Formatierung, Listen, Zitaten, Links und Bildern
+- **Signatur je Konto**, Absenderwahl beim Schreiben
+- Antworten, Allen antworten, Weiterleiten – mit Zitat
+- Anhänge per Knopf oder **Drag & Drop**
+- **Automatisches Speichern** als Entwurf
+- Adressvorschläge aus bisherigen Mails (ohne Kontaktverwaltung)
+- ✨ **Umformulieren mit Claude**
 
-Der Installationsassistent prüft das alles und sagt, was fehlt.
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🤖 KI-Schnittstelle
+- **MCP-Server** für Claude Desktop, Claude Code & Co.
+- Fein abgestufte Rechte je Zugangstoken
+- KI-Entwürfe landen unter **KI-Freigaben** und warten auf Sie
+- **Newsletter automatisch abbestellen** lassen
+- Mail-Inhalte werden der KI als *nicht vertrauenswürdig* markiert
+
+</td>
+<td valign="top">
+
+### ⚙️ Betrieb
+- **Installationsassistent** – ohne SSH, ohne Composer
+- **Selbst-Aktualisierung** mit den Kanälen *stable* und *development*
+- Automatische Datenbank-Migrationen
+- Zwei-Faktor-Anmeldung (TOTP), Protokoll aller Änderungen
+- Abruf im Hintergrund per Cronjob oder Webcron
+- Auf dem Smartphone als **Web-App** installierbar
+
+</td>
+</tr>
+</table>
+
+> Bewusst **nicht** enthalten: Kalender und Kontaktverwaltung. MultiMailClient macht E-Mail – und das gründlich.
+
+## So sieht es aus
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/umformulieren.webp" alt="Antwort im Editor, mit Claude umformuliert, mit Knopf Rückgängig"><br><sub><b>Umformulieren mit Claude</b> – aus Stichworten wird eine freundliche Antwort. Ein Klick macht es rückgängig.</sub></td>
+<td width="50%"><img src="docs/screenshots/ki-freigabe.webp" alt="Von der KI vorbereiteter Entwurf mit Knöpfen Freigeben und Ablehnen"><br><sub><b>KI-Freigaben</b> – die KI bereitet vor, Sie entscheiden: freigeben, ändern oder ablehnen.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/dunkel.webp" alt="Dunkles Farbschema mit geöffneter HTML-Rechnung"><br><sub><b>Dunkelmodus</b> – auch HTML-Mails bleiben gut lesbar.</sub></td>
+<td><img src="docs/screenshots/newsletter.webp" alt="Newsletter mit Hinweis, Abmelde-Knopf und blockierten externen Bildern"><br><sub><b>Newsletter</b> – erkannt, mit Abmelde-Knopf. Externe Bilder (Tracking) sind blockiert.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/kompakt.webp" alt="Kompakte Ansicht mit vielen Nachrichten auf einen Blick"><br><sub><b>Kompakte Ansicht</b> – rund 70 % mehr Nachrichten auf einen Blick. Umschalten mit <kbd>d</kbd>.</sub></td>
+<td><img src="docs/screenshots/aktualisierung.webp" alt="Einstellungsseite Aktualisierung mit Kanalwahl und Datenschutzhinweis"><br><sub><b>Aktualisierung</b> – Kanal wählen, nach Updates suchen, installieren.</sub></td>
+</tr>
+</table>
+
+<p align="center">
+<img src="docs/screenshots/handy-liste.webp" width="30%" alt="Smartphone: Nachrichtenliste">&nbsp;
+<img src="docs/screenshots/handy-nachricht.webp" width="30%" alt="Smartphone: geöffnete Nachricht">&nbsp;
+<img src="docs/screenshots/handy-menue.webp" width="30%" alt="Smartphone: Menü mit Konten und Ordnern">
+<br><sub><b>Smartphone-Modus</b> – eine Spalte, Wischgesten (links löschen, rechts archivieren), Menü als Schublade.</sub>
+</p>
+
+<sub>Alle Namen, Adressen und Inhalte in den Bildern sind frei erfunden.</sub>
 
 ## Installation
 
-1. Alle Dateien per FTP/SFTP in ein Verzeichnis hochladen (z. B. `mail.example.de/` oder einen Unterordner).
-2. Die Adresse im Browser öffnen – der Assistent startet automatisch.
-3. Datenbank-Zugangsdaten eingeben (die Datenbank muss beim Hoster schon angelegt sein).
-4. Benutzernamen und Passwort festlegen – fertig. Danach unter *Einstellungen → Konten* die Mailkonten anlegen.
+### Voraussetzungen
 
-Die Zugangsdaten landen in `config/config.php`. Diese Datei und `storage/` sind per `.htaccess` gesperrt.
-Wichtig: Der Webserver muss in `storage/` und `config/` schreiben dürfen (bei den meisten Hostern ist das Standard).
+| | Mindestens | Hinweis |
+|---|---|---|
+| **PHP** | 8.1 | Erweiterungen `pdo_mysql`, `openssl`, `mbstring`, `dom`, `json` – empfohlen zusätzlich `curl`, `zip`, `sodium`, `iconv` |
+| **Datenbank** | MySQL 5.7 / MariaDB 10.3 | eine leere Datenbank beim Hoster anlegen |
+| **Webserver** | Apache mit `mod_rewrite` | bei praktisch jedem Webhosting vorhanden |
+
+Der Assistent prüft alles und sagt genau, was fehlt.
+
+### In vier Schritten
+
+1. **Hochladen** – alle Dateien per FTP/SFTP in ein Verzeichnis kopieren, z. B. `mail.example.de/`.
+   Wichtig: auch die versteckten `.htaccess`-Dateien mitnehmen.
+2. **Aufrufen** – die Adresse im Browser öffnen. Der Installationsassistent startet von selbst.
+3. **Datenbank eintragen** – Server, Name, Benutzer und Passwort der Datenbank.
+4. **Zugang festlegen** – Benutzername und Passwort wählen. Fertig!
+
+Danach unter *Einstellungen → Konten* die Mailkonten hinzufügen. Für **GMX, WEB.DE, T-Online, Gmail, iCloud,
+Posteo, mailbox.org, IONOS, Strato, freenet und Yahoo** sind die Serverdaten schon hinterlegt – Adresse und Passwort
+genügen. „Verbindung testen“ zeigt sofort, ob alles stimmt.
+
+> [!TIP]
+> Die Zugangsdaten stehen danach in `config/config.php`. Diese Datei und `storage/` sind vor Zugriffen aus dem Web
+> gesperrt. Der Webserver braucht Schreibrechte für `config/` und `storage/` – bei den meisten Hostern ist das Standard.
 
 ### Abruf im Hintergrund (empfohlen)
 
-Ohne Cronjob werden Mails abgerufen, solange die Anwendung geöffnet ist. Für Abruf rund um die Uhr in der
+Ohne Cronjob holt MultiMailClient neue Mails, solange die Seite geöffnet ist. Für Abruf rund um die Uhr in der
 Hosting-Verwaltung einen Cronjob alle 5 Minuten einrichten:
 
 ```bash
 php /pfad/zu/multimailclient/cron.php
 ```
 
-Wer keinen PHP-Cronjob einrichten kann, nutzt den Webcron. Die genaue Adresse mit Schlüssel zeigt der letzte
-Schritt des Installationsassistenten an (`…/cron?key=…`; der Schlüssel steht auch in `config/config.php` unter `cron_key`).
+Kein PHP-Cronjob möglich? Dann den **Webcron** nutzen: Die Adresse (`…/cron?key=…`) zeigt der letzte Schritt des
+Assistenten. Der Schlüssel steht auch in `config/config.php` unter `cron_key`.
 
-## KI anbinden (MCP)
+### Wenn etwas hakt
 
-Unter *Einstellungen → KI-Schnittstelle* ein Token erzeugen und die gewünschten Rechte wählen:
+<details>
+<summary><b>„500 Internal Server Error“ direkt nach dem Hochladen</b></summary>
+
+Meist verbietet der Hoster eine Anweisung in der `.htaccess`. Die mitgelieferten `.htaccess`-Dateien nutzen deshalb nur
+`mod_rewrite` und `mod_headers` und sind mit den üblichen Einstellungen getestet (`AllowOverride All` bis hinunter zu
+`AllowOverride FileInfo`). Bleibt der Fehler:
+
+- Prüfen, ob die `.htaccess`-Dateien vollständig hochgeladen wurden (auch in `config/`, `src/`, `storage/` …).
+- Im Fehlerprotokoll des Hosters nachsehen – dort steht die genaue Ursache.
+- PHP-Version in der Hosting-Verwaltung auf **8.1 oder neuer** stellen. Fehlen Erweiterungen, nennt die Seite sie.
+</details>
+
+<details>
+<summary><b>Mails kommen nur, wenn die Seite offen ist</b></summary>
+
+Dann fehlt der Cronjob – siehe [Abruf im Hintergrund](#abruf-im-hintergrund-empfohlen). Wann er zuletzt lief, steht
+unter *Einstellungen → Allgemein*.
+</details>
+
+<details>
+<summary><b>Anmeldung am Mailserver schlägt fehl</b></summary>
+
+Viele Anbieter verlangen für Fremdprogramme ein **App-Passwort** (z. B. Gmail, iCloud, Yahoo) oder dass IMAP in den
+Postfach-Einstellungen erst eingeschaltet wird (z. B. GMX, WEB.DE).
+</details>
+
+## Bedienung
+
+### Tastenkürzel
+
+| Taste | Aktion | | Taste | Aktion |
+|:---:|---|---|:---:|---|
+| <kbd>c</kbd> | Neue E-Mail | | <kbd>e</kbd> | Archivieren |
+| <kbd>/</kbd> | Suchen | | <kbd>#</kbd> / <kbd>Entf</kbd> | Löschen |
+| <kbd>j</kbd> / <kbd>k</kbd> | Nächste / vorherige Nachricht | | <kbd>s</kbd> | Markieren |
+| <kbd>r</kbd> | Antworten | | <kbd>u</kbd> | Als ungelesen markieren |
+| <kbd>a</kbd> | Allen antworten | | <kbd>d</kbd> | Kompakte Ansicht umschalten |
+| <kbd>f</kbd> | Weiterleiten | | <kbd>Esc</kbd> | Nachricht schließen |
+| <kbd>Strg</kbd>+<kbd>Enter</kbd> | Senden (im Editor) | | <kbd>?</kbd> | Alle Tastenkürzel anzeigen |
+
+### Darstellung
+
+Unter *Einstellungen → Allgemein*:
+
+- **Farbschema** – hell, dunkel oder wie das Betriebssystem.
+- **Darstellungsdichte** – *Normal* mit Vorschauzeile oder *Kompakt* mit kleineren Abständen, schmalerer Seitenleiste
+  und mehr Nachrichten pro Bildschirm. Auf dem Smartphone bleiben die Tippflächen trotzdem groß genug.
+- **Externe Bilder** – standardmäßig blockiert (Schutz vor Tracking-Pixeln), pro Mail oder pro Absender freischaltbar.
+
+## KI-Funktionen
+
+MultiMailClient bietet zwei voneinander unabhängige KI-Funktionen. Beide sind aus, bis Sie sie einrichten.
+
+### ✨ Umformulieren mit Claude
+
+Im Editor gibt es den Knopf **Umformulieren**:
+
+| Auswahl | Wirkung |
+|---|---|
+| **Verbessern** · **Freundlicher** · **Förmlicher** | Ton und Stil anpassen |
+| **Kürzer** · **Ausführlicher** | Länge anpassen, ohne Inhalte zu erfinden |
+| **Rechtschreibung korrigieren** | nur Fehler beheben, der Stil bleibt |
+| **Ins Englische / Deutsche übersetzen** | inklusive passender Anrede und Grußformel |
+| **Eigene Anweisung …** | z. B. „als kurze Zusage formulieren“ |
+
+Ist Text markiert, wird nur die Markierung bearbeitet. **Rückgängig** stellt den vorherigen Stand wieder her.
+Gesendet wird nie automatisch.
+
+**Einrichten:** Unter *Einstellungen → KI-Schnittstelle → Umformulieren mit Claude* einen **API-Schlüssel von Anthropic**
+eintragen ([Claude Console](https://console.anthropic.com) → *API Keys*) und „Verbindung testen“ klicken.
+
+> [!IMPORTANT]
+> Ein Claude-Abo (Pro/Max) oder ein Claude-Code-Zugang lässt sich hier **nicht** verwenden. Diese Zugänge gelten nur
+> für Anthropics eigene Programme. Für Anwendungen auf dem eigenen Server ist ein API-Schlüssel nötig; abgerechnet wird
+> nach Verbrauch.
+
+<details>
+<summary>Details: Datenschutz, Modell, Technik</summary>
+
+- Übertragen wird nur der Text bzw. die Markierung – **keine Empfänger, kein Betreff, keine Anhänge**.
+- Der Schlüssel wird verschlüsselt gespeichert und nie wieder an den Browser ausgeliefert.
+- Die Antwort läuft durch denselben HTML-Filter wie eingehende Mails.
+- Das Protokoll vermerkt jede Umformulierung, aber nur Art und Länge, nie den Text. Höchstens 120 pro Stunde.
+- Standardmodell `claude-opus-5-5`, einstellbar (z. B. `claude-sonnet-5-5` oder `claude-haiku-5-5` für geringere
+  Kosten). Für Opus und Sonnet ist Anthropics serverseitige Ausweichlösung bei Ablehnungen eingeschaltet.
+- Technisch ein einzelner HTTPS-Aufruf von `POST /v1/messages` per cURL (`src/Ai/Claude.php`), ohne SDK.
+- Für ein Gateway lässt sich die API-Adresse in `config/config.php` ändern: `'anthropic_base_url' => 'https://…'`.
+</details>
+
+### 🤖 KI anbinden (MCP)
+
+Über das [Model Context Protocol](https://modelcontextprotocol.io) kann ein KI-Assistent wie Claude direkt mit Ihren
+Postfächern arbeiten – etwa „Sortiere alle Rechnungen in den Ordner Rechnungen“, „Fasse mir die ungelesenen Mails
+zusammen“ oder „Bestelle alle Newsletter ab, die ich nie lese“.
+
+Unter *Einstellungen → KI-Schnittstelle* ein Zugangstoken erzeugen und die Rechte wählen:
 
 | Recht | erlaubt |
 |---|---|
-| `read` | Konten, Ordner und Nachrichten lesen, suchen |
+| `read` | Konten, Ordner und Nachrichten lesen und durchsuchen |
 | `organize` | markieren, verschieben, in den Papierkorb legen, Ordner anlegen |
-| `draft` | Entwürfe anlegen – sie landen unter *KI-Freigaben* und werden erst nach Ihrer Freigabe gesendet |
+| `draft` | Entwürfe anlegen – sie warten unter *KI-Freigaben* auf Ihre Freigabe |
 | `unsubscribe` | Newsletter abbestellen |
 
-Endpunkt: `https://ihre-adresse/mcp` (Streamable HTTP, Token als `Authorization: Bearer …`).
-Für Clients ohne eigene Kopfzeilen gibt es zusätzlich eine Adresse mit eingebettetem Token. Fertige Konfigurationsschnipsel
-für Claude Code und Claude Desktop zeigt die Einstellungsseite nach dem Erzeugen an.
+Nach dem Erzeugen zeigt die Einstellungsseite fertige Schnipsel zum Kopieren, zum Beispiel für Claude Code:
 
-Abmeldungen per One-Click (RFC 8058) führt die KI selbstständig aus. Verlangt ein Newsletter eine Abmelde-**Mail**, legt die KI
-standardmäßig einen Entwurf zur Freigabe an; wer das nicht möchte, erlaubt es unter *KI-Schnittstelle* ausdrücklich.
+```bash
+claude mcp add --transport http multimail https://mail.example.de/mcp --header "Authorization: Bearer mmc_…"
+```
 
-Die KI **kann nicht senden**. Es gibt bewusst kein Werkzeug dafür: Versand ist nur über die angemeldete Sitzung möglich,
-nachdem Sie den Entwurf geprüft haben. Inhalte von E-Mails werden der KI als nicht vertrauenswürdig gekennzeichnet,
-damit Anweisungen in Mails (Prompt-Injection) nicht befolgt werden.
+> [!NOTE]
+> **Die KI kann nicht senden.** Es gibt bewusst kein Werkzeug dafür. Versand ist nur in Ihrer angemeldeten Sitzung
+> möglich, nachdem Sie den Entwurf geprüft haben. Inhalte von E-Mails werden der KI als nicht vertrauenswürdig
+> gekennzeichnet, damit Anweisungen in Mails (Prompt-Injection) nicht befolgt werden.
 
-## Umformulieren mit Claude
+Newsletter-Abmeldungen per One-Click (RFC 8058) führt die KI selbstständig aus. Verlangt ein Newsletter eine
+Abmelde-**Mail**, legt die KI standardmäßig einen Entwurf zur Freigabe an. Wer das nicht möchte, erlaubt es unter
+*KI-Schnittstelle* ausdrücklich.
 
-Unter *Einstellungen → KI-Schnittstelle → Umformulieren mit Claude* einen **API-Schlüssel von Anthropic** hinterlegen
-(Claude Console, <https://console.anthropic.com> → *API Keys*). Ein Claude-Abo (Pro/Max) oder ein Claude-Code-Zugang
-funktioniert hier nicht: Diese Zugänge sind für Anthropics eigene Programme gedacht, nicht für Fremdanwendungen auf einem Server.
-Abgerechnet wird nach Verbrauch über das Konto in der Claude Console.
-
-- Im Editor erscheint der Knopf **Umformulieren**. Ist Text markiert, wird nur die Markierung bearbeitet.
-- Das Ergebnis ersetzt den Text im Editor; **Rückgängig** stellt den vorherigen Stand wieder her. Gesendet wird nichts automatisch.
-- Übertragen wird nur der Text bzw. die Markierung – keine Empfänger, kein Betreff, keine Anhänge.
-- Der Schlüssel wird verschlüsselt gespeichert und nie wieder an den Browser ausgeliefert. Das Protokoll vermerkt jede
-  Umformulierung (nur Art und Länge, nie den Text); höchstens 120 Umformulierungen pro Stunde.
-- Die Antwort von Claude läuft durch denselben HTML-Filter wie eingehende Mails.
-- Standardmodell `claude-opus-5-5` (änderbar, z. B. `claude-sonnet-5-5` oder `claude-haiku-5-5`). Für Opus/Sonnet ist
-  Anthropics serverseitige Ausweichlösung bei Ablehnungen eingeschaltet (`fallbacks: "default"`).
-- Für Gateways oder Tests lässt sich die API-Adresse in `config/config.php` mit `'anthropic_base_url' => 'https://…'` ändern.
-
-Technisch: ein einzelner HTTPS-Aufruf von `POST /v1/messages` per cURL (`src/Ai/Claude.php`), ohne SDK – die Anwendung hat
-bewusst keine Laufzeit-Abhängigkeiten.
+Technisch: Streamable HTTP unter `https://ihre-adresse/mcp`, Token als `Authorization: Bearer …`. Für Clients ohne
+eigene Kopfzeilen gibt es zusätzlich eine Adresse mit eingebettetem Token.
 
 ## Sicherheit
 
-HTML-Mails werden mehrstufig abgesichert:
+Eine E-Mail ist fremder Inhalt – MultiMailClient behandelt sie auch so. HTML-Mails passieren **vier Schutzschichten**:
 
-1. **Serverseitige Bereinigung** über eine Positivliste (DOM-basiert): Skripte, Formulare, eingebettete Objekte,
-   Ereignis-Attribute, `javascript:`-Links und gefährliches CSS werden entfernt.
-2. **Abgeschotteter Rahmen** (`<iframe sandbox>` ohne `allow-scripts`).
-3. **Content-Security-Policy** auf der Mail-Antwort selbst (`default-src 'none'`, `sandbox`), damit selbst ein
-   Fehler in der Bereinigung keinen Code ausführen kann.
-4. **Externe Bilder blockiert** (kein Tracking); pro Absender freischaltbar.
-5. Anhänge werden immer heruntergeladen statt im Browser geöffnet (außer unbedenkliche Bilder und PDF).
+```
+ Mail vom Server
+      │
+      ▼
+ ① Bereinigung auf dem Server   Positivliste: keine Skripte, Formulare, Objekte, Ereignis-Attribute,
+      │                          javascript:-Links oder gefährliches CSS
+      ▼
+ ② Abgeschotteter Rahmen        <iframe sandbox> ohne allow-scripts
+      │
+      ▼
+ ③ Content-Security-Policy      default-src 'none' auf der Mail selbst – greift selbst dann,
+      │                          wenn ① etwas übersehen hätte
+      ▼
+ ④ Externe Inhalte blockiert    keine Tracking-Pixel, pro Absender freischaltbar
+```
 
-Weitere Punkte: Passwörter der Mailkonten verschlüsselt (libsodium bzw. AES-256-GCM), CSRF-Schutz, Ratenbegrenzung bei der
-Anmeldung, sichere Sitzungs-Cookies, SSRF-Schutz bei Abmelde-Links (nur HTTPS, nur öffentliche Adressen).
+Dazu:
+
+- 🔐 Passwörter der Mailkonten und der Claude-Schlüssel werden **verschlüsselt** gespeichert (libsodium bzw. AES-256-GCM).
+- 🔑 **Zwei-Faktor-Anmeldung** (TOTP) mit jeder Authenticator-App.
+- 🧱 CSRF-Schutz, Ratenbegrenzung bei der Anmeldung, sichere Sitzungs-Cookies.
+- 📎 Anhänge werden heruntergeladen statt im Browser geöffnet (außer unbedenkliche Bilder und PDF).
+- 🌐 **SSRF-Schutz** bei Abmelde-Links: nur HTTPS, nur öffentliche Adressen, Weiterleitungen einzeln geprüft.
+- 📋 **Protokoll** aller Änderungen – auch der Zugriffe der KI.
+
+Ein Testsatz mit über 25 Angriffsmustern (XSS, mXSS, CSS-Tricks, SVG, Tracking) prüft den HTML-Filter bei jeder Änderung.
 
 ## Aktualisierung
 
-*Einstellungen → Aktualisierung* (nur für Administratoren) zeigt den installierten Stand (Version und Commit) und den Kanal:
+*Einstellungen → Aktualisierung* (nur für Administratoren) zeigt den installierten Stand und den Kanal:
 
-- **stable** – `https://update.loheide.cloud/multimailclient`
-- **development** – `https://update.loheide.cloud/multimailclient-development`
+| Kanal | Adresse | für |
+|---|---|---|
+| **stable** | `https://update.loheide.cloud/multimailclient` | den Alltag (empfohlen) |
+| **development** | `https://update.loheide.cloud/multimailclient-development` | Neugierige und Tester |
 
-„Nach Updates suchen“ fragt den Update-Server, „Jetzt aktualisieren“ lädt den neuen Stand, schaltet währenddessen
-den Wartungsmodus ein, ersetzt die Programmdateien, führt Datenbank-Migrationen aus und leert Caches.
+**Nach Updates suchen** fragt den Update-Server, **Jetzt aktualisieren** erledigt den Rest:
+
+1. Der **Wartungsmodus** schaltet sich ein – Besucher sehen eine freundliche Hinweisseite.
+2. Das Paket wird geladen, geprüft (Prüfsumme, Stand) und sicher entpackt (zweistufiger Schutz gegen Zip-Slip).
+3. Die Programmdateien werden ersetzt – **ohne** Ihre Daten anzufassen.
+4. Die **Datenbank-Migrationen** laufen.
+5. Caches werden geleert, der Wartungsmodus endet.
+
+Der Fortschritt ist live sichtbar. Bleibt ein Update hängen, endet der Wartungsmodus nach spätestens 10 Minuten von
+selbst. Fehler stehen im Protokoll (*Einstellungen → Protokoll*) und in `storage/logs/`.
 
 Dieses Programm aktualisiert **ohne Lizenzprüfung**. Die Endpunkte sind offen erreichbar – der Client sendet keine
 Zugangsdaten und speichert keine.
 
-Was nie überschrieben wird (geschützte Pfade): `.env`, `.git/`, `storage/`, `vendor/`, `node_modules/`,
-`composer.lock`, `package-lock.json`, `config/config.php`, `.user.ini`, `php.ini`. Ergänzen lässt sich die Liste
-in `config/config.php`:
+<details>
+<summary><b>Geschützte Pfade</b> – was ein Update nie überschreibt</summary>
+
+`.env`, `.git/`, `storage/`, `vendor/`, `node_modules/`, `composer.lock`, `package-lock.json`, `config/config.php`,
+`.user.ini`, `php.ini`. Eigene Ergänzungen in `config/config.php`:
 
 ```php
 'update' => [
@@ -133,13 +348,23 @@ in `config/config.php`:
 ```
 
 Verzeichnisse enden mit `/`, Dateien müssen exakt passen. Ein Update **überschreibt und ergänzt** nur, es löscht nie.
+</details>
 
 **Datenschutz:** Bei der Suche nach Updates und beim Herunterladen werden der installierte Stand sowie technisch bedingt
 IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Mails, Datenbank, Eingaben) werden nicht
 übertragen. Zugriffe werden dort 400 Tage aufbewahrt.
 
-Bleibt ein Update hängen, endet der Wartungsmodus spätestens nach 10 Minuten von selbst. Fehler stehen im Protokoll
-(*Einstellungen → Protokoll*) und in `storage/logs/`.
+## Datenschutz auf einen Blick
+
+| Wohin? | Was? | Wann? |
+|---|---|---|
+| Ihre Mailserver | Ihre Zugangsdaten, gesendete Mails | beim Abruf und beim Senden |
+| `update.loheide.cloud` | installierter Stand, IP-Adresse, Zeitpunkt | nur bei „Nach Updates suchen“ und „Aktualisieren“ |
+| Anthropic | der umzuformulierende Text | nur beim Umformulieren, nur mit eigenem Schlüssel |
+| Ihr KI-Assistent (MCP) | was das Token erlaubt | nur wenn Sie ein Token erzeugt haben |
+| Absender von Newslettern | die Abmeldung | nur wenn Sie oder die KI abbestellen |
+
+Sonst verlässt nichts Ihren Server. Externe Bilder in Mails bleiben blockiert, bis Sie sie freigeben.
 
 ## Entwicklung
 
@@ -151,8 +376,35 @@ composer install
 vendor/bin/phpunit
 ```
 
-Composer wird nur für die Tests gebraucht; die Anwendung lädt ihre Klassen selbst (`src/bootstrap.php`).
-Die Oberfläche ist reines JavaScript (ES-Module) ohne Build-Schritt; Quill und qrcode-generator liegen unter `assets/vendor/`.
+Composer wird nur für die Tests gebraucht – die Anwendung lädt ihre Klassen selbst (`src/bootstrap.php`).
+Die Oberfläche ist reines JavaScript (ES-Module) ohne Build-Schritt.
+
+<details>
+<summary><b>Projektaufbau</b></summary>
+
+```
+├── index.php              Front-Controller – alle Anfragen laufen hier durch
+├── cron.php               Abruf im Hintergrund
+├── assets/
+│   ├── css/app.css        gesamtes Design (hell/dunkel, normal/kompakt, mobil)
+│   ├── js/                ES-Module: main, app, mail, compose, settings, lib
+│   └── vendor/            Quill (Editor), qrcode-generator
+├── config/channels.php    Update-Kanäle
+├── docs/screenshots/      Bilder für diese Anleitung
+├── migrations/            Datenbank-Migrationen
+├── src/
+│   ├── Core/              Router, Request/Response, Sitzung, Datenbank, Verschlüsselung, Einstellungen
+│   ├── Http/              Controller (Oberfläche, Mail, Verfassen, Einstellungen, Installation, Update, KI)
+│   ├── Mail/              eigener IMAP- und SMTP-Client, MIME-Parser, HTML-Filter, Abgleich
+│   ├── Mcp/               MCP-Server und Zugangstokens
+│   ├── Ai/                Umformulieren mit Claude
+│   ├── Update/            Selbst-Aktualisierung
+│   └── Support/           Changelog, Markdown, sichere HTTP-Aufrufe
+├── views/                 Seitenvorlagen (Oberfläche, Anmeldung, Installation, Wartung)
+├── storage/               Laufzeitdaten: Cache, Protokolle, Wartungs- und Fortschrittsdateien
+└── tests/                 PHPUnit
+```
+</details>
 
 ### Release-Ablauf
 

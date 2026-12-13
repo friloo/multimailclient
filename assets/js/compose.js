@@ -399,6 +399,7 @@ function buildCompose(shell, draft) {
   async function discard() {
     if (!isEmpty() && !(await confirmDialog('Entwurf verwerfen?', 'Der Entwurf wird gelöscht.', { okLabel: 'Verwerfen', danger: true }))) return;
     closed = true;
+    dirty = false; // ausstehendes Autospeichern verwerfen – der Entwurf existiert nicht mehr
     try { await post(`/api/drafts/${draft.id}/delete`); } catch (e) { errorToast(e); }
     teardown();
     api('/api/counts').then(applyCounts).catch(() => {});
@@ -406,6 +407,7 @@ function buildCompose(shell, draft) {
   async function reject() {
     if (!(await confirmDialog('Entwurf ablehnen?', 'Die KI erhält den Status „abgelehnt“. Es wird nichts gesendet.', { okLabel: 'Ablehnen', danger: true }))) return;
     closed = true;
+    dirty = false; // ausstehendes Autospeichern verwerfen – der Entwurf existiert nicht mehr
     try { applyCounts(await post(`/api/drafts/${draft.id}/reject`)); toast('Entwurf abgelehnt.', 'info'); } catch (e) { errorToast(e); }
     teardown();
   }
@@ -420,6 +422,7 @@ function buildCompose(shell, draft) {
     try {
       const r = await post(`/api/drafts/${draft.id}/send`, { draft: data });
       closed = true;
+      dirty = false; // ausstehendes Autospeichern verwerfen – der Entwurf existiert nicht mehr
       applyCounts(r);
       toast(r.warning || 'Nachricht gesendet.', r.warning ? 'info' : 'success', r.warning ? 8000 : 3000);
       teardown();

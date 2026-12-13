@@ -109,8 +109,12 @@ final class MimeParserTest extends TestCase
 
     public function testTextToHtml(): void
     {
-        $this->assertSame('<p>Hallo,</p><p>anbei &lt;b&gt;x&lt;/b&gt;<br>Zeile 2</p>', \App\Mail\TextToHtml::convert("Hallo,\r\n\r\nanbei <b>x</b>\nZeile 2\n"));
+        $this->assertSame('<p>Hallo,</p><p><br></p><p>anbei &lt;b&gt;x&lt;/b&gt;<br>Zeile 2</p>', \App\Mail\TextToHtml::convert("Hallo,\r\n\r\nanbei <b>x</b>\nZeile 2\n"));
         $this->assertSame('', \App\Mail\TextToHtml::convert("  \n "));
+        $s = [\App\Mail\TextToHtml::class, 'spaceParagraphs'];
+        $this->assertSame('<p>a</p><p><br></p><p>b</p>', $s('<p>a</p><p>b</p>'));
+        $this->assertSame('<p>a</p><p><br></p><p>b</p>', $s('<p>a</p><p><br></p><p>b</p>'), 'vorhandene Leerzeile nicht verdoppeln');
+        $this->assertSame('<p>a</p><ul><li>x</li></ul><p>b</p>', $s('<p>a</p><ul><li>x</li></ul><p>b</p>'));
     }
 
     public function testBuilderRoundTrip(): void

@@ -93,7 +93,7 @@ TXT;
             $out = TextToHtml::convert($out);
         }
         $clean = (new HtmlSanitizer())->sanitize($out, ['allow_remote' => false]);
-        $html = trim($clean['html']);
+        $html = TextToHtml::spaceParagraphs(trim($clean['html']));
         if ($html === '') {
             throw new AiException('Claude hat keinen verwendbaren Text geliefert.');
         }

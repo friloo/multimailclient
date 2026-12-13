@@ -132,7 +132,7 @@ final class ClaudeRewriteTest extends TestCase
 
     public function testPlainTextOutputBecomesParagraphs(): void
     {
-        self::assertSame('<p>Hallo &lt;Welt&gt;</p><p>Gruß</p>', Rewriter::cleanOutput("Hallo <Welt>\n\nGruß"));
+        self::assertSame('<p>Hallo &lt;Welt&gt;</p><p><br></p><p>Gruß</p>', Rewriter::cleanOutput("Hallo <Welt>\n\nGruß"));
     }
 
     public function testCustomAndPresetValidation(): void
