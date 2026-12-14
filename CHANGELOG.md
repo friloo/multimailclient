@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.2.2
+
+- Verfassen-Fenster neu gestaltet: Formatierungsleiste als abgerundete Leiste, ruhigere Felder, Betreff als Fenstertitel
+- Im Dunkelmodus war ein heller Rahmen um das Textfeld – entfernt
+- Am PC: angedockt etwas breiter (720 px), „Groß in der Mitte“ bis 1280 px breit mit abgedunkeltem Hintergrund; die Wahl wird gemerkt
+- Auf dem Handy: Formatierung über den Knopf „T“ ein- und ausblenden (als eine waagerecht scrollbare Zeile), Verwerfen oben neben Schließen
+
 ## 1.2.1
 
 - Wischgesten auf dem Smartphone überarbeitet: nach links löschen, nach rechts markieren (bzw. Markierung entfernen). Die Richtung steht nach den ersten Millimetern fest, Scrollen löst nichts mehr aus; hinter der Nachricht zeigt eine Farbfläche, was passiert, und ein kurzer schneller Wisch genügt

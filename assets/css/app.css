@@ -305,11 +305,12 @@ body.app { overflow: hidden; }
 
 /* ---------------------------------------------------------------- Verfassen */
 .compose {
-  position: fixed; right: 24px; bottom: 0; width: 640px; max-width: calc(100vw - 32px); height: min(680px, calc(100vh - 40px));
+  position: fixed; right: 24px; bottom: 0; width: 720px; max-width: calc(100vw - 32px); height: min(720px, calc(100vh - 40px));
   background: var(--panel); border-radius: 12px 12px 0 0; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; z-index: 50;
   border: 1px solid var(--border); border-bottom: 0;
 }
-.compose.maximized { right: 50%; transform: translateX(50%); width: min(1000px, calc(100vw - 40px)); height: calc(100vh - 40px); bottom: 20px; border-radius: 12px; border-bottom: 1px solid var(--border); }
+.compose.maximized { right: 50%; transform: translateX(50%); width: min(1280px, calc(100vw - 64px)); height: calc(100vh - 48px); bottom: 24px; border-radius: 16px; border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-lg), 0 0 0 100vmax rgba(15, 23, 42, .38); }
 .compose.drop { outline: 3px dashed var(--primary); outline-offset: -6px; }
 .compose-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .compose-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
@@ -958,4 +959,60 @@ body.lb-open { overflow: hidden; }
   .table-wrap .table td:empty { display: none; }
   .table-wrap .table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: .85em; }
   .table-wrap .table td.num { text-align: left; }
+}
+
+
+/* ---------------------------------------------------------------- Verfassen: modernes Erscheinungsbild */
+.compose { border-radius: 16px 16px 0 0; overflow: hidden; }
+.compose-head { padding: 10px 10px 10px 20px; border-bottom: 0; background: var(--panel-2); }
+.compose-title { font-size: .98em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.compose .field-row { margin: 0 20px; padding: 2px 0; border-bottom-color: var(--border); min-height: 46px; }
+.compose .field-row > label { width: 64px; font-size: .85em; }
+.compose .subject-input { font-weight: 600; }
+/* Quills Standardrahmen (#ccc) entfernen – Werkzeugleiste und Editor sind Geschwister */
+.compose .ql-toolbar.ql-snow, .compose .ql-container.ql-snow { border: 0; }
+.compose .ql-toolbar.ql-snow {
+  position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
+  margin: 10px 14px 0; padding: 4px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; flex: none;
+}
+.head-discard { display: none !important; }
+.compose .ql-toolbar.ql-snow .ql-formats { display: inline-flex; align-items: center; gap: 1px; margin: 0; padding: 0 5px; border-right: 1px solid var(--border); }
+.compose .ql-toolbar.ql-snow .ql-formats:last-child { border-right: 0; }
+.compose .ql-toolbar.ql-snow button { width: 30px; height: 30px; padding: 6px; border-radius: 8px; }
+.compose .ql-toolbar.ql-snow button:hover { background: var(--hover); }
+.compose .ql-toolbar.ql-snow button.ql-active { background: var(--primary-soft); }
+.compose .ql-toolbar.ql-snow button.ql-active .ql-stroke { stroke: var(--primary); }
+.compose .ql-toolbar.ql-snow button.ql-active .ql-fill { fill: var(--primary); }
+.compose .ql-toolbar.ql-snow .ql-picker-label { border-radius: 8px; border: 0 !important; }
+.compose .ql-toolbar.ql-snow .ql-picker-label:hover { background: var(--hover); }
+.compose .ql-toolbar.ql-snow .ql-picker-options { border-radius: 10px; box-shadow: var(--shadow); border: 1px solid var(--border) !important; padding: 4px 8px; }
+.compose .ql-container.ql-snow { font: 15.5px/1.6 var(--font); }
+.compose .ql-editor { padding: 16px 22px; }
+.compose .ql-editor.ql-blank::before { left: 22px; }
+.compose .compose-sig, .compose .compose-atts { padding-left: 20px; padding-right: 20px; }
+.compose-foot { padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); gap: 4px; }
+.compose-foot .split-btn .btn { border-radius: 999px; }
+.compose-foot .split-btn .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; padding-left: 16px; }
+.compose-foot .split-btn .split-more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding-right: 10px; }
+.compose-foot .icon-btn { border-radius: 10px; }
+.format-toggle { display: none !important; }
+.format-toggle.on { background: var(--primary-soft); color: var(--primary); }
+.compose.maximized .ql-editor { padding: 20px 28px; }
+.compose.maximized .ql-editor.ql-blank::before { left: 28px; }
+
+@media (max-width: 760px) {
+  .compose { border-radius: 0; }
+  .compose-head { padding: calc(8px + env(safe-area-inset-top)) 8px 8px 16px; }
+  .compose .field-row { margin: 0 16px; }
+  .compose .ql-toolbar.ql-snow { display: none; flex-wrap: nowrap; overflow-x: auto; margin: 8px 10px 0; scrollbar-width: none; }
+  .compose .ql-toolbar.ql-snow::-webkit-scrollbar { display: none; }
+  .compose.show-format .ql-toolbar.ql-snow { display: flex; }
+  .compose .ql-toolbar.ql-snow .ql-formats { flex: none; }
+  .compose .ql-editor { padding: 14px 16px; min-height: 40vh; }
+  .compose .ql-editor.ql-blank::before { left: 16px; }
+  .compose .compose-sig, .compose .compose-atts { padding-left: 16px; padding-right: 16px; }
+  .format-toggle { display: inline-flex !important; }
+  .head-discard { display: inline-flex !important; }
+  .foot-discard { display: none !important; }
+  .compose .ql-toolbar.ql-snow .ql-formats { padding: 0 3px; }
 }

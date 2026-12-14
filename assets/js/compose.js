@@ -388,10 +388,32 @@ function buildCompose(shell, draft) {
   };
   const followBtn = h('button', { class: 'icon-btn', title: 'Erinnern, falls keine Antwort kommt', onmousedown: (e) => e.preventDefault(), onclick: (e) => followMenu(e.currentTarget) }, icon('bell'));
   const snippetBtn = h('button', { class: 'icon-btn', title: 'Textbaustein einfügen (oder #kürzel + Tab)', onmousedown: (e) => e.preventDefault(), onclick: (e) => snippetMenu(e.currentTarget) }, icon('snippet'));
+  const baseTitle = draft.ref_mode === 'forward' ? 'Weiterleiten' : draft.ref_mode ? 'Antworten' : 'Neue Nachricht';
+  const titleEl = h('strong', { class: 'compose-title' }, draft.subject || baseTitle);
+  subject.addEventListener('input', () => { titleEl.textContent = subject.value.trim() || baseTitle; });
+  // Großes Fenster in der Mitte oder unten rechts angedockt – die Wahl bleibt gespeichert
+  const sizeBtn = h('button', { class: 'icon-btn hide-narrow', onclick: () => {
+    const big = !shell.classList.contains('maximized');
+    shell.classList.toggle('maximized', big);
+    localStorage.setItem('mmc.compose.big', big ? '1' : '0');
+    drawSize();
+  } });
+  const drawSize = () => {
+    const big = shell.classList.contains('maximized');
+    sizeBtn.title = big ? 'Unten rechts andocken' : 'Groß in der Mitte';
+    mount(sizeBtn, icon(big ? 'minimize' : 'maximize', 16));
+  };
+  if (localStorage.getItem('mmc.compose.big') === '1') shell.classList.add('maximized');
+  drawSize();
+  // Formatierungsleiste auf dem Handy nur bei Bedarf
+  const formatBtn = h('button', { class: 'icon-btn format-toggle', title: 'Formatierung', onmousedown: (e) => e.preventDefault(), onclick: () => {
+    formatBtn.classList.toggle('on', shell.classList.toggle('show-format'));
+  } }, icon('type'));
   const header = h('div', { class: 'compose-head' },
-    h('strong', null, draft.ref_mode === 'forward' ? 'Weiterleiten' : draft.ref_mode ? 'Antworten' : 'Neue Nachricht'),
+    titleEl,
     h('div', { class: 'spacer' }),
-    h('button', { class: 'icon-btn hide-narrow', title: 'Größe umschalten', onclick: () => shell.classList.toggle('maximized') }, icon('layers', 16)),
+    sizeBtn,
+    h('button', { class: 'icon-btn head-discard', title: 'Entwurf verwerfen', onclick: () => discard() }, icon('trash')),
     h('button', { class: 'icon-btn', title: 'Schließen (Entwurf bleibt erhalten)', onclick: () => close() }, icon('close')));
 
   mount(shell,
@@ -408,6 +430,7 @@ function buildCompose(shell, draft) {
       quoteBox),
     h('div', { class: 'compose-foot' },
       h('div', { class: 'split-btn' }, sendBtn, laterBtn),
+      formatBtn,
       h('button', { class: 'icon-btn', title: 'Datei anhängen', onclick: () => fileInput.click() }, icon('paperclip')),
       snippetBtn,
       followBtn,
@@ -417,7 +440,7 @@ function buildCompose(shell, draft) {
       status,
       h('div', { class: 'spacer' }),
       isAi && pending ? h('button', { class: 'btn btn-danger-outline', onclick: () => reject() }, 'Ablehnen') : null,
-      h('button', { class: 'icon-btn', title: 'Entwurf verwerfen', onclick: () => discard() }, icon('trash'))));
+      h('button', { class: 'icon-btn foot-discard', title: 'Entwurf verwerfen', onclick: () => discard() }, icon('trash'))));
 
   const quill = setupQuill(editorBox);
   if (quill) {
