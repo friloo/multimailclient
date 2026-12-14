@@ -73,6 +73,16 @@ final class AiController
         });
     }
 
+    /** Termin aus einer Mail vorschlagen – gespeichert wird erst nach Bestätigung im Termin-Dialog. */
+    public function event(Request $req): Response
+    {
+        return $this->withMail($req, 'ai.event', function (Assistant $a, array $mail) {
+            $tz = \App\Calendar\Calendar::timezone();
+            $today = (new \DateTimeImmutable('now', new \DateTimeZone($tz)))->format('l, Y-m-d');
+            return ['ok' => true] + $a->extractEvent($mail, $today, $tz);
+        });
+    }
+
     /** Tagesüberblick über ungelesene Post und anstehende Termine. */
     public function briefing(Request $req): Response
     {

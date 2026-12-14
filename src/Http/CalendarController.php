@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Calendar\Calendar;
+use App\Calendar\Reminders;
+use App\Calendar\Subscriptions;
 use App\Core\Request;
 use App\Core\Response;
 
@@ -23,6 +25,9 @@ final class CalendarController
         return Response::json([
             'items' => Calendar::range(gmdate('Y-m-d H:i:s', $from), gmdate('Y-m-d H:i:s', $to), (bool) $req->input('hidden', false)),
             'hidden_accounts' => Calendar::hiddenAccounts(),
+            'hidden_subs' => Subscriptions::hidden(),
+            'subscriptions' => array_map([Subscriptions::class, 'toPublic'], Subscriptions::all()),
+            'reminder_default' => Reminders::defaultMinutes(),
             'timezone' => Calendar::timezone(),
         ]);
     }
@@ -59,8 +64,57 @@ final class CalendarController
 
     public function accounts(Request $req): Response
     {
-        $ids = $req->input('hidden', []);
-        return Response::json(['hidden_accounts' => Calendar::setHiddenAccounts(is_array($ids) ? $ids : [])]);
+        $out = [];
+        $ids = $req->input('hidden', null);
+        if ($ids !== null) {
+            $out['hidden_accounts'] = Calendar::setHiddenAccounts(is_array($ids) ? $ids : []);
+        }
+        $subs = $req->input('hidden_subs', null);
+        if ($subs !== null) {
+            $out['hidden_subs'] = Subscriptions::setHidden(is_array($subs) ? $subs : []);
+        }
+        return Response::json($out + ['hidden_accounts' => Calendar::hiddenAccounts(), 'hidden_subs' => Subscriptions::hidden()]);
+    }
+
+    public function move(Request $req): Response
+    {
+        return Response::json(Calendar::move((int) $req->param('id'), (string) $req->input('start', ''), (string) $req->input('end', ''), (bool) $req->input('notify', false)));
+    }
+
+    public function reminder(Request $req): Response
+    {
+        return Response::json(['item' => Calendar::setReminder((int) $req->param('id'), $req->input('minutes', null))]);
+    }
+
+    public function settings(Request $req): Response
+    {
+        if ($req->method === 'POST') {
+            Reminders::saveSettings($req->all());
+        }
+        return Response::json(['reminders' => Reminders::settings(), 'subscriptions' => array_map([Subscriptions::class, 'toPublic'], Subscriptions::all())]);
+    }
+
+    public function saveSubscription(Request $req): Response
+    {
+        $id = $req->param('id') !== null ? (int) $req->param('id') : null;
+        return Response::json(['item' => Subscriptions::save($req->all(), $id)]);
+    }
+
+    public function refreshSubscription(Request $req): Response
+    {
+        $id = (int) $req->param('id');
+        Subscriptions::refresh(Subscriptions::find($id));
+        $s = Subscriptions::find($id);
+        if ($s === null) {
+            return Response::error('Abo nicht gefunden.', 404);
+        }
+        return Response::json(['item' => Subscriptions::toPublic($s)]);
+    }
+
+    public function deleteSubscription(Request $req): Response
+    {
+        Subscriptions::delete((int) $req->param('id'));
+        return Response::json(['ok' => true]);
     }
 
     public function ics(Request $req): Response

@@ -20,6 +20,10 @@ use App\Core\View;
 use App\Mail\Accounts;
 use App\Mail\Attachments;
 use App\Mail\AutoReply;
+use App\Calendar\Reminders;
+use App\Calendar\Subscriptions;
+use App\Mail\MailboxMove;
+use App\Support\Push;
 use App\Mail\Contacts;
 use App\Mail\Drafts;
 use App\Mail\Folders;
@@ -160,6 +164,22 @@ final class AppController
             'Automatische Antworten' => static function () use ($deadline) {
                 AutoReply::run($deadline);
             },
+            'Terminerinnerungen' => static function () use ($deadline) {
+                Reminders::run($deadline);
+            },
+            'Push bei neuen Mails' => static function () {
+                Push::notifyNewMail();
+            },
+            'Kalender-Abos' => static function () use ($deadline) {
+                if (microtime(true) < $deadline - 5) {
+                    Subscriptions::refreshDue($deadline - 2);
+                }
+            },
+            'Postfach-Umzug' => static function () use ($deadline) {
+                if (microtime(true) < $deadline - 5) {
+                    MailboxMove::run($deadline - 2);
+                }
+            },
             'Erinnerungen ohne Antwort' => static function () {
                 Drafts::applyFollowups();
             },
@@ -203,6 +223,7 @@ final class AppController
         return Response::json([
             'sent' => array_map(static fn ($r) => ['id' => $r['id'], 'ok' => $r['ok'], 'error' => $r['error'] ?? null], $res['sent']),
             'woken' => $res['woken'],
+            'reminders' => Reminders::takePending(),
             'counts' => self::countsData(),
         ]);
     }
@@ -224,6 +245,11 @@ final class AppController
             AutoReply::run(max($deadline, microtime(true) + 10));
         } catch (\Throwable $e) {
             Log::exception($e, 'Automatische Antworten');
+        }
+        try {
+            Push::notifyNewMail();
+        } catch (\Throwable $e) {
+            Log::exception($e, 'Push bei neuen Mails');
         }
         try {
             Drafts::cleanup();

@@ -188,6 +188,21 @@ final class Kernel
         $r->post('/api/calendar/events/{id:\d+}/hide', [$cal, 'hide']);
         $r->post('/api/calendar/events/{id:\d+}/delete', [$cal, 'delete']);
         $r->get('/calendar/events/{id:\d+}/ics', [$cal, 'ics']);
+        $r->post('/api/calendar/events/{id:\d+}/move', [$cal, 'move']);
+        $r->post('/api/calendar/events/{id:\d+}/reminder', [$cal, 'reminder']);
+        $r->get('/api/calendar/settings', [$cal, 'settings']);
+        $r->post('/api/calendar/settings', [$cal, 'settings']);
+        $r->post('/api/calendar/subscriptions', [$cal, 'saveSubscription']);
+        $r->post('/api/calendar/subscriptions/{id:\d+}', [$cal, 'saveSubscription']);
+        $r->post('/api/calendar/subscriptions/{id:\d+}/refresh', [$cal, 'refreshSubscription']);
+        $r->post('/api/calendar/subscriptions/{id:\d+}/delete', [$cal, 'deleteSubscription']);
+        $push = new \App\Http\PushController();
+        $r->get('/api/push', [$push, 'show']);
+        $r->post('/api/push/subscribe', [$push, 'subscribe']);
+        $r->post('/api/push/unsubscribe', [$push, 'unsubscribe']);
+        $r->post('/api/push/devices/{id:\d+}/delete', [$push, 'removeDevice']);
+        $r->post('/api/push/settings', [$push, 'settings']);
+        $r->post('/api/push/test', [$push, 'test']);
 
         $r->get('/api/accounts', [$settings, 'accounts']);
         $r->post('/api/accounts', [$settings, 'createAccount']);
@@ -204,6 +219,11 @@ final class Kernel
         $r->post('/api/contacts', [$settings, 'saveContact']);
         $r->post('/api/contacts/{id:\d+}', [$settings, 'saveContact']);
         $r->post('/api/contacts/{id:\d+}/hide', [$settings, 'hideContact']);
+        $r->post('/api/contacts/import', [$settings, 'importContacts']);
+        $r->get('/contacts/export.vcf', [$settings, 'exportContacts']);
+        $r->get('/api/mailbox-moves', [$settings, 'moves']);
+        $r->post('/api/mailbox-moves', [$settings, 'startMove']);
+        $r->post('/api/mailbox-moves/{id:\d+}/{action:cancel|resume|remove}', [$settings, 'moveAction']);
         $r->get('/api/snippets', [$settings, 'snippets']);
         $r->post('/api/snippets', [$settings, 'saveSnippet']);
         $r->post('/api/snippets/{id:\d+}', [$settings, 'saveSnippet']);
@@ -227,6 +247,7 @@ final class Kernel
         $r->post('/api/ai/summarize', [$ai, 'summarize']);
         $r->post('/api/ai/suggest', [$ai, 'suggest']);
         $r->post('/api/ai/translate', [$ai, 'translate']);
+        $r->post('/api/ai/event', [$ai, 'event']);
         $r->post('/api/ai/briefing', [$ai, 'briefing']);
         $r->post('/api/ai/test', [$ai, 'test']);
         $r->post('/api/security/password', [$settings, 'changePassword']);

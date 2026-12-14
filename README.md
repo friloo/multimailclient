@@ -48,17 +48,17 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
 - **Suche** über alle Konten mit Filtern: `from:` `to:` `subject:` `is:unread` `is:flagged` `has:attachment` `tag:` `has:termin` – häufige Suchen **speichern**
 - **Schlagworte** mit Farben – auf dem Mailserver gespeichert, also auch in anderen Programmen sichtbar
-- 📅 **Kalender** mit Terminen aus allen Postfächern, je Konto ausblendbar; **Einladungen** annehmen, ablehnen oder selbst verschicken
+- 📅 **Kalender** mit Terminen aus allen Postfächern, je Konto ausblendbar; **Einladungen** annehmen, ablehnen oder selbst verschicken; Termine per **Ziehen** verschieben, **Erinnerungen** und **abonnierte Kalender** (.ics)
 - 🛡️ **Phishing-Warnung** und **Absender blockieren**
 - 📎 **Anhänge-Übersicht** über alle Postfächer
 - Mehrfachauswahl für Stapelaktionen – auf Wunsch über **alle Treffer** einer Suche
 - **Verlauf** – die ganze Unterhaltung im Blick, auch die eigenen Antworten
 - **Zurückstellen** – Mail kommt zum gewählten Zeitpunkt wieder, auf Wunsch nur ohne Antwort
 - **Drucken / PDF** und Export als `.eml`
-- **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren
-- **Benachrichtigungen** bei neuen Mails, Anzahl ungelesener Mails im Tab-Titel
+- **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren; aus einer Mail per **„Immer so behandeln …“**
+- **Benachrichtigungen** bei neuen Mails – per **Web-Push** auch bei geschlossenem Browser; Anzahl ungelesener Mails im Tab-Titel
 - **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
-- ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen** und **Tagesüberblick** mit Claude
+- ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen**, **Termin aus Mail** und **Tagesüberblick** mit Claude
 - Anhänge sicher herunterladen, **PDF und Bilder in einer Vorschau** direkt über dem Postfach (mit ← → blättern)
 
 </td>
@@ -71,7 +71,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Antworten, Allen antworten, Weiterleiten – mit Zitat
 - Anhänge per Knopf oder **Drag & Drop**
 - **Automatisches Speichern** als Entwurf
-- **Adressbuch**, das sich selbst füllt – Vorschläge nach Häufigkeit
+- **Adressbuch**, das sich selbst füllt – Vorschläge nach Häufigkeit; **vCard-Import und -Export**
 - **Textbausteine** mit Kürzel (`#kürzel` + Tab) und **Vorlagen** mit Betreff und Empfängern
 - **Senden rückgängig**, **später senden** und **erinnern, falls keine Antwort kommt**
 - Rückfrage bei **vergessenem Anhang**
@@ -101,13 +101,14 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Automatische Antworten** je Postfach – verschickt per Cronjob, funktioniert mit jedem Anbieter
 - **Abwesenheitsnotiz** direkt auf dem Mailserver (Sieve)
 - **Sicherung** der Einrichtung zum Umzug (ohne Passwörter)
+- **Postfach-Umzug** – altes Postfach samt Ordnern in ein neues kopieren, im Hintergrund
 - Auf dem Smartphone als **Web-App** installierbar
 
 </td>
 </tr>
 </table>
 
-> Bewusst **nicht** enthalten: Kalender und eine ausgewachsene Kontaktverwaltung – das Adressbuch dient den Adressvorschlägen.
+> Bewusst **nicht** enthalten: eine ausgewachsene Kontaktverwaltung und CalDAV/CardDAV – das Adressbuch dient den Adressvorschlägen.
 > MultiMailClient macht E-Mail – und das gründlich.
 
 ## So sieht es aus
@@ -244,7 +245,10 @@ Unter *Einstellungen → Allgemein*:
 
 ### Filterregeln
 
-Unter *Einstellungen → Regeln* – oder direkt aus einer Mail über **⋯ → Regel für diesen Absender**.
+Unter *Einstellungen → Regeln* – oder direkt aus einer Mail über **⋯ → Immer so behandeln …**: Dort wählen Sie, ob die
+Regel für diese Adresse, die ganze Domain, den Verteiler oder den Betreff gelten soll, und was passieren soll; auf
+Wunsch wird sie gleich auf die Posteingänge angewendet. Für alles Weitere öffnet *Im Regel-Editor öffnen …* den
+vollständigen Editor.
 
 | Wenn … | dann … |
 |---|---|
@@ -266,9 +270,20 @@ neue Mails im Posteingang mit Absender und Betreff – auch wenn der Tab im Hint
 Ein Klick auf die Meldung öffnet die Mail. Die Zahl ungelesener Mails steht außerdem immer im Tab-Titel, z. B.
 „(3) MultiMailClient“.
 
+**Push – auch bei geschlossenem Browser:** Darunter lässt sich je Gerät *Push-Benachrichtigungen auf diesem Gerät*
+einschalten. Dann meldet der Server selbst neue Post und Terminerinnerungen – über den Push-Dienst des Browsers
+(Google, Mozilla, Apple oder Microsoft), sobald der Cronjob neue Mails abgerufen hat. Wählbar: alle neuen Mails im
+Posteingang, nur Mails von Absendern, denen Sie schon geschrieben haben, oder nur Erinnerungen. Newsletter und
+automatische Nachrichten werden nie gemeldet.
+
+- Der Inhalt jeder Meldung ist nach RFC 8291 **Ende-zu-Ende verschlüsselt**; der Push-Dienst sieht nur, dass etwas
+  ankommt. Der Server meldet sich mit einem eigenen Schlüssel (VAPID) an, der verschlüsselt in der Datenbank liegt.
+- Gesendet wird nur an die bekannten Push-Dienste der großen Browser. Angemeldete Geräte stehen in der Liste und lassen
+  sich einzeln abmelden; abgelaufene Anmeldungen räumt der Server selbst auf.
+
 > [!NOTE]
 > Benachrichtigungen brauchen HTTPS. Auf dem iPhone funktionieren sie nur, wenn MultiMailClient als Web-App zum
-> Home-Bildschirm hinzugefügt wurde.
+> Home-Bildschirm hinzugefügt wurde. Push braucht außerdem den Cronjob.
 
 ### Signaturen
 
@@ -316,6 +331,8 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
   `#termin` tippen, <kbd>Tab</kbd> drücken. `{vorname}`, `{name}` und `{datum}` werden dabei ausgefüllt.
 - **Vorlagen** sind Textbausteine mit Betreff und Empfängern – etwa für den monatlichen Bericht. Sie stehen im selben
   Menü; die Empfänger werden ergänzt, ein schon eingetragener Betreff wird nur nach Rückfrage ersetzt.
+- **vCard**: Kontakte aus Outlook, Thunderbird, Apple, Google oder vom Handy lassen sich als `.vcf` importieren (Namen
+  und E-Mail-Adressen) und das Adressbuch als `.vcf` exportieren.
 
 ### Kalender und Einladungen
 
@@ -333,6 +350,18 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
   Einladung, die jedes Kalenderprogramm versteht; Zu- und Absagen tragen sich selbst ein. Wer beim Bearbeiten entfernt
   wird, erhält eine Absage.
 - Ein Termin lässt sich als `.ics` herunterladen; abgesagte oder nicht benötigte Einladungen lassen sich ausblenden.
+- **Verschieben per Ziehen**: Eigene, einmalige Termine lassen sich in Woche und Tag mit der Maus auf eine andere
+  Uhrzeit oder einen anderen Tag ziehen (in Viertelstunden-Schritten); am unteren Rand gezogen ändert sich die Dauer.
+  Mit Teilnehmenden fragt MultiMailClient, ob die Änderung verschickt werden soll.
+- **Erinnerungen**: Standard für eigene Termine und Einladungen über das Zahnrad im Kalender (z. B. 15 Minuten vorher),
+  abweichend je Termin. Erinnert wird im geöffneten Programm, per Push und auf Wunsch per E-Mail an Sie selbst – vom
+  Cronjob, also auch bei geschlossenem Browser. Ganztägige Termine erinnern um 8 Uhr.
+- **Abonnierte Kalender**: Feiertage, Schulferien, Vereins- oder Teamkalender über die Adresse einer `.ics`-Datei
+  (`https://` oder `webcal://`) einbinden. Abos werden alle sechs Stunden im Hintergrund aktualisiert, sind nur lesbar,
+  haben eine eigene Farbe und lassen sich wie Konten ein- und ausblenden.
+- **Termin aus Mail**: Im Lesebereich unter der Mail (*Termin*) liest Claude Datum, Uhrzeit, Ort und Thema heraus und
+  öffnet den Termin-Dialog vorausgefüllt – gespeichert wird erst, wenn Sie *Anlegen* drücken. Ohne Claude-Schlüssel
+  öffnet sich der Dialog mit dem Betreff als Titel.
 
 ### Schlagworte, gespeicherte Suchen, Anhänge
 
@@ -385,6 +414,20 @@ beide Varianten eingeschaltet, warnt die Seite – Absender bekämen sonst zwei 
 Konten (ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen. Passwörter, API-Schlüssel,
 KI-Zugänge und Mails sind **nicht** enthalten. Auf einem neuen Server eingelesen, kommen Konten ausgeschaltet an –
 Passwort eintragen, *Konto aktiv* einschalten, fertig. Vorhandenes wird nie überschrieben.
+
+### Postfach-Umzug
+
+Neuer Anbieter, altes Postfach? Beide Konten einrichten, dann unter *Einstellungen → Konten → Postfach-Umzug* Quelle und
+Ziel wählen. MultiMailClient kopiert alle Ordner mit allen Nachrichten – samt Gelesen-Status, Markierungen,
+Schlagworten und ursprünglichem Eingangsdatum. Posteingang, Gesendet, Entwürfe, Papierkorb, Spam und Archiv werden
+den passenden Ordnern im neuen Postfach zugeordnet, fehlende Ordner angelegt.
+
+- Das **alte Postfach wird nur gelesen**, dort ändert sich nichts.
+- Der Umzug läuft in kleinen Schritten über den [Cronjob](#abruf-im-hintergrund-empfohlen) (und solange die
+  Oberfläche offen ist). Die Karte zeigt den Fortschritt je Ordner. Anhalten und Fortsetzen ist jederzeit möglich;
+  bereits Kopiertes wird nicht doppelt kopiert.
+- Übersprungen werden Nachrichten, die zum Löschen markiert sind, und einzelne Nachrichten über 40 MB. Ein Ordner, den
+  der alte Server nicht öffnen kann, wird übersprungen und gemeldet.
 
 ### Mehrere Absenderadressen (Aliase)
 
@@ -571,8 +614,10 @@ IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Ma
 |---|---|---|
 | Ihre Mailserver | Ihre Zugangsdaten, gesendete Mails | beim Abruf und beim Senden |
 | `update.loheide.cloud` | installierter Stand, IP-Adresse, Zeitpunkt | nur bei „Nach Updates suchen“ und „Aktualisieren“ |
-| Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge); beim Tagesüberblick Absender, Betreff und Vorschau ungelesener Mails sowie Ihre Termine | nur auf Knopfdruck, nur mit eigenem Schlüssel |
+| Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge, auch für „Termin aus Mail“); beim Tagesüberblick Absender, Betreff und Vorschau ungelesener Mails sowie Ihre Termine | nur auf Knopfdruck, nur mit eigenem Schlüssel |
 | Teilnehmer und Organisatoren von Terminen | Ihre Einladung bzw. Zu- oder Absage, als Mail von Ihrem Konto | nur wenn Sie einladen oder antworten |
+| Push-Dienst Ihres Browsers (Google, Mozilla, Apple, Microsoft) | Ende-zu-Ende verschlüsselte Meldung (Absender und Betreff neuer Mails, Terminerinnerungen) | nur auf Geräten, für die Sie Push eingeschaltet haben |
+| Anbieter abonnierter Kalender | Abruf der `.ics`-Datei durch Ihren Server | alle sechs Stunden, nur für eingetragene Abos |
 | Ihr KI-Assistent (MCP) | was das Token erlaubt | nur wenn Sie ein Token erzeugt haben |
 | Absender von Newslettern | die Abmeldung | nur wenn Sie oder die KI abbestellen |
 | Websites der Absender-Domains | Abruf des Website-Symbols durch Ihren Server (ohne Mailadresse) | einmal je Domain und Monat, abschaltbar |

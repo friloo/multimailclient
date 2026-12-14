@@ -21,6 +21,8 @@ const cal = {
   selected: new Date(),
   showHidden: false,
   hiddenAccounts: [],
+  hiddenSubs: [],
+  subs: [],
   items: [],
   pane: null,
   scroll: null,
@@ -46,6 +48,31 @@ const parseStart = (e) => (e.all_day ? new Date(e.occ_start + 'T00:00:00') : new
 const parseEnd = (e) => (e.all_day ? new Date(e.occ_end + 'T00:00:00') : new Date(e.occ_end));
 /** Ganztägig oder 24 Stunden und länger: gehört im Zeitraster in die Ganztagszeile. */
 const allDayLike = (e) => e.all_day || parseEnd(e) - parseStart(e) >= 86400e3;
+const subById = (id) => cal.subs.find((x) => x.id === id);
+/** Farbe eines Termins: die des Abos bzw. des Postfachs. */
+const colorOf = (e) => (e.sub_id ? subById(e.sub_id)?.color : accountById(e.account_id)?.color) || 'var(--primary)';
+const sourceName = (e) => (e.sub_id ? subById(e.sub_id)?.name : accountById(e.account_id)?.name) || '';
+
+export const REMINDERS = [['default', 'Standard'], ['-1', 'Keine'], ['0', 'Zu Beginn'], ['5', '5 Minuten vorher'], ['10', '10 Minuten vorher'],
+  ['15', '15 Minuten vorher'], ['30', '30 Minuten vorher'], ['60', '1 Stunde vorher'], ['120', '2 Stunden vorher'], ['1440', '1 Tag vorher'], ['2880', '2 Tage vorher'], ['10080', '1 Woche vorher']];
+const reminderLabel = (v) => (REMINDERS.find(([k]) => k === String(v)) || [null, `${v} Minuten vorher`])[1];
+function reminderSelect(value, { withDefault = true, defaultMin = null } = {}) {
+  const cur = value === null || value === undefined ? 'default' : String(value);
+  const opts = REMINDERS.filter(([k]) => withDefault || k !== 'default');
+  if (!opts.some(([k]) => k === cur)) opts.push([cur, reminderLabel(cur)]);
+  const sel = h('select', null, opts.map(([k, l]) => h('option', { value: k, selected: k === cur },
+    k === 'default' && defaultMin !== null ? defaultText(defaultMin) : l)));
+  if (withDefault && defaultMin === null && cal.reminderDefault === undefined) {
+    // Kalender noch nicht geladen (z. B. Termin aus einer Mail): Standard nachladen
+    api('/api/calendar/settings').then((r) => {
+      cal.reminderDefault = r.reminders.default;
+      const o = sel.querySelector('option[value="default"]');
+      if (o) o.textContent = defaultText(cal.reminderDefault);
+    }).catch(() => {});
+  }
+  return sel;
+}
+const defaultText = (m) => `Standard (${m < 0 ? 'keine' : reminderLabel(m).replace(' vorher', '')})`;
 
 export function renderCalendar(pane, sub) {
   cal.pane = pane;
@@ -70,12 +97,15 @@ export async function load() {
     const r = await api(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${cal.showHidden ? '&hidden=1' : ''}`);
     cal.items = r.items;
     cal.hiddenAccounts = r.hidden_accounts;
+    cal.hiddenSubs = r.hidden_subs || [];
+    cal.subs = r.subscriptions || [];
+    cal.reminderDefault = r.reminder_default ?? 15;
     draw();
   } catch (e) { errorToast(e); }
 }
 
 function visible() {
-  return cal.items.filter((e) => !cal.hiddenAccounts.includes(e.account_id));
+  return cal.items.filter((e) => (e.sub_id ? !cal.hiddenSubs.includes(e.sub_id) : !cal.hiddenAccounts.includes(e.account_id)));
 }
 
 /** Zu einem Datum (und ggf. einer anderen Ansicht) wechseln. */
@@ -135,6 +165,19 @@ function draw() {
         },
       }, h('span', { class: 'acc-dot', style: { background: off ? 'transparent' : a.color, borderColor: a.color } }), a.name);
     }),
+    cal.subs.filter((x) => x.enabled).map((x) => {
+      const off = cal.hiddenSubs.includes(x.id);
+      return h('button', {
+        class: 'cal-acc cal-sub' + (off ? ' off' : '') + (x.last_error ? ' has-error' : ''), 'aria-pressed': off ? 'false' : 'true',
+        title: (off ? `Kalender „${x.name}“ einblenden` : `Kalender „${x.name}“ ausblenden`) + (x.last_error ? ' – Fehler beim Abruf: ' + x.last_error : ''),
+        onclick: async () => {
+          const next = off ? cal.hiddenSubs.filter((y) => y !== x.id) : [...cal.hiddenSubs, x.id];
+          cal.hiddenSubs = next;
+          draw();
+          try { cal.hiddenSubs = (await post('/api/calendar/accounts', { hidden_subs: next })).hidden_subs; } catch (e) { errorToast(e); }
+        },
+      }, h('span', { class: 'acc-dot', style: { background: off ? 'transparent' : x.color, borderColor: x.color } }), x.name, x.last_error ? icon('alert', 12) : null);
+    }),
     h('label', { class: 'cal-hidden-toggle' }, h('input', { type: 'checkbox', checked: cal.showHidden, onchange: (e) => { cal.showHidden = e.target.checked; load(); } }), narrow() ? 'Ausgeblendete zeigen' : 'Ausgeblendete Termine zeigen'));
 
   const [from] = range();
@@ -142,6 +185,7 @@ function draw() {
   const head = h('header', { class: 'pane-head cal-head' },
     h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
     h('div', { class: 'pane-title' }, h('h1', null, 'Kalender')),
+    h('button', { class: 'icon-btn', title: 'Kalender-Einstellungen: Erinnerungen und Abos', onclick: () => calendarSettings() }, icon('settings', 18)),
     h('button', {
       class: 'btn btn-primary cal-new', title: 'Neuer Termin',
       onclick: () => editEvent(null, { date: cal.mode === 'month' ? cal.selected : cal.date }),
@@ -197,7 +241,6 @@ document.addEventListener('keydown', (e) => {
 }, true);
 
 function eventChip(e, day, { dot = false } = {}) {
-  const acc = accountById(e.account_id);
   const s = parseStart(e);
   const cls = ['cal-ev'];
   const wide = allDayLike(e);
@@ -209,7 +252,7 @@ function eventChip(e, day, { dot = false } = {}) {
   else if (dot) cls.push('dot');
   const continues = day && !sameDay(s, day);
   return h('button', {
-    class: cls.join(' '), style: { '--acc': acc?.color || 'var(--primary)' },
+    class: cls.join(' '), style: { '--acc': colorOf(e) },
     title: e.summary + ' · ' + whenText(e) + (e.location ? ' · ' + e.location : ''),
     onclick: (ev) => { ev.stopPropagation(); showEvent(e); },
   },
@@ -271,7 +314,7 @@ function compactMonth() {
   for (let i = 0; i < 42; i++) {
     const day = addDays(start, i);
     const evs = eventsOn(day, list);
-    const colors = [...new Set(evs.map((e) => accountById(e.account_id)?.color || 'var(--primary)'))].slice(0, 3);
+    const colors = [...new Set(evs.map(colorOf))].slice(0, 3);
     cells.push(h('button', {
       class: 'cal-cday' + (day.getMonth() !== month ? ' other' : '') + (sameDay(day, today) ? ' today' : '') + (sameDay(day, sel) ? ' selected' : '') + ((i % 7) >= 5 ? ' weekend' : ''),
       'aria-label': day.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) + (evs.length ? `, ${evs.length} Termin${evs.length > 1 ? 'e' : ''}` : ''),
@@ -373,7 +416,6 @@ function timeGrid(days) {
 }
 
 function timeBlock({ e, top, bottom, col, n, s, en }) {
-  const acc = accountById(e.account_id);
   const height = ((bottom - top) / 60) * HOUR - 2;
   const cls = ['cal-tg-ev'];
   if (e.status === 'CANCELLED') cls.push('cancelled');
@@ -382,11 +424,14 @@ function timeBlock({ e, top, bottom, col, n, s, en }) {
   if (e.hidden) cls.push('is-hidden');
   if (height < 36) cls.push('short');
   if (parseEnd(e) < new Date()) cls.push('past');
+  const whole = sameDay(parseStart(e), s) && en.getTime() === parseEnd(e).getTime();
+  const draggable = e.movable && whole && !narrow();
+  if (draggable) cls.push('movable');
   const time = (sameDay(parseStart(e), s) ? hm(s) : '…') + '–' + (en.getTime() === parseEnd(e).getTime() ? hm(en) : '…');
-  return h('button', {
+  const el = h('button', {
     class: cls.join(' '),
     style: {
-      '--acc': acc?.color || 'var(--primary)',
+      '--acc': colorOf(e),
       top: (top / 60) * HOUR + 1 + 'px', height: height + 'px',
       // Überlappende Termine versetzt übereinander (spätere liegen oben), damit Titel lesbar bleiben.
       left: `calc(${col} * (100% - 6px) / ${n} + 2px)`,
@@ -398,7 +443,92 @@ function timeBlock({ e, top, bottom, col, n, s, en }) {
   },
   h('span', { class: 'cal-tg-ev-title' }, e.summary),
   h('span', { class: 'cal-tg-ev-time' }, time),
-  e.location && height > 64 ? h('span', { class: 'cal-tg-ev-loc' }, e.location) : null);
+  e.location && height > 64 ? h('span', { class: 'cal-tg-ev-loc' }, e.location) : null,
+  draggable ? h('span', { class: 'cal-tg-resize', title: 'Ziehen, um die Dauer zu ändern', 'aria-hidden': 'true' }) : null);
+  if (draggable) enableDrag(el, e);
+  return el;
+}
+
+// ---------------------------------------------------------------- Ziehen (verschieben / Dauer ändern)
+
+const SNAP = 15; // Minuten
+/** Eigene, einmalige Termine im Zeitraster mit der Maus verschieben oder am unteren Rand in der Länge ändern. */
+function enableDrag(el, e) {
+  el.addEventListener('pointerdown', (pd) => {
+    if (pd.button !== 0 || pd.pointerType === 'touch') return;
+    const resize = pd.target.classList.contains('cal-tg-resize');
+    const col0 = el.parentElement;
+    const cols = [...col0.parentElement.querySelectorAll('.cal-tg-col')];
+    const body = col0.closest('.cal-tg-body');
+    const s0 = parseStart(e); const e0 = parseEnd(e);
+    const dur = e0 - s0;
+    const startY = pd.clientY; const startX = pd.clientX; const scroll0 = body.scrollTop;
+    let moved = false; let ns = s0; let ne = e0;
+    const ghostTime = h('span', { class: 'cal-drag-time' });
+    const onMove = (pm) => {
+      const dy = pm.clientY - startY + (body.scrollTop - scroll0);
+      if (!moved && Math.abs(dy) < 4 && Math.abs(pm.clientX - startX) < 4) return;
+      if (!moved) { moved = true; el.classList.add('dragging'); el.append(ghostTime); document.body.classList.add('cal-dragging'); }
+      const dmin = Math.round((dy / HOUR) * 60 / SNAP) * SNAP;
+      if (resize) {
+        ne = new Date(Math.max(e0.getTime() + dmin * 60000, s0.getTime() + SNAP * 60000));
+        el.style.height = Math.max(12, ((ne - s0) / 3600e3) * HOUR - 2) + 'px';
+      } else {
+        // Spalte unter dem Mauszeiger (Woche): Tag wechseln
+        const target = cols.find((c) => { const r = c.getBoundingClientRect(); return pm.clientX >= r.left && pm.clientX < r.right; }) || el.parentElement;
+        const dayShift = cols.indexOf(target) - cols.indexOf(col0);
+        ns = new Date(s0.getTime() + dmin * 60000);
+        ns.setDate(ns.getDate() + dayShift);
+        const mins = ns.getHours() * 60 + ns.getMinutes();
+        if (!sameDay(ns, addDays(s0, dayShift)) || mins + dur / 60000 > 24 * 60) return; // nicht über Mitternacht schieben
+        ne = new Date(ns.getTime() + dur);
+        if (target !== el.parentElement) target.append(el);
+        el.style.top = (mins / 60) * HOUR + 1 + 'px';
+        el.style.left = '2px'; el.style.width = 'calc(100% - 8px)'; el.style.zIndex = 20;
+      }
+      ghostTime.textContent = hm(resize ? s0 : ns) + '–' + hm(ne);
+      // am Rand automatisch scrollen
+      const r = body.getBoundingClientRect();
+      if (pm.clientY > r.bottom - 30) body.scrollTop += 12; else if (pm.clientY < r.top + 30) body.scrollTop -= 12;
+    };
+    const onUp = async () => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      document.body.classList.remove('cal-dragging');
+      if (!moved) return;
+      // Der folgende Klick soll den Termin nicht öffnen.
+      el.addEventListener('click', (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true });
+      const start = resize ? s0 : ns;
+      if (start.getTime() === s0.getTime() && ne.getTime() === e0.getTime()) { draw(); return; }
+      await saveMove(e, start, ne);
+    };
+    el.setPointerCapture(pd.pointerId);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+  });
+}
+
+async function saveMove(e, start, end) {
+  const doIt = async (notify) => {
+    try {
+      const r = await post(`/api/calendar/events/${e.id}/move`, { start: start.toISOString(), end: end.toISOString(), notify });
+      toast(r.sent ? `Termin verschoben, Änderung an ${r.sent} gesendet.` : 'Termin verschoben: ' + whenText({ ...e, occ_start: start.toISOString(), occ_end: end.toISOString(), all_day: false }), 'success');
+    } catch (err) { errorToast(err); }
+    load();
+  };
+  if (!e.attendee_count) { await doIt(false); return; }
+  const notify = h('input', { type: 'checkbox', checked: true });
+  modal('Termin verschieben?', h('div', null,
+    h('p', null, `„${e.summary}“ auf ${whenText({ ...e, occ_start: start.toISOString(), occ_end: end.toISOString(), all_day: false })}`),
+    h('label', { class: 'check' }, notify, h('span', null, `Änderung an ${e.attendee_count} Teilnehmende senden`))), {
+    actions: [
+      { label: 'Abbrechen', onclick: () => { draw(); } },
+      { label: 'Verschieben', primary: true, onclick: () => { doIt(notify.checked); } },
+    ],
+    onClose: () => draw(),
+  });
 }
 
 function fitTimeGrid() {
@@ -445,19 +575,18 @@ function dayList(day, evs) {
 }
 
 function eventRow(e, day) {
-  const acc = accountById(e.account_id);
   const s = parseStart(e);
   const en = parseEnd(e);
   return h('button', {
     class: 'cal-row' + (e.status === 'CANCELLED' ? ' cancelled' : '') + (e.my_partstat === 'DECLINED' ? ' declined' : '') + (en < new Date() ? ' past' : ''),
-    style: { '--acc': acc?.color || 'var(--primary)' },
+    style: { '--acc': colorOf(e) },
     onclick: () => showEvent(e),
   },
   h('span', { class: 'cal-row-time' }, allDayLike(e) ? h('span', null, 'ganztägig')
     : [h('span', null, sameDay(s, day) ? hm(s) : '…'), h('small', null, sameDay(en, day) ? hm(en) : '…')]),
   h('span', { class: 'cal-row-main' },
     h('strong', null, e.summary),
-    h('small', null, [e.location, acc?.name].filter(Boolean).join(' · '))),
+    h('small', null, [e.location, sourceName(e)].filter(Boolean).join(' · '))),
   e.recurring ? h('span', { class: 'cal-row-rec', title: 'Serientermin' }, icon('refresh', 14)) : null,
   statusBadge(e));
 }
@@ -513,13 +642,25 @@ export async function showEvent(occ, { onChange } = {}) {
   let e;
   try { e = (await api('/api/calendar/events/' + occ.id)).item; } catch (err) { errorToast(err); return; }
   const view = { ...e, occ_start: occ.occ_start || e.start, occ_end: occ.occ_end || e.end };
-  const acc = accountById(e.account_id);
+  const acc = e.sub_id ? null : accountById(e.account_id);
+  const sub = e.sub_id ? (subById(e.sub_id) || { name: 'Kalender-Abo' }) : null;
   const refresh = () => { onChange?.(); if (cal.pane?.isConnected) load(); };
+  const rem = reminderSelect(e.reminder_min, { defaultMin: e.sub_id || e.all_day ? -1 : (cal.reminderDefault ?? null) });
+  rem.classList.add('cal-rem-select');
+  rem.addEventListener('change', async () => {
+    try {
+      await post(`/api/calendar/events/${e.id}/reminder`, { minutes: rem.value });
+      toast('Erinnerung gespeichert.', 'success', 2000);
+      refresh();
+    } catch (err) { errorToast(err); }
+  });
 
   const rows = [
     ['Wann', whenText(view) + (e.rrule_text ? ' · ' + e.rrule_text : '')],
     e.location ? ['Wo', e.location] : null,
     acc ? ['Postfach', acc.name + ' (' + acc.email + ')'] : null,
+    sub ? ['Kalender', sub.name + ' (Abo, nur lesen)'] : null,
+    ['Erinnerung', rem],
     e.organizer?.email ? ['Organisiert von', e.is_organizer ? 'Ihnen' : (e.organizer.name ? `${e.organizer.name} <${e.organizer.email}>` : e.organizer.email)] : null,
   ].filter(Boolean);
   const attendees = e.attendees?.length ? h('div', { class: 'cal-attendees' }, h('h4', null, `Teilnehmende (${e.attendees.length})`),
@@ -534,7 +675,12 @@ export async function showEvent(occ, { onChange } = {}) {
   const actions = [];
   if (e.message_id) actions.push({ label: 'Zur E-Mail', onclick: () => { location.hash = '#/v/all/' + e.message_id; } });
   actions.push({ label: '.ics', onclick: () => { window.location.href = BASE + '/calendar/events/' + e.id + '/ics'; return false; } });
-  if (e.source === 'own') {
+  if (e.source === 'sub') {
+    // Abo-Termine kommen aus einer fremden Quelle und lassen sich nur ausblenden.
+    actions.push({ label: e.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: async () => {
+      try { await post(`/api/calendar/events/${e.id}/hide`, { hidden: !e.hidden }); refresh(); } catch (err) { errorToast(err); return false; }
+    } });
+  } else if (e.source === 'own') {
     actions.push({ label: 'Löschen', danger: true, onclick: () => { deleteEvent(e, refresh); } });
     actions.push({ label: 'Bearbeiten', primary: true, onclick: () => { editEvent(e, { onSaved: refresh }); } });
   } else {
@@ -592,6 +738,80 @@ async function deleteEvent(e, refresh) {
   });
 }
 
+// ---------------------------------------------------------------- Einstellungen: Erinnerungen und Abos
+
+const SUB_COLORS = ['#64748b', '#0ea5e9', '#22c55e', '#f59e0b', '#ef4444', '#a855f7', '#ec4899', '#14b8a6'];
+
+export async function calendarSettings() {
+  let data;
+  try { data = await api('/api/calendar/settings'); } catch (e) { errorToast(e); return; }
+  const def = reminderSelect(data.reminders.default, { withDefault: false });
+  const mail = h('input', { type: 'checkbox', checked: data.reminders.mail });
+  const saveRem = async () => {
+    try {
+      const r = await post('/api/calendar/settings', { default: Number(def.value), mail: mail.checked });
+      cal.reminderDefault = r.reminders.default;
+      toast('Erinnerungen gespeichert.', 'success', 2000);
+    } catch (e) { errorToast(e); }
+  };
+  def.addEventListener('change', saveRem);
+  mail.addEventListener('change', saveRem);
+
+  const list = h('div', { class: 'cal-subs' });
+  const changed = () => { if (cal.pane?.isConnected) load(); };
+  const drawSubs = () => {
+    mount(list, data.subscriptions.length ? data.subscriptions.map((x) => {
+      const en = h('input', { type: 'checkbox', checked: x.enabled, title: 'Abo aktiv' });
+      en.addEventListener('change', async () => {
+        try { Object.assign(x, (await post('/api/calendar/subscriptions/' + x.id, { enabled: en.checked })).item); changed(); } catch (e) { errorToast(e); en.checked = !en.checked; }
+      });
+      const color = h('input', { type: 'color', value: x.color, title: 'Farbe' });
+      color.addEventListener('change', async () => {
+        try { Object.assign(x, (await post('/api/calendar/subscriptions/' + x.id, { color: color.value })).item); changed(); } catch (e) { errorToast(e); }
+      });
+      const status = x.last_error ? h('small', { class: 'danger-text' }, icon('alert', 12), ' ', x.last_error)
+        : h('small', { class: 'muted' }, `${x.event_count} Termine` + (x.last_ok_at ? ' · abgerufen ' + new Date(x.last_ok_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : ''));
+      return h('div', { class: 'cal-sub-row' },
+        en, color,
+        h('div', { class: 'cal-sub-main' }, h('strong', null, x.name), h('small', { class: 'muted cal-sub-url' }, x.url), status),
+        h('button', { class: 'icon-btn', title: 'Jetzt abrufen', onclick: async (ev) => {
+          const b = ev.currentTarget; b.disabled = true;
+          try { Object.assign(x, (await post(`/api/calendar/subscriptions/${x.id}/refresh`)).item); drawSubs(); changed(); toast(x.last_error ? 'Abruf fehlgeschlagen.' : 'Kalender aktualisiert.', x.last_error ? 'error' : 'success'); } catch (e) { errorToast(e); } finally { b.disabled = false; }
+        } }, icon('refresh', 16)),
+        h('button', { class: 'icon-btn', title: 'Abo entfernen', onclick: async () => {
+          if (!await confirmDialog('Abo entfernen?', `„${x.name}“ und seine Termine verschwinden aus dem Kalender.`, { danger: true, okLabel: 'Entfernen' })) return;
+          try { await post(`/api/calendar/subscriptions/${x.id}/delete`); data.subscriptions = data.subscriptions.filter((y) => y.id !== x.id); drawSubs(); changed(); } catch (e) { errorToast(e); }
+        } }, icon('trash', 16)));
+    }) : h('p', { class: 'hint' }, 'Noch keine Kalender abonniert.'));
+  };
+  drawSubs();
+
+  const url = h('input', { type: 'url', placeholder: 'https://… oder webcal://… (.ics)', autocomplete: 'off' });
+  const name = h('input', { type: 'text', placeholder: 'z. B. Feiertage NRW', maxlength: 100 });
+  const add = h('button', { class: 'btn', onclick: async () => {
+    if (!url.value.trim()) { url.focus(); return; }
+    add.disabled = true; add.textContent = 'Wird abgerufen …';
+    try {
+      const r = await post('/api/calendar/subscriptions', { url: url.value.trim(), name: name.value.trim(), color: SUB_COLORS[data.subscriptions.length % SUB_COLORS.length] });
+      data.subscriptions.push(r.item);
+      url.value = ''; name.value = '';
+      drawSubs(); changed();
+      toast(r.item.last_error ? 'Abo angelegt, aber der Abruf schlug fehl: ' + r.item.last_error : `Abo angelegt: ${r.item.event_count} Termine.`, r.item.last_error ? 'error' : 'success', 6000);
+    } catch (e) { errorToast(e); } finally { add.disabled = false; add.textContent = 'Abonnieren'; }
+  } }, 'Abonnieren');
+
+  modal('Kalender-Einstellungen', h('div', { class: 'form cal-settings' },
+    h('h3', null, 'Erinnerungen'),
+    h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Standard für eigene Termine und Einladungen'), def),
+    h('label', { class: 'check' }, mail, h('span', null, 'Erinnerung zusätzlich per E-Mail an mich',
+      h('small', { class: 'hint block' }, 'Geht an das Postfach des Termins. Ohne diese Option erscheint die Erinnerung im geöffneten Programm und – wenn eingerichtet – als Push-Benachrichtigung.'))),
+    h('p', { class: 'hint' }, 'Push-Benachrichtigungen bei geschlossenem Browser richten Sie unter ', h('a', { href: '#/settings/general', onclick: () => document.querySelector('.modal-backdrop')?.remove() }, 'Einstellungen → Allgemein → Benachrichtigungen'), ' ein.'),
+    h('h3', null, 'Abonnierte Kalender'),
+    h('p', { class: 'hint' }, 'Feiertage, Schulferien, Vereins- oder Teamkalender: Die Adresse einer .ics-Datei eintragen. Abos werden regelmäßig im Hintergrund aktualisiert und sind nur lesbar.'),
+    list,
+    h('div', { class: 'cal-sub-add' }, url, name, add)), { wide: true, actions: [{ label: 'Fertig', primary: true }] });
+}
+
 // ---------------------------------------------------------------- Termin bearbeiten
 
 /** Eigenen Termin anlegen (e = null) oder bearbeiten. */
@@ -604,6 +824,13 @@ export function editEvent(e, { date = null, at = null, allDay: allDayInit = fals
   if (e) {
     s = e.all_day ? new Date(e.start + 'T00:00:00') : new Date(e.start);
     en = e.all_day ? new Date(new Date(e.end + 'T00:00:00').getTime() - 86400e3) : new Date(e.end);
+  } else if (p.start) {
+    // Vorschlag (z. B. von Claude aus einer Mail): lokale Zeit „JJJJ-MM-TTTHH:MM“ bzw. „JJJJ-MM-TT“
+    allDayInit = !!p.all_day;
+    s = new Date(p.all_day ? p.start + 'T00:00:00' : p.start);
+    en = new Date(p.all_day ? (p.end || p.start) + 'T00:00:00' : (p.end || p.start));
+    if (isNaN(s)) { s = new Date(now); s.setHours(s.getHours() + 1, 0, 0, 0); }
+    if (isNaN(en) || en < s) en = new Date(s.getTime() + (p.all_day ? 0 : 3600e3));
   } else {
     s = at ? new Date(at) : date ? new Date(date) : new Date(now);
     if (!at) { if (date) s.setHours(now.getHours() + 1, 0, 0, 0); else s.setHours(s.getHours() + 1, 0, 0, 0); }
@@ -624,6 +851,7 @@ export function editEvent(e, { date = null, at = null, allDay: allDayInit = fals
   const location_ = h('input', { type: 'text', value: e?.location ?? p.location ?? '', maxlength: 500, placeholder: 'Ort oder Link zur Videokonferenz' });
   const desc = h('textarea', { rows: 4, maxlength: 20000 }, e?.description ?? p.description ?? '');
   const attendees = recipientInput((e?.attendees || p.attendees || []).map((a) => ({ name: a.name || '', email: a.email })), 'Teilnehmende einladen …');
+  const reminder = reminderSelect(e ? e.reminder_min : (p.reminder_min ?? null), { defaultMin: cal.reminderDefault ?? null });
   const notify = h('input', { type: 'checkbox', checked: true });
   const notifyWrap = h('label', { class: 'check' }, notify, h('span', null, e ? 'Änderung an Teilnehmende senden' : 'Einladungen per E-Mail senden',
     h('small', { class: 'hint block' }, 'Die Einladung kommt vom gewählten Postfach; Antworten (Zusagen/Absagen) werden hier automatisch eingetragen.')));
@@ -653,12 +881,14 @@ export function editEvent(e, { date = null, at = null, allDay: allDayInit = fals
 
   const fld = (label, ...input) => h('label', { class: 'field' }, h('span', { class: 'field-label' }, label), ...input);
   const body = h('div', { class: 'form cal-form' },
+    p.note ? h('div', { class: 'banner banner-info' }, icon('sparkles', 16), h('span', null, p.note)) : null,
     fld('Titel', summary),
     h('div', { class: 'cal-form-times' },
       fld('Beginn', h('div', { class: 'cal-dt' }, sDate, sTime)),
       fld('Ende', h('div', { class: 'cal-dt' }, eDate, eTime)),
       h('label', { class: 'check cal-allday' }, allDay, h('span', null, 'Ganztägig'))),
     h('div', { class: 'grid2' }, fld('Wiederholung', repeat), untilWrap),
+    h('div', { class: 'grid2' }, fld('Erinnerung', reminder), h('div')),
     fld('Ort', location_),
     fld('Teilnehmende', attendees.el),
     notifyWrap,
@@ -686,6 +916,7 @@ export function editEvent(e, { date = null, at = null, allDay: allDayInit = fals
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
           repeat: repeat.value, repeat_until: until.value || null,
           attendees: list, notify: !!send,
+          reminder_min: reminder.value,
         };
         ev.currentTarget.disabled = true;
         try {

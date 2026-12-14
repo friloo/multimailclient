@@ -279,12 +279,13 @@ final class ImapClient
         }
     }
 
-    public function append(string $path, string $message, array $flags = []): void
+    public function append(string $path, string $message, array $flags = [], ?string $internalDate = null): void
     {
         $message = preg_replace("/\r?\n/", "\r\n", $message) ?? $message;
         $tag = $this->nextTag();
         $flagStr = $flags ? ' (' . implode(' ', $flags) . ')' : '';
-        $this->write($tag . ' APPEND ' . $this->quote($path) . $flagStr . ' {' . strlen($message) . "}\r\n");
+        $dateStr = ($internalDate !== null && preg_match('/^[0-9 ]\d-[A-Za-z]{3}-\d{4} \d\d:\d\d:\d\d [+-]\d{4}$/', $internalDate)) ? ' "' . $internalDate . '"' : '';
+        $this->write($tag . ' APPEND ' . $this->quote($path) . $flagStr . $dateStr . ' {' . strlen($message) . "}\r\n");
         $line = $this->readLine();
         if (!str_starts_with($line, '+')) {
             throw new ImapException('Ablegen der Nachricht abgelehnt: ' . trim($line));

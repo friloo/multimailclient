@@ -1,5 +1,5 @@
 // MultiMailClient – Browser-Benachrichtigungen bei neuen Nachrichten (nur solange die App in einem Tab geöffnet ist).
-import { api, BASE } from './lib.js';
+import { api, post, BASE } from './lib.js';
 
 const KEY = 'mmc-notify';
 let lastId = null;
@@ -16,7 +16,10 @@ async function registration() {
 
 let onOpen = null;
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.mmcOpen && onOpen) onOpen(e.data.mmcOpen); });
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.mmcOpen && onOpen) onOpen(e.data.mmcOpen);
+    else if (typeof e.data?.mmcHash === 'string' && e.data.mmcHash.startsWith('#/')) location.hash = e.data.mmcHash;
+  });
 }
 
 export function notifySupported() {
@@ -76,4 +79,73 @@ export async function checkNewMail(openMessage) {
       show(`${r.items.length} neue Nachrichten`, r.items.slice(0, 3).map((m) => `${m.from}: ${m.subject || '(kein Betreff)'}`).join('\n'), 'mmc-batch', null);
     }
   } catch { /* still */ }
+}
+
+// ---------------------------------------------------------------- Web-Push (auch bei geschlossenem Browser-Tab)
+
+export function pushSupported() {
+  return notifySupported() && 'serviceWorker' in navigator && 'PushManager' in window;
+}
+
+function keyBytes(b64u) {
+  const s = atob(b64u.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64u.length + 3) % 4));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+
+/** Aktuelles Push-Abo dieses Browsers (oder null). */
+export async function pushSubscription() {
+  if (!pushSupported()) return null;
+  const reg = await registration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+/** Diesen Browser für Push anmelden; der Server kennt danach nur die Adresse beim Push-Dienst und die Schlüssel. */
+export async function enablePush(publicKey, label) {
+  if (!pushSupported()) throw new Error('Dieser Browser unterstützt keine Push-Benachrichtigungen.');
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Benachrichtigungen sind für diese Seite nicht erlaubt.');
+  const reg = await registration();
+  if (!reg) throw new Error('Der Service Worker ließ sich nicht registrieren.');
+  await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  const key = keyBytes(publicKey);
+  if (sub) {
+    // Abo mit einem anderen Serverschlüssel (z. B. nach Neuinstallation) erneuern
+    const old = sub.options?.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+    if (old && (old.length !== key.length || old.some((b, i) => b !== key[i]))) { await sub.unsubscribe(); sub = null; }
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const r = await post('/api/push/subscribe', { subscription: sub.toJSON(), label });
+  localStorage.setItem('mmc-push', '1');
+  return r;
+}
+
+export async function disablePush() {
+  const sub = await pushSubscription();
+  let r = null;
+  if (sub) {
+    r = await post('/api/push/unsubscribe', { endpoint: sub.endpoint });
+    try { await sub.unsubscribe(); } catch { /* egal */ }
+  }
+  localStorage.removeItem('mmc-push');
+  return r;
+}
+
+/** Vorschlag für den Gerätenamen, z. B. „Firefox auf Windows“. */
+export function deviceLabel() {
+  const ua = navigator.userAgent;
+  const b = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const o = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  return o ? `${b} auf ${o}` : b;
+}
+
+/** Fällige Terminerinnerungen im geöffneten Programm anzeigen (Push zeigt sie ohnehin, falls eingerichtet). */
+export async function showReminders(list, toast) {
+  for (const r of list || []) {
+    toast(`🔔 ${r.summary} – ${r.info}`, 'info', 15000);
+    if (localStorage.getItem('mmc-push') === '1' || !notifyEnabled() || (!document.hidden && document.hasFocus())) continue;
+    const reg = await registration();
+    const opts = { body: r.info, tag: 'event-' + r.event_id + '-' + r.occ_start, icon: BASE + '/assets/img/icon-192.png', data: { url: r.url, app: location.href.split('#')[0] } };
+    try { if (reg) await reg.showNotification(r.summary, opts); else new Notification(r.summary, opts); } catch { /* still */ }
+  }
 }

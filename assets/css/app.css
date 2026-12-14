@@ -1152,3 +1152,40 @@ body.lb-open { overflow: hidden; }
 .auto-reply-log summary { cursor: pointer; color: var(--muted); }
 .auto-reply-log ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .auto-reply-log li { overflow-wrap: anywhere; }
+
+/* ---- 1.4: Kalender-Abos, Ziehen, Erinnerungen */
+.cal-acc.has-error { border-color: var(--danger); }
+.cal-acc.cal-sub { border-style: dashed; }
+.cal-tg-ev.movable { cursor: grab; touch-action: none; }
+.cal-tg-ev.dragging { cursor: grabbing; opacity: .92; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); z-index: 30 !important; }
+body.cal-dragging, body.cal-dragging * { cursor: grabbing !important; user-select: none; }
+.cal-tg-resize { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; }
+.cal-tg-ev.movable:hover .cal-tg-resize::after { content: ''; position: absolute; left: 50%; bottom: 2px; width: 18px; margin-left: -9px; height: 2px; border-radius: 1px; background: currentColor; opacity: .5; }
+.cal-drag-time { position: absolute; right: 4px; top: 2px; font-size: 11px; font-weight: 600; background: var(--bg); color: var(--text); padding: 0 4px; border-radius: 4px; }
+.cal-rem-select { max-width: 240px; padding: 3px 6px; }
+.cal-settings h3 { margin: 14px 0 2px; font-size: 15px; }
+.cal-settings h3:first-child { margin-top: 0; }
+.cal-subs { display: flex; flex-direction: column; gap: 6px; }
+.cal-sub-row { display: flex; align-items: center; gap: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; }
+.cal-sub-row input[type=color] { width: 30px; height: 26px; padding: 0; border: none; background: none; }
+.cal-sub-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cal-sub-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-sub-add { display: grid; grid-template-columns: 2fr 1fr auto; gap: 8px; }
+.danger-text { color: var(--danger); }
+@media (max-width: 760px) { .cal-sub-add { grid-template-columns: 1fr; } }
+
+/* ---- 1.4: Push, Regel aus Mail, Umzug */
+.push-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.push-box h4 { margin: 0 0 6px; }
+.push-devices ul { list-style: none; padding: 0; margin: 4px 0 8px; }
+.push-devices li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.push-devices .pill { margin-left: 6px; }
+.rule-quick-conds { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.move-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.move-start { padding-bottom: 12px; }
+.move-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.move-row { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.move-row .quota-track { max-width: none; }
+.move-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.move-folders ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+@media (max-width: 760px) { .move-form { grid-template-columns: 1fr; } .move-start { padding-bottom: 0; } }

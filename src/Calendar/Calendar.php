@@ -180,7 +180,7 @@ final class Calendar
         return $db->insert('events', $data);
     }
 
-    private static function rowFromIcs(array $ev): array
+    public static function rowFromIcs(array $ev): array
     {
         return [
             'uid' => mb_substr($ev['uid'], 0, 255),
@@ -279,9 +279,11 @@ final class Calendar
             return [];
         }
         $rows = $db->all(
-            'SELECT e.* FROM #__events e JOIN #__accounts a ON a.id = e.account_id
-             WHERE a.enabled = 1 AND e.start_at < :to AND (e.rrule <> \'\' OR e.end_at > :from)' . ($withHidden ? '' : ' AND e.hidden = 0') . '
-             ORDER BY e.start_at LIMIT 3000',
+            'SELECT e.* FROM #__events e
+             LEFT JOIN #__accounts a ON a.id = e.account_id
+             LEFT JOIN #__calendar_subscriptions cs ON cs.id = e.sub_id
+             WHERE ((e.sub_id IS NULL AND a.enabled = 1) OR (e.sub_id IS NOT NULL AND cs.enabled = 1)) AND e.start_at < :to AND (e.rrule <> \'\' OR e.end_at > :from)' . ($withHidden ? '' : ' AND e.hidden = 0') . '
+             ORDER BY e.start_at LIMIT 5000',
             ['to' => $to, 'from' => $from]
         );
         $overrides = [];
@@ -325,12 +327,19 @@ final class Calendar
         $now = gmdate('Y-m-d H:i:s');
         $to = gmdate('Y-m-d H:i:s', time() + $days * 86400);
         $hiddenAcc = array_flip(self::hiddenAccounts());
-        $list = array_values(array_filter(self::range($now, $to), static fn ($e) => !isset($hiddenAcc[$e['account_id']]) && $e['status'] !== 'CANCELLED' && $e['my_partstat'] !== 'DECLINED'));
+        $hiddenSub = array_flip(Subscriptions::hidden());
+        $list = array_values(array_filter(self::range($now, $to), static fn ($e) => !self::isHiddenSource($e, $hiddenAcc, $hiddenSub) && $e['status'] !== 'CANCELLED' && $e['my_partstat'] !== 'DECLINED'));
         $list = array_values(array_filter($list, static function ($e) use ($now) {
             $end = $e['all_day'] ? $e['occ_end'] . ' 00:00:00' : str_replace(['T', 'Z'], [' ', ''], $e['occ_end']);
             return $end > $now;
         }));
         return array_slice($list, 0, $limit);
+    }
+
+    /** Gehört der Termin zu einem ausgeblendeten Postfach oder Abo? */
+    public static function isHiddenSource(array $e, array $hiddenAcc, array $hiddenSub): bool
+    {
+        return $e['sub_id'] !== null ? isset($hiddenSub[$e['sub_id']]) : isset($hiddenAcc[$e['account_id']]);
     }
 
     private static function fmt(string $utc, bool $allDay): string
@@ -370,6 +379,10 @@ final class Calendar
             'hidden' => (bool) $r['hidden'],
             'message_id' => $r['message_id'] !== null ? (int) $r['message_id'] : null,
             'can_rsvp' => $r['source'] === 'invite' && !$isOrganizer && $amAttendee && $r['organizer_email'] !== '' && $r['status'] !== 'CANCELLED',
+            'sub_id' => isset($r['sub_id']) && $r['sub_id'] !== null ? (int) $r['sub_id'] : null,
+            'reminder_min' => isset($r['reminder_min']) && $r['reminder_min'] !== null ? (int) $r['reminder_min'] : null,
+            // Eigene, nicht wiederkehrende Termine lassen sich im Raster verschieben
+            'movable' => $r['source'] === 'own' && $r['rrule'] === '' && $r['recurrence_id'] === '' && !$allDay,
         ];
         if ($full) {
             $out += [
@@ -545,6 +558,9 @@ final class Calendar
             'my_partstat' => 'ACCEPTED',
             'updated_at' => $db->now(),
         ];
+        if (array_key_exists('reminder_min', $in)) {
+            $data['reminder_min'] = self::reminderValue($in['reminder_min']);
+        }
         if ($existing === null) {
             $data += ['uid' => bin2hex(random_bytes(16)) . '@multimailclient', 'recurrence_id' => '', 'source' => 'own', 'sequence' => 0, 'created_at' => $db->now()];
             $id = $db->insert('events', $data);
@@ -565,6 +581,47 @@ final class Calendar
         }
         Audit::log($existing === null ? 'calendar.created' : 'calendar.updated', ['id' => $id, 'summary' => $summary, 'attendees' => count($attendees), 'sent' => $sent]);
         return ['event' => self::toPublic($row, true), 'sent' => $sent];
+    }
+
+    /** Erinnerung: null (Standard), -1 (keine) oder 0–40320 Minuten vorher. */
+    public static function reminderValue(mixed $v): ?int
+    {
+        if ($v === null || $v === '' || $v === 'default') {
+            return null;
+        }
+        $n = (int) $v;
+        return $n < 0 ? -1 : min($n, 28 * 1440);
+    }
+
+    /** Erinnerung für einen einzelnen Termin festlegen (auch für Einladungen und Abos). */
+    public static function setReminder(int $id, mixed $value): array
+    {
+        $r = self::findOrFail($id);
+        Database::get()->update('events', ['reminder_min' => self::reminderValue($value)], 'id = :id', ['id' => $id]);
+        return self::toPublic(self::findOrFail((int) $r['id']), true);
+    }
+
+    /** Verschieben oder Länge ändern (Ziehen im Kalender). Behält alles andere bei. */
+    public static function move(int $id, string $start, string $end, bool $notify): array
+    {
+        $r = self::findOrFail($id);
+        if ($r['source'] !== 'own' || $r['rrule'] !== '' || $r['recurrence_id'] !== '' || (int) $r['all_day']) {
+            throw new \InvalidArgumentException('Nur eigene, einmalige Termine lassen sich verschieben.');
+        }
+        $attendees = json_decode((string) $r['attendees'], true) ?: [];
+        return self::save([
+            'account_id' => (int) $r['account_id'],
+            'summary' => $r['summary'],
+            'location' => $r['location'],
+            'description' => (string) $r['description'],
+            'all_day' => false,
+            'start' => $start,
+            'end' => $end,
+            'tz' => $r['tzid'],
+            'repeat' => '',
+            'attendees' => array_map(static fn ($a) => ['email' => $a['email'], 'name' => $a['name'] ?? '', 'optional' => ($a['role'] ?? '') === 'OPT-PARTICIPANT'], $attendees),
+            'notify' => $notify,
+        ], $id);
     }
 
     /** Eigenen Termin löschen (mit Absage an die Teilnehmenden) bzw. eine Einladung ausblenden. */

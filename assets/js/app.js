@@ -5,7 +5,7 @@ import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
 import { renderCalendar, load as reloadCalendar } from './calendar.js';
 import { renderAttachments, load as reloadAttachments } from './attachments.js';
-import { checkNewMail, notifyEnabled } from './notify.js';
+import { checkNewMail, notifyEnabled, showReminders } from './notify.js';
 
 export const state = {
   user: null,
@@ -363,6 +363,7 @@ export async function tick() {
     if (ok) toast(ok === 1 ? 'Geplante Nachricht gesendet.' : `${ok} geplante Nachrichten gesendet.`, 'success');
     if (failed.length) toast('Geplante Nachricht nicht gesendet: ' + (failed[0].error || 'Fehler') + ' – sie liegt unter „Entwürfe“.', 'error', 9000);
     if (r.woken && state.route.name === 'view') loadList(false, true);
+    if (r.reminders?.length) showReminders(r.reminders, toast);
   } catch { /* still – nächster Versuch beim nächsten Takt */ } finally { ticking = false; }
 }
 

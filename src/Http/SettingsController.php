@@ -198,6 +198,44 @@ final class SettingsController
         return Response::json(['ok' => true]);
     }
 
+    public function importContacts(Request $req): Response
+    {
+        $res = \App\Mail\Vcard::import((string) $req->input('vcf', ''));
+        \App\Core\Audit::log('contacts.import', $res);
+        return Response::json($res);
+    }
+
+    public function exportContacts(Request $req): Response
+    {
+        return new Response(\App\Mail\Vcard::export(), 200, [
+            'Content-Type' => 'text/vcard; charset=utf-8',
+            'Content-Disposition' => Response::disposition('attachment', 'adressbuch-' . date('Y-m-d') . '.vcf'),
+            'Cache-Control' => 'no-store',
+        ]);
+    }
+
+    // ---- Postfach-Umzug
+    public function moves(Request $req): Response
+    {
+        return Response::json(['items' => array_map([\App\Mail\MailboxMove::class, 'toPublic'], \App\Mail\MailboxMove::all())]);
+    }
+
+    public function startMove(Request $req): Response
+    {
+        return Response::json(['item' => \App\Mail\MailboxMove::start((int) $req->input('source', 0), (int) $req->input('target', 0))]);
+    }
+
+    public function moveAction(Request $req): Response
+    {
+        $id = (int) $req->param('id');
+        $action = (string) $req->param('action');
+        if ($action === 'remove') {
+            \App\Mail\MailboxMove::remove($id);
+            return Response::json(['ok' => true]);
+        }
+        return Response::json(['item' => $action === 'cancel' ? \App\Mail\MailboxMove::cancel($id) : \App\Mail\MailboxMove::resume($id)]);
+    }
+
     // ---- Textbausteine
     public function snippets(Request $req): Response
     {

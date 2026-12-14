@@ -252,6 +252,15 @@ final class Accounts
         $db->delete('messages', 'account_id = :a', ['a' => $id]);
         $db->delete('folders', 'account_id = :a', ['a' => $id]);
         $db->delete('signatures', 'account_id = :a', ['a' => $id]);
+        // Termine, Erinnerungen, automatische Antworten und Umzüge dieses Kontos
+        $db->query('DELETE r FROM #__event_reminders r JOIN #__events e ON e.id = r.event_id WHERE e.account_id = :a AND e.sub_id IS NULL', ['a' => $id]);
+        $db->delete('events', 'account_id = :a AND sub_id IS NULL', ['a' => $id]);
+        $db->delete('auto_replies', 'account_id = :a', ['a' => $id]);
+        $db->delete('auto_reply_log', 'account_id = :a', ['a' => $id]);
+        $db->query(
+            "UPDATE #__mailbox_moves SET status = 'cancelled', last_error = 'Konto gelöscht.', finished_at = :n WHERE status IN ('pending','running') AND (source_account_id = :a OR target_account_id = :b)",
+            ['n' => $db->now(), 'a' => $id, 'b' => $id]
+        );
         $db->delete('accounts', 'id = :a', ['a' => $id]);
     }
 

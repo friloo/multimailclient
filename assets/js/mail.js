@@ -8,7 +8,7 @@ import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, acc
 import { openCompose } from './compose.js';
 import { openRuleEditor } from './settings.js';
 import { canPreview, openLightbox } from './lightbox.js';
-import { showEvent, rsvpButtons, whenText } from './calendar.js';
+import { showEvent, rsvpButtons, whenText, editEvent } from './calendar.js';
 
 const list = { items: [], total: 0, offset: 0, loading: false, selected: new Set(), key: '', abort: null, allMatching: false };
 let current = null;
@@ -453,11 +453,8 @@ function renderReader() {
     h('button', { class: 'icon-btn', title: 'Weitere Aktionen', onclick: (e) => popupMenu(e.currentTarget, [
       { label: 'Als ungelesen markieren', icon: 'mail', onclick: () => currentMessageAction('unread') },
       { label: 'Verschieben …', icon: 'folderMove', onclick: () => moveDialog([d.id]) },
-      d.from.email ? { label: 'Regel für diesen Absender …', icon: 'filter', onclick: () => openRuleEditor({
-        account_id: d.account_id, match_all: true, enabled: true,
-        conditions: [{ field: 'from', op: 'equals', value: d.from.email }],
-        actions: { move: d.folder_role === 'inbox' ? null : 'folder:' + d.folder_id, mark_read: false, flag: false },
-      }, () => toast('Die Regel gilt ab jetzt für neue Nachrichten. Unter Einstellungen → Regeln lässt sie sich auch auf vorhandene anwenden.', 'info', 6000)) } : null,
+      d.from.email ? { label: 'Immer so behandeln …', icon: 'filter', onclick: () => ruleFromMail(d) } : null,
+      { label: 'Termin aus Mail anlegen …', icon: 'calendar', onclick: () => aiEvent(d, document.querySelector('.ai-box') || h('div')) },
       isJunk ? { label: 'Kein Spam', icon: 'inbox', onclick: () => doAction([d.id], 'notspam') } : { label: 'Als Spam verschieben', icon: 'alert', onclick: () => doAction([d.id], 'spam') },
       d.from.email && !isJunk ? { label: 'Absender blockieren …', icon: 'ban', onclick: () => blockSender(d) } : null,
       { label: 'Schlagwort …', icon: 'tag', onclick: () => tagMenu(document.querySelector('.reader-toolbar .tag-btn') || document.querySelector('.reader-toolbar .spacer'), [d.id], d.keywords || []) },
@@ -481,7 +478,8 @@ function renderReader() {
   const aiTools = h('div', { class: 'ai-tools' },
     h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude zusammenfassen', onclick: () => aiSummarize(d, aiBox) }, icon('sparkles', 15), 'Zusammenfassen'),
     h('button', { class: 'btn btn-ghost btn-small', title: 'Antwortvorschläge von Claude (berücksichtigt den Verlauf)', onclick: () => aiSuggest(d, aiBox) }, icon('reply', 15), 'Antwort vorschlagen'),
-    h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude ins Deutsche übersetzen', onclick: () => aiTranslate(d, aiBox) }, icon('translate', 15), 'Übersetzen'));
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude ins Deutsche übersetzen', onclick: () => aiTranslate(d, aiBox) }, icon('translate', 15), 'Übersetzen'),
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Termin aus dieser Mail anlegen – Claude schlägt Datum, Uhrzeit und Ort vor, Sie prüfen und speichern', onclick: () => aiEvent(d, aiBox) }, icon('calendar', 15), 'Termin'));
   const cached = aiCache.get(d.id);
   if (cached?.summary) aiBox.append(summaryCard(d, cached.summary, aiBox));
   if (cached?.replies) aiBox.append(suggestCard(d, cached.replies, aiBox, cached.hint));
@@ -720,6 +718,99 @@ async function aiSuggest(d, box, hint = '') {
   if (!r) return;
   aiCache.set(d.id, { ...(aiCache.get(d.id) || {}), replies: r.replies, hint });
   if (current?.id === d.id) box.querySelector('.ai-card[data-kind="replies"]')?.replaceWith(suggestCard(d, r.replies, box, hint));
+}
+
+/** Termin aus der Mail: Claude schlägt vor, gespeichert wird erst im Termin-Dialog. Ohne Claude nur mit dem Betreff. */
+async function aiEvent(d, box) {
+  const base = {
+    account_id: d.account_id,
+    summary: (d.subject || '').replace(/^\s*((re|aw|wg|fw|fwd)\s*:\s*)+/i, '').slice(0, 200),
+    description: `Aus der E-Mail von ${d.from.name || d.from.email} vom ${formatFullDate(d.date)}`,
+  };
+  if (!state.settings.ai_rewrite_configured) {
+    editEvent(null, { prefill: { ...base, note: 'Datum und Uhrzeit bitte selbst eintragen. Mit einem Claude-API-Schlüssel (Einstellungen → KI-Schnittstelle) werden sie aus der Mail vorgeschlagen.' } });
+    return;
+  }
+  const r = await aiCall(d, box, 'event', 'Termin', '/api/ai/event', {});
+  box.querySelector('.ai-card[data-kind="event"]')?.remove();
+  if (!r) return;
+  if (!r.found) {
+    toast('Claude hat in dieser Mail keinen Termin gefunden.' + (r.note ? ' ' + r.note : ''), 'info', 6000);
+    editEvent(null, { prefill: { ...base, note: 'Kein Termin erkannt – bitte Datum und Uhrzeit eintragen.' } });
+    return;
+  }
+  editEvent(null, { prefill: {
+    account_id: d.account_id,
+    summary: r.summary || base.summary,
+    start: r.start, end: r.end, all_day: r.all_day,
+    location: r.location,
+    description: [r.description, base.description].filter(Boolean).join('\n\n'),
+    note: 'Von Claude aus der Mail vorgeschlagen – bitte prüfen.' + (r.note ? ' ' + r.note : ''),
+  } });
+}
+
+/** „Immer so behandeln …“: aus einer Mail mit wenigen Klicks eine Filterregel machen. */
+function ruleFromMail(d) {
+  const email = (d.from.email || '').toLowerCase();
+  const domain = email.split('@')[1] || '';
+  const subject = (d.subject || '').replace(/^\s*((re|aw|wg|fw|fwd)\s*:\s*)+/i, '').replace(/\b(\d[\d./-]{3,}|#\s*\d+)\b.*$/, '').trim().slice(0, 80);
+  const options = [
+    ['from', `von ${email}`, { field: 'from', op: 'equals', value: email }],
+    domain && !FREEMAIL.has(domain) ? ['domain', `von allen Adressen @${domain}`, { field: 'from', op: 'ends_with', value: '@' + domain }] : null,
+    d.list_id ? ['list', `über den Verteiler ${d.list_id}`, { field: 'list', op: 'contains', value: d.list_id }] : null,
+    subject.length >= 4 ? ['subject', `mit „${subject}“ im Betreff`, { field: 'subject', op: 'contains', value: subject }] : null,
+  ].filter(Boolean);
+  const name = 'rule-cond-' + d.id;
+  const radios = options.map(([k, label], i) => h('label', { class: 'check' }, h('input', { type: 'radio', name, value: k, checked: i === 0 }), h('span', null, label)));
+  const acc = accountById(d.account_id);
+  const inOther = d.folder_role !== 'inbox';
+  const moveSel = h('select', null,
+    h('option', { value: '' }, 'im Posteingang lassen'),
+    h('option', { value: 'role:archive' }, 'ins Archiv'),
+    h('option', { value: 'role:trash' }, 'in den Papierkorb'),
+    h('option', { value: 'role:junk' }, 'in den Spam-Ordner'),
+    acc ? h('optgroup', { label: acc.name }, acc.folders.filter((f) => f.selectable && f.role !== 'inbox').map((f) =>
+      h('option', { value: 'folder:' + f.id, selected: inOther && f.id === d.folder_id && !['archive', 'trash', 'junk'].includes(f.role) }, '\u00a0'.repeat(f.depth * 2) + f.label))) : null);
+  if (inOther && ['archive', 'trash', 'junk'].includes(d.folder_role)) moveSel.value = 'role:' + d.folder_role;
+  const markRead = h('input', { type: 'checkbox' });
+  const flag = h('input', { type: 'checkbox' });
+  const applyNow = h('input', { type: 'checkbox', checked: true });
+  const build = () => {
+    const k = radios.map((r) => r.querySelector('input')).find((x) => x.checked)?.value;
+    const cond = options.find(([key]) => key === k)[2];
+    return {
+      account_id: moveSel.value.startsWith('folder:') ? d.account_id : null,
+      match_all: true, enabled: true,
+      conditions: [cond],
+      actions: { move: moveSel.value || null, mark_read: markRead.checked, flag: flag.checked },
+    };
+  };
+  modal('Immer so behandeln …', h('div', { class: 'form rule-quick' },
+    h('p', { class: 'muted' }, 'Neue Nachrichten …'),
+    h('div', { class: 'rule-quick-conds' }, radios),
+    h('p', { class: 'muted' }, '… sollen künftig'),
+    h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Verschieben'), moveSel),
+    h('label', { class: 'check' }, markRead, h('span', null, 'als gelesen markiert werden')),
+    h('label', { class: 'check' }, flag, h('span', null, 'mit Stern markiert werden')),
+    h('label', { class: 'check' }, applyNow, h('span', null, 'Regeln gleich auf die Posteingänge anwenden', h('small', { class: 'hint block' }, 'Sonst gilt die Regel nur für neu eingehende Nachrichten.')))), {
+    actions: [
+      { label: 'Abbrechen' },
+      { label: 'Im Regel-Editor öffnen …', onclick: () => { openRuleEditor(build(), () => toast('Regel gespeichert.', 'success')); } },
+      { label: 'Regel anlegen', primary: true, onclick: async () => {
+        const body = build();
+        if (!body.actions.move && !body.actions.mark_read && !body.actions.flag) { toast('Bitte mindestens eine Aktion wählen.', 'error'); return false; }
+        try {
+          await post('/api/rules', body);
+          if (applyNow.checked) {
+            const r = await post('/api/rules/apply');
+            applyCounts(r);
+            toast(`Regel angelegt. ${r.matched || 0} vorhandene Nachricht(en) betroffen, ${r.moved || 0} verschoben.`, 'success', 6000);
+            if (state.route.name === 'view') loadList(false, true);
+          } else toast('Regel angelegt. Sie gilt ab jetzt für neue Nachrichten.', 'success');
+        } catch (e) { errorToast(e); return false; }
+      } },
+    ],
+  });
 }
 
 /** Tagesüberblick mit Claude: was ist wichtig, was ist zu tun? */

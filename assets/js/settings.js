@@ -2,8 +2,8 @@
 import { signatureEditor } from './sigeditor.js';
 import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate, debounce, formatSize } from './lib.js';
 import { registerQuillFormats, resetComposeCaches } from './compose.js';
-import { state, applyCounts, applyTheme, toggleDrawer, route } from './app.js';
-import { notifyState, setNotify } from './notify.js';
+import { state, applyCounts, applyTheme, toggleDrawer, route, accountById } from './app.js';
+import { notifyState, setNotify, pushSupported, pushSubscription, enablePush, disablePush, deviceLabel } from './notify.js';
 
 const TABS = [
   ['accounts', 'Konten', 'mail'],
@@ -95,7 +95,69 @@ async function accountsTab(el, sub) {
         a.last_error ? h('div', { class: 'error-text small' }, icon('alert', 14), ' ', a.last_error) : h('div', { class: 'muted small' }, a.last_sync_at ? 'Zuletzt abgerufen: ' + formatFullDate(a.last_sync_at.replace(' ', 'T') + 'Z') : 'Noch nicht abgerufen'),
         quotaBar(a)),
       h('a', { class: 'btn btn-small', href: '#/settings/accounts/' + a.id }, 'Bearbeiten')))) : h('p', null, 'Noch keine Konten eingerichtet.'),
-      h('a', { class: 'btn btn-primary', href: '#/settings/accounts/new' }, icon('plus', 16), 'Konto hinzufügen')));
+      h('a', { class: 'btn btn-primary', href: '#/settings/accounts/new' }, icon('plus', 16), 'Konto hinzufügen')),
+    accounts.length > 1 ? moveCard() : null);
+}
+
+// ---------------------------------------------------------------- Postfach-Umzug
+const MOVE_STATUS = { pending: ['wartet auf den nächsten Lauf', 'muted'], running: ['läuft', 'warn'], done: ['fertig', 'ok'], failed: ['abgebrochen (Fehler)', 'danger'], cancelled: ['angehalten', 'muted'] };
+
+function moveCard() {
+  const box = h('div');
+  let timer = null;
+  const fmtBytes = (n) => (n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.round(n / 1e3) + ' KB');
+  const load = async () => {
+    clearTimeout(timer);
+    if (!box.isConnected && timer !== null) return;
+    let r;
+    try { r = await api('/api/mailbox-moves'); } catch (e) { mount(box, h('p', { class: 'error-text' }, e.message)); return; }
+    draw(r.items);
+    if (r.items.some((m) => m.status === 'running' || m.status === 'pending')) timer = setTimeout(load, 5000);
+  };
+  const act = async (m, action) => {
+    try { await post(`/api/mailbox-moves/${m.id}/${action}`); load(); } catch (e) { errorToast(e); }
+  };
+  const draw = (items) => {
+    const opts = (sel) => state.accounts.map((a) => h('option', { value: a.id, selected: a.id === sel }, `${a.name} – ${a.email}`));
+    const src = h('select', null, opts(state.accounts[0]?.id));
+    const dst = h('select', null, opts(state.accounts[1]?.id));
+    const start = h('button', { class: 'btn', onclick: async () => {
+      if (src.value === dst.value) { toast('Quelle und Ziel müssen verschiedene Konten sein.', 'error'); return; }
+      const a = accountById(Number(src.value)); const b = accountById(Number(dst.value));
+      if (!(await confirmDialog('Umzug starten?', `Alle Ordner und Nachrichten von ${a.email} werden nach ${b.email} kopiert. Das alte Postfach bleibt unverändert. Der Umzug läuft im Hintergrund über den Cronjob und kann bei großen Postfächern Stunden dauern.`, { okLabel: 'Umzug starten' }))) return;
+      try { await post('/api/mailbox-moves', { source: Number(src.value), target: Number(dst.value) }); toast('Umzug gestartet.', 'success'); load(); } catch (e) { errorToast(e); }
+    } }, 'Umzug starten');
+    mount(box,
+      h('p', { class: 'muted' }, 'Kopiert ein altes Postfach vollständig in ein neues – mit Ordnern, Gelesen-Status, Markierungen und ursprünglichem Datum. Das alte Postfach wird nur gelesen. Ein unterbrochener Umzug setzt dort fort, wo er aufgehört hat.'),
+      h('div', { class: 'move-form' },
+        field('Von (altes Postfach)', src), field('Nach (neues Postfach)', dst), h('div', { class: 'move-start' }, start)),
+      items.length ? h('div', { class: 'move-list' }, items.map((m) => {
+        const [label, cls] = MOVE_STATUS[m.status] || [m.status, 'muted'];
+        const done = m.copied + m.skipped + m.failed;
+        const pct = m.total ? Math.min(100, Math.round((done / m.total) * 100)) : (m.status === 'done' ? 100 : 0);
+        return h('div', { class: 'move-row' },
+          h('div', { class: 'move-head' },
+            h('strong', null, `${m.source.email} → ${m.target.email}`),
+            h('span', { class: 'pill ' + cls }, label)),
+          h('div', { class: 'quota-track' }, h('div', { class: 'quota-fill', style: { width: pct + '%' } })),
+          h('div', { class: 'muted small' },
+            `${m.copied} kopiert` + (m.total ? ` von ${m.total}` : '') + ` · ${fmtBytes(m.bytes)}`
+            + (m.skipped ? ` · ${m.skipped} übersprungen (gelöscht markiert oder über 40 MB)` : '')
+            + (m.failed ? ` · ${m.failed} fehlgeschlagen` : '')
+            + (m.current_folder && m.status === 'running' ? ` · gerade: ${m.current_folder}` : '')
+            + (m.finished_at ? ' · beendet ' + formatFullDate(m.finished_at.replace(' ', 'T') + 'Z') : '')),
+          m.last_error ? h('div', { class: 'error-text small' }, icon('alert', 14), ' ', m.last_error) : null,
+          m.folders.length ? h('details', { class: 'move-folders' }, h('summary', null, `${m.folders.length} Ordner`),
+            h('ul', null, m.folders.map((f) => h('li', { class: f.error ? 'error-text' : '' }, `${f.source} → ${f.target}: ${f.copied}${f.total ? ' / ' + f.total : ''}`, f.error ? ' – übersprungen: ' + f.error : (f.done ? ' ✓' : ''))))) : null,
+          h('div', { class: 'btn-row' },
+            ['pending', 'running'].includes(m.status) ? h('button', { class: 'btn btn-small', onclick: () => act(m, 'cancel') }, 'Anhalten') : null,
+            ['failed', 'cancelled'].includes(m.status) ? h('button', { class: 'btn btn-small', onclick: () => act(m, 'resume') }, 'Fortsetzen') : null,
+            !['pending', 'running'].includes(m.status) ? h('button', { class: 'btn btn-small btn-ghost', onclick: () => act(m, 'remove') }, 'Aus der Liste entfernen') : null));
+      })) : null);
+  };
+  timer = null;
+  load();
+  return card('Postfach-Umzug', box);
 }
 
 async function accountForm(el, a) {
@@ -507,7 +569,61 @@ function notifyCard() {
       h('p', { class: 'muted small' }, 'Die Anzahl ungelesener Nachrichten steht außerdem immer im Titel des Browser-Tabs. Benachrichtigungen zeigen Absender und Betreff; geprüft wird im eingestellten Abruf-Intervall.'));
   };
   draw();
-  return card('Benachrichtigungen', box);
+  return card('Benachrichtigungen', box, pushBox());
+}
+
+/** Web-Push: Meldungen auch bei geschlossenem Browser-Tab – über den Push-Dienst des Browsers, Inhalt verschlüsselt. */
+function pushBox() {
+  const box = h('div', { class: 'push-box' });
+  let info = null;
+  let mine = null;
+  const load = async () => {
+    try {
+      [info, mine] = await Promise.all([api('/api/push'), pushSubscription().catch(() => null)]);
+    } catch (e) { mount(box, h('p', { class: 'muted small' }, 'Push-Einstellungen nicht verfügbar: ' + e.message)); return; }
+    draw();
+  };
+  const draw = async () => {
+    const myHash = mine ? await sha256hex(mine.endpoint) : null;
+    const here = myHash ? info.devices.find((d) => d.endpoint_hash === myHash) : null;
+    const toggle = h('input', { type: 'checkbox', checked: !!here, disabled: !pushSupported(), onchange: async (e) => {
+      toggle.disabled = true;
+      try {
+        if (e.target.checked) { await enablePush(info.public_key, deviceLabel()); toast('Push für diesen Browser eingeschaltet.', 'success'); } else { await disablePush(); toast('Push für diesen Browser ausgeschaltet.', 'success'); }
+      } catch (err) { errorToast(err); }
+      load();
+    } });
+    const mode = h('select', null, [['all', 'Alle neuen Nachrichten im Posteingang'], ['known', 'Nur von Absendern, denen ich schon geschrieben habe'], ['off', 'Keine – nur Terminerinnerungen']].map(([v, l]) => h('option', { value: v, selected: info.mail === v }, l)));
+    mode.addEventListener('change', async () => {
+      try { await post('/api/push/settings', { mail: mode.value }); toast('Gespeichert.', 'success', 2000); } catch (err) { errorToast(err); }
+    });
+    const service = (host) => (/google/.test(host) ? 'Google' : /mozilla|mozaws/.test(host) ? 'Mozilla' : /apple/.test(host) ? 'Apple' : /windows/.test(host) ? 'Microsoft' : host);
+    mount(box,
+      h('h4', null, 'Push – auch bei geschlossenem Browser'),
+      check('Push-Benachrichtigungen auf diesem Gerät', toggle,
+        pushSupported() ? 'Der Server meldet neue Post und Terminerinnerungen über den Push-Dienst des Browsers (Google, Mozilla, Apple oder Microsoft). Der Inhalt ist Ende-zu-Ende verschlüsselt; der Push-Dienst sieht ihn nicht. Neue Post wird gemeldet, sobald der Cronjob sie abgerufen hat.'
+          : 'Dieser Browser unterstützt kein Web-Push – oder die Seite wird nicht über HTTPS aufgerufen. Auf dem iPhone geht es erst, wenn MultiMailClient zum Home-Bildschirm hinzugefügt wurde.'),
+      field('Bei neuen Mails melden', mode, 'Newsletter und automatische Nachrichten werden nie gemeldet.'),
+      info.devices.length ? h('div', { class: 'push-devices' },
+        h('p', { class: 'muted small' }, 'Angemeldete Geräte:'),
+        h('ul', null, info.devices.map((d) => h('li', null,
+          h('span', null, d.label || 'Gerät', here && here.id === d.id ? h('small', { class: 'pill muted' }, 'dieses Gerät') : null,
+            h('small', { class: 'muted' }, ' · ' + service(d.host) + (d.last_ok_at ? ' · zuletzt erreicht ' + formatFullDate(d.last_ok_at) : ''))),
+          h('button', { class: 'icon-btn', title: 'Gerät abmelden', onclick: async () => {
+            try { await post(`/api/push/devices/${d.id}/delete`); if (here && here.id === d.id) await disablePush(); load(); } catch (err) { errorToast(err); }
+          } }, icon('trash', 15))))),
+        h('button', { class: 'btn btn-small', onclick: async (ev) => {
+          ev.currentTarget.disabled = true;
+          try { const r = await post('/api/push/test'); toast(r.delivered ? `Testnachricht an ${r.delivered} Gerät${r.delivered > 1 ? 'e' : ''} geschickt.` : 'Kein Gerät erreicht.', r.delivered ? 'success' : 'error'); load(); } catch (err) { errorToast(err); }
+        } }, 'Testnachricht senden')) : null);
+  };
+  load();
+  return box;
+}
+
+async function sha256hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 // ---------------------------------------------------------------- KI-Schnittstelle (MCP)
@@ -1026,7 +1142,22 @@ async function contactsTab(el) {
   mount(el, card('Adressbuch',
     h('p', { class: 'muted' }, 'Das Adressbuch füllt sich von selbst: mit allen, denen Sie schreiben, und mit Absendern, die Ihnen schreiben (ohne Newsletter und automatische Absender). Beim Schreiben werden die häufigsten Kontakte zuerst vorgeschlagen.'),
     h('div', { class: 'toolbar-row' }, q, h('button', { class: 'btn btn-primary', onclick: () => edit() }, icon('plus', 16), 'Hinzufügen')),
-    info, listBox));
+    info, listBox),
+  card('Importieren und exportieren',
+    h('p', { class: 'muted' }, 'vCard-Dateien (.vcf) aus Outlook, Thunderbird, Apple Kontakte, Google Kontakte oder vom Handy. Übernommen werden Namen und E-Mail-Adressen; vorhandene Einträge bekommen den Namen aus der Datei.'),
+    h('div', { class: 'btn-row' },
+      h('label', { class: 'btn' }, icon('upload', 16), 'vCard importieren …', h('input', { type: 'file', accept: '.vcf,text/vcard,text/x-vcard', hidden: true, onchange: async (e) => {
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) { toast('Die Datei ist zu groß (höchstens 5 MB).', 'error'); return; }
+        try {
+          const r = await post('/api/contacts/import', { vcf: await file.text() });
+          toast(`${r.created} neu, ${r.updated} aktualisiert, ${r.unchanged} unverändert.`, 'success', 6000);
+          load();
+        } catch (err) { errorToast(err); }
+      } })),
+      h('a', { class: 'btn', href: BASE + '/contacts/export.vcf' }, icon('download', 16), 'Als vCard exportieren'))));
   load();
 }
 

@@ -2,6 +2,18 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.4.0
+
+- Kalender: eigene, einmalige Termine in Woche und Tag per Ziehen verschieben (auch auf einen anderen Tag) oder am unteren Rand in der Länge ändern; mit Teilnehmenden auf Wunsch mit Änderungsmail
+- Kalender: Erinnerungen – Standard über das Zahnrad, abweichend je Termin; erinnert im geöffneten Programm, per Push und auf Wunsch per Mail an sich selbst, auch bei geschlossenem Browser (Cronjob)
+- Kalender: Kalender abonnieren (.ics über https oder webcal), z. B. Feiertage oder Vereinskalender – eigene Farbe, ein- und ausblendbar, nur lesbar, Aktualisierung im Hintergrund
+- Termin aus Mail: Claude liest Datum, Uhrzeit, Ort und Thema aus einer Mail und füllt den Termin-Dialog vor; gespeichert wird erst nach Bestätigung
+- Web-Push: neue Mails (alle oder nur von bekannten Absendern) und Terminerinnerungen auch bei geschlossenem Browser, Ende-zu-Ende verschlüsselt; Geräteliste und Testnachricht unter Einstellungen → Allgemein
+- „Immer so behandeln …“ im Mail-Menü: Regel für Adresse, Domain, Verteiler oder Betreff mit wenigen Klicks, auf Wunsch gleich auf die Posteingänge angewendet
+- Postfach-Umzug: ein altes Postfach samt Ordnern, Gelesen-Status, Markierungen und Datum im Hintergrund in ein neues kopieren – unterbrechbar und fortsetzbar
+- Adressbuch: vCard-Import und -Export (.vcf)
+- Beim Löschen eines Kontos werden jetzt auch seine Termine, automatischen Antworten und laufende Umzüge entfernt
+
 ## 1.3.0
 
 - Neu: automatische Antworten je Postfach (Einstellungen → Konten → Automatische Antwort). MultiMailClient verschickt sie selbst beim Abruf per Cronjob – auch bei geschlossener Oberfläche und bei Anbietern ohne Sieve. Mit Betreff-Vorlage ({betreff}), optionalem Zeitraum, Sperrfrist je Absender und den Optionen „nur direkt adressiert“ und „nur bekannte Absender“
