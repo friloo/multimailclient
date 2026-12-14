@@ -1,8 +1,8 @@
 // Postfach aufräumen: größte Absender, größte Nachrichten, ältere Nachrichten gesammelt archivieren oder löschen.
-import { h, icon, api, post, mount, toast, errorToast, confirmDialog, formatSize, formatListDate } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, confirmDialog, formatSize, formatListDate, LOCALE, t } from './lib.js';
 import { state, toggleDrawer, applyCounts } from './app.js';
 
-const msgs = (n) => `${Number(n).toLocaleString('de-DE')} ${n === 1 ? 'Nachricht' : 'Nachrichten'}`;
+const msgs = (n) => `${Number(n).toLocaleString(LOCALE)} ${n === 1 ? 'Nachricht' : 'Nachrichten'}`;
 
 const st = { account: '', sort: 'size', pane: null, data: null };
 
@@ -73,7 +73,7 @@ function oldCard(d) {
         ? h('span', null, h('strong', null, `${prev.capped ? 'Mindestens ' : ''}${msgs(prev.count)}`), ` · ${formatSize(prev.bytes)}`)
         : 'Keine passenden Nachrichten.');
       archiveBtn.disabled = !prev.count || scope.value !== 'inbox';
-      archiveBtn.title = scope.value !== 'inbox' ? 'Archivieren nur aus den Posteingängen' : '';
+      archiveBtn.title = scope.value !== 'inbox' ? t('Archivieren nur aus den Posteingängen') : '';
       deleteBtn.disabled = !prev.count;
     } catch (e) { mount(info, h('span', { class: 'error-text' }, e.message)); }
   };
@@ -89,7 +89,7 @@ function oldCard(d) {
   deleteBtn.onclick = () => run('delete');
   setTimeout(preview, 0);
   const ageText = d.age['1y'].count
-    ? `${msgs(d.age['1y'].count)} (${formatSize(d.age['1y'].bytes)}) ${d.age['1y'].count === 1 ? 'ist' : 'sind'} älter als ein Jahr` + (d.age['2y'].count ? `, ${d.age['2y'].count.toLocaleString('de-DE')} älter als zwei Jahre.` : '.')
+    ? `${msgs(d.age['1y'].count)} (${formatSize(d.age['1y'].bytes)}) ${d.age['1y'].count === 1 ? 'ist' : 'sind'} älter als ein Jahr` + (d.age['2y'].count ? `, ${d.age['2y'].count.toLocaleString(LOCALE)} älter als zwei Jahre.` : '.')
     : 'Keine Nachricht ist älter als ein Jahr.';
   return h('section', { class: 'card' }, h('h3', null, 'Ältere Nachrichten'),
     h('p', { class: 'muted' }, ageText),

@@ -2,6 +2,7 @@
 const box = document.getElementById('passkey-login');
 const btn = document.getElementById('passkey-btn');
 const msg = document.getElementById('passkey-msg');
+const EN = document.documentElement.lang === 'en';
 
 const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -13,7 +14,7 @@ async function call(path, body) {
     body: JSON.stringify(body || {}),
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Anmeldung fehlgeschlagen.');
+  if (!r.ok) throw new Error(data.error || (EN ? 'Sign-in failed.' : 'Anmeldung fehlgeschlagen.'));
   return data;
 }
 
@@ -35,7 +36,7 @@ async function signIn() {
     });
     location.href = res.redirect || btn.dataset.base + '/';
   } catch (e) {
-    msg.textContent = e && e.name === 'NotAllowedError' ? 'Abgebrochen oder kein passender Passkey gefunden.' : (e.message || String(e));
+    msg.textContent = e && e.name === 'NotAllowedError' ? (EN ? 'Cancelled, or no matching passkey found.' : 'Abgebrochen oder kein passender Passkey gefunden.') : (e.message || String(e));
   } finally {
     btn.disabled = false;
   }

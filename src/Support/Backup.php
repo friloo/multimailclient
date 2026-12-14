@@ -25,7 +25,7 @@ final class Backup
     public const VERSION = 1;
 
     /** Diese Einstellungen wandern mit (keine Geheimnisse, keine Sicherheitsfreigaben). */
-    private const SETTINGS = ['images_default', 'mark_read_on_open', 'sync_interval', 'theme', 'density', 'sender_icons',
+    private const SETTINGS = ['images_default', 'mark_read_on_open', 'sync_interval', 'theme', 'language', 'density', 'sender_icons',
         'undo_send_seconds', 'page_size', 'timezone', 'mail_cache_mb', 'privacy_url', 'search_fulltext', 'spam_learning',
         'calendar_reminder_default', 'calendar_reminder_mail', 'push_mail',
         'morning_mail', 'morning_mail_time', 'morning_mail_weekend', 'morning_mail_ai'];

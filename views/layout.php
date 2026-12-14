@@ -1,12 +1,12 @@
 <?php /** @var string $content @var string $base @var string $title */ ?>
 <!DOCTYPE html>
-<html lang="de">
+<html lang="<?= e(\App\Core\I18n::lang()) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#2563eb">
-    <title><?= e($title ?? 'MultiMailClient') ?> · MultiMailClient</title>
+    <title><?= e(tr($title ?? 'MultiMailClient')) ?> · MultiMailClient</title>
     <link rel="icon" href="<?= e($base) ?>/assets/img/icon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="<?= e($base) ?>/assets/css/app.css?v=<?= e(\App\App::VERSION) ?>">
 </head>

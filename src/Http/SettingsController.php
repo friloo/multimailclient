@@ -286,6 +286,7 @@ final class SettingsController
             'mark_read_on_open' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'sync_interval' => static fn ($v) => max(30, min(3600, (int) $v)),
             'theme' => static fn ($v) => in_array($v, ['auto', 'light', 'dark'], true) ? $v : 'auto',
+            'language' => static fn ($v) => $v === 'en' ? 'en' : 'de',
             'density' => static fn ($v) => $v === 'compact' ? 'compact' : 'comfortable',
             'sender_icons' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'undo_send_seconds' => static fn ($v) => max(0, min(30, (int) $v)),

@@ -1,5 +1,5 @@
 // Vorschau für Anhänge (PDF und Bilder) in einer Lightbox über dem Postfach.
-import { h, icon, formatSize } from './lib.js';
+import { h, icon, formatSize, t } from './lib.js';
 
 export const PREVIEW_MIME = /^(image\/(png|jpe?g|gif|webp)|application\/pdf)$/;
 
@@ -41,7 +41,7 @@ export function openLightbox(items, start = 0) {
     const it = items[index];
     title.textContent = it.name;
     title.title = it.name;
-    meta.textContent = [formatSize(it.size), items.length > 1 ? `${index + 1} von ${items.length}` : ''].filter(Boolean).join(' · ');
+    meta.textContent = [formatSize(it.size), items.length > 1 ? t(`${index + 1} von ${items.length}`) : ''].filter(Boolean).join(' · ');
     download.href = it.url.replace(/([?&])inline=1&?/, '$1').replace(/[?&]$/, '');
     newTab.href = it.url;
     stage.replaceChildren(it.mime === 'application/pdf'

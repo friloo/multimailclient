@@ -45,6 +45,7 @@ final class AppController
             'csrf' => Session::csrfToken(),
             'version' => App::VERSION,
             'theme' => (string) Settings::get('theme', 'auto'),
+            'lang' => Settings::get('language', 'de') === 'en' ? 'en' : 'de',
             'density' => Settings::get('density', 'comfortable') === 'compact' ? 'compact' : 'comfortable',
         ], null))->header('Cache-Control', 'no-store');
     }
@@ -139,6 +140,7 @@ final class AppController
             'mark_read_on_open' => (bool) $s['mark_read_on_open'],
             'sync_interval' => (int) $s['sync_interval'],
             'theme' => $s['theme'],
+            'language' => ($s['language'] ?? 'de') === 'en' ? 'en' : 'de',
             'density' => $s['density'] === 'compact' ? 'compact' : 'comfortable',
             'sender_icons' => (bool) ($s['sender_icons'] ?? true),
             'undo_send_seconds' => (int) ($s['undo_send_seconds'] ?? 10),

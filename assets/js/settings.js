@@ -1,6 +1,6 @@
 // MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
 import { signatureEditor } from './sigeditor.js';
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, copyText, modal, formatFullDate, debounce, formatSize } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, copyText, modal, formatFullDate, debounce, formatSize, LOCALE, t } from './lib.js';
 import { offlineSupported, offlineEnabled, setOffline, offlineUsage } from './offline.js';
 import { registerQuillFormats, resetComposeCaches, labelQuill } from './compose.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route, accountById } from './app.js';
@@ -323,7 +323,7 @@ function signatureManager({ items, sig_new_id: newId, sig_reply_id: replyId }) {
     if (wantReply === e.key) wantReply = null;
     show(entries[0] || null);
   };
-  const label = (e, i) => e.name.value.trim() || 'Signatur ' + (i + 1);
+  const label = (e, i) => e.name.value.trim() || t('Signatur ' + (i + 1));
   const drawTabs = () => {
     mount(tabs, entries.map((e, i) => h('button', { type: 'button', role: 'tab', class: 'sig-tab' + (e === active ? ' active' : ''), onclick: () => show(e) },
       label(e, i), e.key === wantNew ? h('small', { class: 'sig-badge' }, 'Neu') : null, e.key === wantReply ? h('small', { class: 'sig-badge' }, 'Antwort') : null)),
@@ -382,7 +382,7 @@ function autoReplyCard(a, both) {
   (async () => {
     let c;
     try { c = await api(`/api/accounts/${a.id}/auto-reply`); } catch (e) { mount(box, h('p', { class: 'error-text' }, e.message)); return; }
-    const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('de-DE');
+    const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString(LOCALE);
     const enabled = h('input', { type: 'checkbox', checked: c.enabled });
     const subject = h('input', { type: 'text', value: c.subject, maxlength: 300 });
     const body = h('textarea', { rows: 7, placeholder: 'Guten Tag,\n\nvielen Dank für Ihre Nachricht. Ich bin bis einschließlich … nicht erreichbar und antworte danach. In dringenden Fällen wenden Sie sich bitte an …\n\nViele Grüße' }, c.body);
@@ -454,7 +454,7 @@ function vacationCard(a, both) {
     const until = h('input', { type: 'date', value: c.until || '' });
     const days = h('input', { type: 'number', min: 1, max: 30, value: c.days || 1 });
     const status = h('p', { class: st.enabled ? 'ok-text' : 'muted small' }, st.enabled
-      ? (c.from || c.until ? `Eingeschaltet${c.from ? ' ab ' + new Date(c.from).toLocaleDateString('de-DE') : ''}${c.until ? ' bis ' + new Date(c.until).toLocaleDateString('de-DE') : ''}.` : 'Eingeschaltet.')
+      ? (c.from || c.until ? `Eingeschaltet${c.from ? ' ab ' + new Date(c.from).toLocaleDateString(LOCALE) : ''}${c.until ? ' bis ' + new Date(c.until).toLocaleDateString(LOCALE) : ''}.` : 'Eingeschaltet.')
       : 'Ausgeschaltet.');
     const save = async (btn) => {
       btn.disabled = true;
@@ -507,6 +507,7 @@ function folderSettings(a) {
 async function generalTab(el) {
   const s = (await api('/api/settings')).settings;
   const theme = h('select', null, [['auto', 'Wie System'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => h('option', { value: v, selected: s.theme === v }, l)));
+  const language = h('select', { 'aria-label': 'Sprache / Language' }, [['de', 'Deutsch'], ['en', 'English']].map(([v, l]) => h('option', { value: v, selected: (s.language || 'de') === v, lang: v }, document.createTextNode(l))));
   const density = h('select', null, [['comfortable', 'Normal – luftig, mit Vorschauzeile'], ['compact', 'Kompakt – mehr Nachrichten auf einen Blick']].map(([v, l]) => h('option', { value: v, selected: s.density === v }, l)));
   // Vorschau sofort, gespeichert wird mit „Speichern“
   density.addEventListener('change', () => { document.documentElement.dataset.density = density.value; });
@@ -523,6 +524,7 @@ async function generalTab(el) {
   const undo = h('select', null, [[0, 'Aus – sofort senden'], [5, '5 Sekunden'], [10, '10 Sekunden'], [20, '20 Sekunden'], [30, '30 Sekunden']].map(([v, l]) => h('option', { value: v, selected: Number(s.undo_send_seconds) === v }, l)));
   mount(el,
     card('Darstellung',
+      field('Sprache / Language', language),
       field('Farbschema', theme),
       field('Darstellungsdichte', density, 'Kompakt verkleinert Abstände, Schrift und Spalten. Umschalten jederzeit mit der Taste „d“.'),
       field('Externe Bilder in HTML-Mails', images, 'Blockieren verhindert Tracking-Pixel. Pro Absender freischaltbar.'),
@@ -547,8 +549,9 @@ async function generalTab(el) {
         const r = await post('/api/settings', {
           theme: theme.value, density: density.value, images_default: images.value, mark_read_on_open: markRead.checked, sender_icons: senderIcons.checked, sync_interval: Number(interval.value),
           page_size: Number(pageSize.value), timezone: tz.value, mail_cache_mb: Number(cache.value), privacy_url: privacy.value, undo_send_seconds: Number(undo.value),
-          search_fulltext: fulltext.checked,
+          search_fulltext: fulltext.checked, language: language.value,
         });
+        if ((r.settings.language || 'de') !== (state.settings.language || 'de')) { location.reload(); return; }
         state.settings = r.settings; applyTheme(); toast('Gespeichert.', 'success');
       } catch (e) { errorToast(e); }
     } }, 'Speichern')));
@@ -571,9 +574,9 @@ function morningCard() {
       h('option', { value: 0 }, 'erstes Konto'),
       state.accounts.map((a) => h('option', { value: a.id, selected: a.id === c.account_id }, `${a.name} – ${a.email}`)));
     const test = h('button', { class: 'btn btn-small', onclick: async () => {
-      test.disabled = true; test.textContent = 'Wird verschickt …';
+      test.disabled = true; test.textContent = t('Wird verschickt …');
       try { const r = await post('/api/morning-mail/test'); toast(`Probe an ${r.to} verschickt.`, 'success'); } catch (e) { errorToast(e); }
-      test.disabled = false; test.textContent = 'Probe jetzt senden';
+      test.disabled = false; test.textContent = t('Probe jetzt senden');
     } }, 'Probe jetzt senden');
     mount(box,
       check('Jeden Morgen einen Tagesüberblick per E-Mail', on, 'Termine von heute und morgen, wichtige ungelesene Post und offene KI-Freigaben – als Mail an Sie selbst. Verschickt vom Cronjob (siehe README), auch wenn MultiMailClient geschlossen ist.'),
@@ -583,7 +586,7 @@ function morningCard() {
         ? 'Claude wählt die wichtigsten Mails aus und schreibt eine kurze Einleitung. Übertragen werden nur Absender, Betreff und Vorschau ungelesener Mails sowie die Termine.'
         : 'Dafür unter „KI-Schnittstelle“ einen Claude-Schlüssel hinterlegen. Ohne Claude enthält die Mail eine schlichte Liste.') : null,
       c.enabled && !state.settings.cron_last_run ? h('p', { class: 'muted small warn-text' }, 'Der Cronjob ist noch nie gelaufen – ohne ihn kommt keine Morgen-Mail.') : null,
-      h('div', { class: 'row-actions' }, test, c.last ? h('small', { class: 'muted' }, 'Zuletzt verschickt am ' + new Date(c.last + 'T12:00:00').toLocaleDateString('de-DE')) : null));
+      h('div', { class: 'row-actions' }, test, c.last ? h('small', { class: 'muted' }, 'Zuletzt verschickt am ' + new Date(c.last + 'T12:00:00').toLocaleDateString(LOCALE)) : null));
   };
   draw();
   return card('Morgen-Mail', box);
@@ -617,7 +620,7 @@ function searchCard(fulltext) {
     if (!st.available) { mount(info, 'Der Datenbankserver unterstützt keinen Volltextindex – gesucht wird in Betreff, Absendern, Empfängern und der Vorschau.'); return; }
     if (!st.enabled) { mount(info, 'Ausgeschaltet – gesucht wird in Betreff, Absendern, Empfängern und der Vorschau.'); return; }
     const pct = st.total ? Math.round((st.indexed / st.total) * 100) : 100;
-    mount(info, `${st.indexed.toLocaleString('de-DE')} von ${st.total.toLocaleString('de-DE')} Nachrichten indexiert (${pct} %, ${st.mb.toLocaleString('de-DE')} MB).`
+    mount(info, `${st.indexed.toLocaleString(LOCALE)} von ${st.total.toLocaleString(LOCALE)} Nachrichten indexiert (${pct} %, ${st.mb.toLocaleString(LOCALE)} MB).`
       + (st.indexed < st.total ? ' Der Rest folgt im Hintergrund über den Cronjob.' : ''), ' ',
       h('button', { class: 'link-btn small', onclick: async () => {
         if (!(await confirmDialog('Suchindex neu aufbauen?', 'Der Index wird geleert und im Hintergrund neu aufgebaut. Bis dahin findet die Suche Wörter aus dem Nachrichtentext nur teilweise.', { okLabel: 'Neu aufbauen' }))) return;
@@ -735,7 +738,7 @@ async function aiTab(el) {
     s.settings = r.settings;
     state.settings = r.settings;
     keyInput.value = '';
-    keyInput.placeholder = s.settings.ai_rewrite_configured ? '•••••••• (gespeichert – zum Ändern neu eingeben)' : 'sk-ant-…';
+    keyInput.placeholder = s.settings.ai_rewrite_configured ? t('•••••••• (gespeichert – zum Ändern neu eingeben)') : 'sk-ant-…';
     drawKeyState();
     removeBtn.hidden = !s.settings.ai_rewrite_configured;
   };
@@ -1129,14 +1132,14 @@ function moveLabel(move) {
 }
 
 function ruleSummary(r, meta) {
-  const conds = r.conditions.map((c) => `${meta.fields[c.field]} ${meta.ops[c.op]}` + (c.value ? ` „${c.value}“` : '')).join(r.match_all ? ' und ' : ' oder ');
+  const conds = r.conditions.map((c) => `${t(meta.fields[c.field])} ${t(meta.ops[c.op])}` + (c.value ? ` „${c.value}“` : '')).join(t(r.match_all ? ' und ' : ' oder '));
   const acts = [];
-  if (r.actions.move) acts.push('verschieben ' + moveLabel(r.actions.move));
-  if (r.actions.mark_read) acts.push('als gelesen markieren');
-  if (r.actions.flag) acts.push('markieren (Stern)');
-  if (r.actions.tag) acts.push(`Schlagwort „${state.tags.find((t) => t.keyword === r.actions.tag)?.label || r.actions.tag}“`);
-  if (r.actions.forward) acts.push(`weiterleiten an ${r.actions.forward}` + (r.forward_approved ? '' : ' (noch nicht freigegeben)'));
-  const acc = r.account_id ? state.accounts.find((a) => a.id === r.account_id)?.name || 'gelöschtes Konto' : 'alle Konten';
+  if (r.actions.move) acts.push(t('verschieben') + ' ' + t(moveLabel(r.actions.move)));
+  if (r.actions.mark_read) acts.push(t('als gelesen markieren'));
+  if (r.actions.flag) acts.push(t('markieren (Stern)'));
+  if (r.actions.tag) acts.push(t(`Schlagwort „${state.tags.find((x) => x.keyword === r.actions.tag)?.label || r.actions.tag}“`));
+  if (r.actions.forward) acts.push(t('weiterleiten an') + ' ' + r.actions.forward + (r.forward_approved ? '' : t(' (noch nicht freigegeben)')));
+  const acc = r.account_id ? state.accounts.find((a) => a.id === r.account_id)?.name || t('gelöschtes Konto') : t('alle Konten');
   return { conds, acts: acts.join(', '), acc };
 }
 
@@ -1239,7 +1242,7 @@ export async function openRuleEditor(r, onSaved) {
       mount(opSel, ops.map((k) => h('option', { value: k, selected: k === cur }, meta.ops[k])));
       opSel.value = cur;
       val.hidden = fieldSel.value === 'has_attachment';
-      val.placeholder = fieldSel.value === 'size' ? 'z. B. 5m oder 500k' : 'z. B. @druckerei.de';
+      val.placeholder = t(fieldSel.value === 'size' ? 'z. B. 5m oder 500k' : 'z. B. @druckerei.de');
     };
     fieldSel.addEventListener('change', () => sync(false));
     sync(true);
@@ -1346,7 +1349,7 @@ async function contactsTab(el) {
       else { listBox.querySelector('.more')?.remove(); listBox.append(...rows); }
       offset += r.items.length;
       if (offset < r.total) listBox.append(h('button', { class: 'btn btn-small more', onclick: () => load(false) }, 'Weitere laden'));
-      info.textContent = `${r.total} Adresse${r.total === 1 ? '' : 'n'}`;
+      info.textContent = t(`${r.total} Adresse${r.total === 1 ? '' : 'n'}`);
     } catch (e) { errorToast(e); }
   };
   const row = (c) => h('div', { class: 'contact-row' },
@@ -1466,7 +1469,7 @@ async function snippetsTab(el) {
     icon(s.kind === 'template' ? 'file' : 'snippet', 18),
     h('div', { class: 'grow' }, h('strong', null, s.name, s.kind === 'template' ? h('span', { class: 'pill', style: 'margin-left:8px' }, 'Vorlage') : null),
       h('div', { class: 'muted small snippet-preview' }, s.kind === 'template' && s.subject ? 'Betreff: ' + s.subject + ' – ' : '', s.body_html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140))),
-    s.shortcut ? h('kbd', { title: 'Im Text #' + s.shortcut + ' tippen und Tab drücken' }, '#' + s.shortcut) : null,
+    s.shortcut ? h('kbd', { title: t('Im Text #' + s.shortcut + ' tippen und Tab drücken') }, '#' + s.shortcut) : null,
     h('button', { class: 'icon-btn', title: 'Bearbeiten', onclick: () => edit(s) }, icon('pen', 16)),
     h('button', { class: 'icon-btn', title: 'Löschen', onclick: async () => {
       if (!(await confirmDialog('Textbaustein löschen?', `„${s.name}“ wird gelöscht.`, { okLabel: 'Löschen', danger: true }))) return;

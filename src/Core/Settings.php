@@ -17,6 +17,7 @@ final class Settings
             'mark_read_on_open' => true,
             'sync_interval' => 120,              // Sekunden, Abgleich im Browser
             'theme' => 'auto',                   // auto | light | dark
+            'language' => 'de',                  // de | en (Oberfläche)
             'density' => 'comfortable',
             'sender_icons' => true,             // Favicon der Absender-Domain als Bild
             'undo_send_seconds' => 10,          // Senden rückgängig: Wartezeit in Sekunden (0 = aus)

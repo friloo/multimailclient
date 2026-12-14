@@ -88,7 +88,7 @@ final class AuthController
     public function passkeyOptions(Request $req): Response
     {
         if (RateLimiter::tooManyAttempts($req->ip())) {
-            return Response::error('Zu viele fehlgeschlagene Versuche. Bitte in 15 Minuten erneut versuchen.', 429);
+            return Response::error(tr('Zu viele fehlgeschlagene Versuche. Bitte in 15 Minuten erneut versuchen.'), 429);
         }
         return Response::json(Passkeys::loginOptions($req));
     }
@@ -98,14 +98,14 @@ final class AuthController
     {
         $ip = $req->ip();
         if (RateLimiter::tooManyAttempts($ip)) {
-            return Response::error('Zu viele fehlgeschlagene Versuche. Bitte in 15 Minuten erneut versuchen.', 429);
+            return Response::error(tr('Zu viele fehlgeschlagene Versuche. Bitte in 15 Minuten erneut versuchen.'), 429);
         }
         try {
             $user = Passkeys::login($req, $req->all());
         } catch (\InvalidArgumentException $e) {
             RateLimiter::hit($ip, false);
             Audit::log('auth.failed', ['passkey' => true], 'anonym', $ip);
-            return Response::error($e->getMessage(), 401);
+            return Response::error(tr($e->getMessage()), 401);
         }
         RateLimiter::hit($ip, true);
         Auth::login($user);

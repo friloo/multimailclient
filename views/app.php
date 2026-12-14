@@ -1,6 +1,6 @@
-<?php /** @var string $base @var string $csrf @var string $version @var string $theme @var string $density */ ?>
+<?php /** @var string $base @var string $csrf @var string $version @var string $theme @var string $lang @var string $density */ ?>
 <!DOCTYPE html>
-<html lang="de" data-theme="<?= e($theme) ?>" data-density="<?= e($density ?? 'comfortable') ?>">
+<html lang="<?= e($lang ?? 'de') ?>" data-theme="<?= e($theme) ?>" data-density="<?= e($density ?? 'comfortable') ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -24,6 +24,6 @@
 <div id="app" class="loading">
     <div class="boot"><div class="spinner big"></div></div>
 </div>
-<noscript><p class="noscript">Für MultiMailClient wird JavaScript benötigt.</p></noscript>
+<noscript><p class="noscript"><?= e(tr('Für MultiMailClient wird JavaScript benötigt.')) ?></p></noscript>
 </body>
 </html>

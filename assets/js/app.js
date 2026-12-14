@@ -1,5 +1,5 @@
 // MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
-import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog } from './lib.js';
+import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog, LOCALE, t } from './lib.js';
 import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
@@ -72,8 +72,8 @@ export function applyTheme() {
 export function drawDensityBtn(btn) {
   const compact = state.settings.density === 'compact';
   const label = compact ? 'Normale Ansicht (d)' : 'Kompakte Ansicht (d)';
-  btn.title = label;
-  btn.setAttribute('aria-label', label);
+  btn.title = t(label);
+  btn.setAttribute('aria-label', t(label));
   btn.setAttribute('aria-pressed', compact ? 'true' : 'false');
   btn.replaceChildren(icon(compact ? 'maximize' : 'minimize'));
 }
@@ -283,7 +283,7 @@ function outboxDialog() {
     h('p', { class: 'muted' }, 'Diese Nachrichten wurden ohne Verbindung gesendet und gehen automatisch hinaus, sobald der Server wieder erreichbar ist.'),
     h('div', { class: 'outbox-list' }, list.map((x) => h('div', { class: 'cleanup-row' },
       h('div', { class: 'grow' }, h('strong', null, x.data.subject || '(ohne Betreff)'),
-        h('div', { class: 'muted small' }, 'An ' + [...(x.data.to || []), ...(x.data.cc || [])].map((a) => a.email).join(', ') + ' · ' + new Date(x.queuedAt).toLocaleString('de-DE'))),
+        h('div', { class: 'muted small' }, 'An ' + [...(x.data.to || []), ...(x.data.cc || [])].map((a) => a.email).join(', ') + ' · ' + new Date(x.queuedAt).toLocaleString(LOCALE))),
       h('button', { class: 'btn btn-small', onclick: async () => {
         if (!(await confirmDialog('Aus dem Ausgang nehmen?', 'Die Nachricht wird nicht gesendet' + (x.draftId ? ' und bleibt unter „Entwürfe“.' : ' und verworfen.'), { okLabel: 'Nicht senden', danger: !x.draftId }))) return;
         dropFromOutbox(x.key); dlg.close(); if (outbox().length) outboxDialog();

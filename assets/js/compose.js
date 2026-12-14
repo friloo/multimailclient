@@ -1,5 +1,5 @@
 // MultiMailClient – Verfassen, Entwürfe und KI-Freigaben.
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, modal, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce, actionToast, formatWhen, timePresets, pickDateTime, pullToRefresh } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, modal, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce, actionToast, formatWhen, timePresets, pickDateTime, pullToRefresh, LOCALE, t, LANG } from './lib.js';
 import { state, applyCounts, toggleDrawer, accountById } from './app.js';
 import { queueSend } from './offline.js';
 import { POPOUT, broadcast, openWindow } from './popout.js';
@@ -31,7 +31,7 @@ function undoSendToast(draftId, seconds) {
   let left = seconds;
   let done = false;
   const label = h('span', null);
-  const draw = () => { label.textContent = `Wird gesendet … ${left}`; };
+  const draw = () => { label.textContent = t(`Wird gesendet … ${left}`); };
   draw();
   const t = actionToast([icon('send', 16), label, h('button', { class: 'btn btn-small', onclick: async () => {
     if (done) return;
@@ -51,7 +51,7 @@ function undoSendToast(draftId, seconds) {
     clearInterval(timer);
     if (done) return;
     done = true;
-    label.textContent = 'Wird gesendet …';
+    label.textContent = t('Wird gesendet …');
     t.el.querySelector('button')?.remove();
     try {
       let r = await post('/api/tick');
@@ -201,16 +201,16 @@ export function labelQuill(quill, editorLabel = 'Nachrichtentext') {
   if (!quill) return quill;
   const tb = quill.getModule('toolbar')?.container;
   tb?.setAttribute('role', 'toolbar');
-  tb?.setAttribute('aria-label', 'Formatierung');
+  tb?.setAttribute('aria-label', t('Formatierung'));
   tb?.querySelectorAll('button, .ql-picker').forEach((el) => {
     const cls = [...el.classList].find((c) => c.startsWith('ql-') && c !== 'ql-picker' && c !== 'ql-color-picker' && c !== 'ql-icon-picker');
     const label = QL_LABELS[cls + ':' + (el.value || '')] || QL_LABELS[cls];
     if (!label) return;
     const target = el.classList.contains('ql-picker') ? el.querySelector('.ql-picker-label') : el;
-    target?.setAttribute('aria-label', label);
-    target?.setAttribute('title', label);
+    target?.setAttribute('aria-label', t(label));
+    target?.setAttribute('title', t(label));
   });
-  quill.root.setAttribute('aria-label', editorLabel);
+  quill.root.setAttribute('aria-label', t(editorLabel));
   quill.root.setAttribute('role', 'textbox');
   quill.root.setAttribute('aria-multiline', 'true');
   return quill;
@@ -440,7 +440,7 @@ function buildCompose(shell, draft) {
   } });
   const drawSize = () => {
     const big = shell.classList.contains('maximized');
-    sizeBtn.title = big ? 'Unten rechts andocken' : 'Groß in der Mitte';
+    sizeBtn.title = t(big ? 'Unten rechts andocken' : 'Groß in der Mitte');
     mount(sizeBtn, icon(big ? 'minimize' : 'maximize', 16));
   };
   if (localStorage.getItem('mmc.compose.big') === '1') shell.classList.add('maximized');
@@ -590,16 +590,16 @@ function buildCompose(shell, draft) {
   });
 
   const save = async (final = false) => {
-    if (draft.local) { status.textContent = 'Offline – nicht gespeichert'; return; }
+    if (draft.local) { status.textContent = t('Offline – nicht gespeichert'); return; }
     if (closed && !dirty) return;
     dirty = false;
-    status.textContent = 'Speichert …';
+    status.textContent = t('Speichert …');
     try {
       saving = post(`/api/drafts/${draft.id}`, collect(final));
       await saving;
-      status.textContent = 'Gespeichert';
+      status.textContent = t('Gespeichert');
     } catch (e) {
-      status.textContent = 'Nicht gespeichert';
+      status.textContent = t('Nicht gespeichert');
       if (e.status === 422) toast(e.message, 'error');
     } finally { saving = null; }
   };
@@ -687,7 +687,7 @@ function buildCompose(shell, draft) {
     if (isAi && pending && !(await confirmDialog('Freigeben und senden?', `Die von der KI vorbereitete Nachricht wird jetzt an ${data.to.concat(data.cc, data.bcc).map(addrText).join(', ')} gesendet.`, { okLabel: 'Senden' }))) return;
     if (draft.local || !navigator.onLine) { toOutbox(data); return; }
     sendBtn.disabled = true;
-    status.textContent = 'Wird gesendet …';
+    status.textContent = t('Wird gesendet …');
     if (saving) await saving.catch(() => {});
     const undoSec = Number(state.settings.undo_send_seconds || 0);
     if (undoSec > 0) {
@@ -771,7 +771,7 @@ function buildCompose(shell, draft) {
   }
   /** Vorlage: Empfänger ergänzen, Betreff setzen (nur wenn leer oder bestätigt), Text einfügen. */
   async function applyTemplate(sn, sel) {
-    const fill = (t) => t.replace(/\{datum\}/gi, new Date().toLocaleDateString('de-DE'));
+    const fill = (t) => t.replace(/\{datum\}/gi, new Date().toLocaleDateString(LOCALE));
     if (sn.to) to.add(sn.to);
     if (sn.cc) { cc.add(sn.cc); ccRow.hidden = false; bccRow.hidden = false; ccToggle.hidden = true; }
     if (sn.subject) {
@@ -789,9 +789,9 @@ function buildCompose(shell, draft) {
     const span = h('select', null, [[3, 'nächste 3 Werktage'], [7, 'nächste Woche'], [14, 'nächste 2 Wochen']].map(([v, l]) => h('option', { value: v, selected: v === 7 }, l)));
     const list = h('div', { class: 'free-slots' }, h('div', { class: 'spinner' }));
     let items = [];
-    const fmtDay = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
-    const fmtTime = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
-    const label = (x) => `${fmtDay.format(new Date(x.start))}, ${fmtTime.format(new Date(x.start))}–${fmtTime.format(new Date(x.end))} Uhr`;
+    const fmtDay = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: '2-digit', month: '2-digit' });
+    const fmtTime = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' });
+    const label = (x) => `${fmtDay.format(new Date(x.start))}, ${fmtTime.format(new Date(x.start))}–${fmtTime.format(new Date(x.end))}${LANG === 'en' ? '' : ' Uhr'}`;
     const load = async () => {
       localStorage.setItem('mmc.free.min', dur.value);
       mount(list, h('div', { class: 'spinner' }));
@@ -815,7 +815,7 @@ function buildCompose(shell, draft) {
           const chosen = items.filter((x) => x.box?.checked);
           if (!chosen.length) { toast('Bitte mindestens einen Termin wählen.', 'error'); return false; }
           const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-          const html = '<p>Passt Ihnen einer dieser Termine?</p><ul>' + chosen.map((x) => `<li>${esc(label(x))}</li>`).join('') + '</ul><p><br></p>';
+          const html = t('<p>Passt Ihnen einer dieser Termine?</p><ul>') + chosen.map((x) => `<li>${esc(label(x))}</li>`).join('') + '</ul><p><br></p>';
           const index = sel ? sel.index : Math.max(0, quill.getLength() - 1);
           quill.clipboard.dangerouslyPasteHTML(index, html, 'user');
           quill.focus();
@@ -831,7 +831,7 @@ function buildCompose(shell, draft) {
     const html = sn.body_html
       .replace(/\{vorname\}/gi, esc(full.split(/\s+/)[0] || ''))
       .replace(/\{name\}/gi, esc(full))
-      .replace(/\{datum\}/gi, new Date().toLocaleDateString('de-DE'));
+      .replace(/\{datum\}/gi, new Date().toLocaleDateString(LOCALE));
     const index = sel ? sel.index : Math.max(0, quill.getLength() - 1);
     if (replaceLen) quill.deleteText(index - replaceLen, replaceLen, 'user');
     const at = index - replaceLen;

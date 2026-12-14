@@ -1,5 +1,7 @@
 // Kalender: Termine aus allen Postfächern (Einladungen) und eigene Termine mit Einladungen.
-import { h, icon, api, post, mount, toast, errorToast, modal, confirmDialog, BASE } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, modal, confirmDialog, BASE, LOCALE, t, LANG } from './lib.js';
+
+const UHR = LANG === 'en' ? '' : ' Uhr';
 import { state, toggleDrawer, accountById } from './app.js';
 import { recipientInput } from './compose.js';
 
@@ -67,7 +69,7 @@ function reminderSelect(value, { withDefault = true, defaultMin = null } = {}) {
     api('/api/calendar/settings').then((r) => {
       cal.reminderDefault = r.reminders.default;
       const o = sel.querySelector('option[value="default"]');
-      if (o) o.textContent = defaultText(cal.reminderDefault);
+      if (o) o.textContent = t(defaultText(cal.reminderDefault));
     }).catch(() => {});
   }
   return sel;
@@ -133,13 +135,13 @@ function shift(dir) {
 function title() {
   const d = cal.date;
   const short = narrow();
-  if (cal.mode === 'list') return 'Ab ' + d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
-  if (cal.mode === 'day') return d.toLocaleDateString('de-DE', { weekday: short ? 'short' : 'long', day: 'numeric', month: short ? 'short' : 'long', year: 'numeric' });
+  if (cal.mode === 'list') return 'Ab ' + d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+  if (cal.mode === 'day') return d.toLocaleDateString(LOCALE, { weekday: short ? 'short' : 'long', day: 'numeric', month: short ? 'short' : 'long', year: 'numeric' });
   if (cal.mode === 'week') {
     const a = monday(d); const b = addDays(a, 6);
     const left = a.getMonth() === b.getMonth() ? `${a.getDate()}.`
-      : a.toLocaleDateString('de-DE', { day: 'numeric', month: short ? 'short' : 'long' }) + (a.getFullYear() !== b.getFullYear() ? ' ' + a.getFullYear() : '');
-    return `${left} – ${b.toLocaleDateString('de-DE', { day: 'numeric', month: short ? 'short' : 'long', year: 'numeric' })}`;
+      : a.toLocaleDateString(LOCALE, { day: 'numeric', month: short ? 'short' : 'long' }) + (a.getFullYear() !== b.getFullYear() ? ' ' + a.getFullYear() : '');
+    return `${left} – ${b.toLocaleDateString(LOCALE, { day: 'numeric', month: short ? 'short' : 'long', year: 'numeric' })}`;
   }
   return MONTHS[d.getMonth()] + ' ' + d.getFullYear();
 }
@@ -286,14 +288,14 @@ function monthView() {
     cells.push(h('div', {
       class: 'cal-day' + (day.getMonth() !== month ? ' other' : '') + (sameDay(day, today) ? ' today' : '') + ((i % 7) >= 5 ? ' weekend' : '') + (day < dayStart(today) ? ' past' : ''),
       onclick: () => editEvent(null, { date: day }),
-      title: 'Neuer Termin am ' + day.toLocaleDateString('de-DE'),
+      title: 'Neuer Termin am ' + day.toLocaleDateString(LOCALE),
     },
     h('div', { class: 'cal-day-head' },
       i % 7 === 0 ? h('span', { class: 'cal-day-kw' }, 'KW ' + isoWeek(day)) : null,
       h('button', {
         class: 'cal-day-num', title: 'Tagesansicht öffnen',
         onclick: (ev) => { ev.stopPropagation(); go(day, 'day'); },
-      }, day.getDate() === 1 ? day.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) : String(day.getDate()))),
+      }, day.getDate() === 1 ? day.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : String(day.getDate()))),
     h('div', { class: 'cal-day-evs' },
       evs.slice(0, evs.length > max ? max - 1 : max).map((e) => eventChip(e, day, { dot: true })),
       evs.length > max ? h('button', { class: 'cal-more', onclick: (ev) => { ev.stopPropagation(); dayList(day, evs); } }, `+${evs.length - max + 1} weitere`) : null)));
@@ -317,7 +319,7 @@ function compactMonth() {
     const colors = [...new Set(evs.map(colorOf))].slice(0, 3);
     cells.push(h('button', {
       class: 'cal-cday' + (day.getMonth() !== month ? ' other' : '') + (sameDay(day, today) ? ' today' : '') + (sameDay(day, sel) ? ' selected' : '') + ((i % 7) >= 5 ? ' weekend' : ''),
-      'aria-label': day.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) + (evs.length ? `, ${evs.length} Termin${evs.length > 1 ? 'e' : ''}` : ''),
+      'aria-label': day.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }) + (evs.length ? `, ${evs.length} Termin${evs.length > 1 ? 'e' : ''}` : ''),
       onclick: () => {
         cal.selected = day;
         if (day.getMonth() !== month) { cal.date = new Date(day); load(); } else draw();
@@ -339,7 +341,7 @@ function compactMonth() {
 function dayLabel(day) {
   const diff = Math.round((dayStart(day) - dayStart(new Date())) / 86400e3);
   const rel = { '-1': 'Gestern', 0: 'Heute', 1: 'Morgen' }[diff];
-  const txt = day.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  const txt = day.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
   return rel ? `${rel} · ${txt}` : txt;
 }
 
@@ -380,7 +382,7 @@ function timeGrid(days) {
     class: 'cal-tg-dayhead' + (sameDay(day, today) ? ' today' : '') + (day < dayStart(today) ? ' past' : ''),
     title: n > 1 ? 'Tagesansicht öffnen' : '',
     onclick: () => { if (n > 1) go(day, 'day'); },
-  }, h('span', { class: 'cal-tg-wd' }, day.toLocaleDateString('de-DE', { weekday: n > 1 ? 'short' : 'long' })), h('span', { class: 'cal-tg-dn' }, String(day.getDate()))));
+  }, h('span', { class: 'cal-tg-wd' }, day.toLocaleDateString(LOCALE, { weekday: n > 1 ? 'short' : 'long' })), h('span', { class: 'cal-tg-dn' }, String(day.getDate()))));
 
   const allDay = days.map((day) => eventsOn(day, list).filter(allDayLike));
   const allRow = h('div', { class: 'cal-tg-allday', style: { gridTemplateColumns: cols } },
@@ -614,7 +616,7 @@ function listView() {
   return h('div', { class: 'cal-list' }, groups.map(([day, evs]) => h('section', { class: 'cal-list-day' + (sameDay(day, today) ? ' today' : '') },
     h('div', { class: 'cal-list-date' },
       h('span', { class: 'cal-list-dn' }, String(day.getDate())),
-      h('span', { class: 'cal-list-wd' }, day.toLocaleDateString('de-DE', { weekday: 'short' }))),
+      h('span', { class: 'cal-list-wd' }, day.toLocaleDateString(LOCALE, { weekday: 'short' }))),
     h('div', { class: 'cal-list-evs' },
       h('h3', null, dayLabel(day)),
       evs.map((e) => eventRow(e, day))))));
@@ -636,10 +638,10 @@ export function whenText(e) {
   const dfmt = { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' };
   if (e.all_day) {
     const last = new Date(en.getTime() - 86400e3);
-    return s.toLocaleDateString('de-DE', dfmt) + (last > s ? ' – ' + last.toLocaleDateString('de-DE', dfmt) : '') + ' (ganztägig)';
+    return s.toLocaleDateString(LOCALE, dfmt) + (last > s ? ' – ' + last.toLocaleDateString(LOCALE, dfmt) : '') + t(' (ganztägig)');
   }
-  if (sameDay(s, en)) return s.toLocaleDateString('de-DE', dfmt) + ', ' + hm(s) + '–' + hm(en) + ' Uhr';
-  return s.toLocaleDateString('de-DE', dfmt) + ', ' + hm(s) + ' Uhr – ' + en.toLocaleDateString('de-DE', dfmt) + ', ' + hm(en) + ' Uhr';
+  if (sameDay(s, en)) return s.toLocaleDateString(LOCALE, dfmt) + ', ' + hm(s) + '–' + hm(en) + UHR;
+  return s.toLocaleDateString(LOCALE, dfmt) + ', ' + hm(s) + UHR + ' – ' + en.toLocaleDateString(LOCALE, dfmt) + ', ' + hm(en) + UHR;
 }
 
 // ---------------------------------------------------------------- Termin anzeigen
@@ -790,7 +792,7 @@ export async function calendarSettings() {
         try { Object.assign(x, (await post('/api/calendar/subscriptions/' + x.id, { color: color.value })).item); changed(); } catch (e) { errorToast(e); }
       });
       const status = x.last_error ? h('small', { class: 'danger-text' }, icon('alert', 12), ' ', x.last_error)
-        : h('small', { class: 'muted' }, `${x.event_count} Termine` + (x.last_ok_at ? ' · abgerufen ' + new Date(x.last_ok_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : ''));
+        : h('small', { class: 'muted' }, `${x.event_count} Termine` + (x.last_ok_at ? ' · abgerufen ' + new Date(x.last_ok_at).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' }) : ''));
       return h('div', { class: 'cal-sub-row' },
         en, color,
         h('div', { class: 'cal-sub-main' }, h('strong', null, x.name), h('small', { class: 'muted cal-sub-url' }, x.url), status),
@@ -810,14 +812,14 @@ export async function calendarSettings() {
   const name = h('input', { type: 'text', placeholder: 'z. B. Feiertage NRW', maxlength: 100 });
   const add = h('button', { class: 'btn', onclick: async () => {
     if (!url.value.trim()) { url.focus(); return; }
-    add.disabled = true; add.textContent = 'Wird abgerufen …';
+    add.disabled = true; add.textContent = t('Wird abgerufen …');
     try {
       const r = await post('/api/calendar/subscriptions', { url: url.value.trim(), name: name.value.trim(), color: SUB_COLORS[data.subscriptions.length % SUB_COLORS.length] });
       data.subscriptions.push(r.item);
       url.value = ''; name.value = '';
       drawSubs(); changed();
       toast(r.item.last_error ? 'Abo angelegt, aber der Abruf schlug fehl: ' + r.item.last_error : `Abo angelegt: ${r.item.event_count} Termine.`, r.item.last_error ? 'error' : 'success', 6000);
-    } catch (e) { errorToast(e); } finally { add.disabled = false; add.textContent = 'Abonnieren'; }
+    } catch (e) { errorToast(e); } finally { add.disabled = false; add.textContent = t('Abonnieren'); }
   } }, 'Abonnieren');
 
   modal('Kalender-Einstellungen', h('div', { class: 'form cal-settings' },

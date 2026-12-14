@@ -1,5 +1,5 @@
 // MultiMailClient – Browser-Benachrichtigungen bei neuen Nachrichten (nur solange die App in einem Tab geöffnet ist).
-import { api, post, BASE } from './lib.js';
+import { api, post, BASE, t } from './lib.js';
 
 const KEY = 'mmc-notify';
 let lastId = null;
@@ -94,7 +94,7 @@ export async function checkNewMail(openMessage) {
       } catch { /* ohne Service Worker nicht möglich (z. B. Android) */ }
     };
     if (r.items.length <= 3) {
-      r.items.slice().reverse().forEach((m) => show(m.from, (m.subject || '(kein Betreff)') + (m.account ? ` · ${m.account}` : ''), 'mmc-' + m.id, m.id));
+      r.items.slice().reverse().forEach((m) => show(m.from, (m.subject || t('(kein Betreff)')) + (m.account ? ` · ${m.account}` : ''), 'mmc-' + m.id, m.id));
     } else {
       show(`${r.items.length} neue Nachrichten`, r.items.slice(0, 3).map((m) => `${m.from}: ${m.subject || '(kein Betreff)'}`).join('\n'), 'mmc-batch', null);
     }

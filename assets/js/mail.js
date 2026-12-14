@@ -2,7 +2,7 @@
 import {
   h, icon, api, post, mount, clear, toast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
   formatListDate, formatFullDate, formatSize, addrText, addrShort, initials, colorFor, linkifyText, debounce,
-  formatWhen, timePresets, pickDateTime, pullToRefresh, announce,
+  formatWhen, timePresets, pickDateTime, pullToRefresh, announce, t, LANG,
 } from './lib.js';
 import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark, toggleDensity, drawDensityBtn } from './app.js';
 import { openCompose } from './compose.js';
@@ -133,7 +133,7 @@ const SEARCH_FILTERS = [
 ];
 
 function searchHelp(input) {
-  const add = (f) => { dlg.close(); input.value = (input.value.trim() + ' ' + f).trim() + ' '; input.focus(); input.dispatchEvent(new Event('input')); };
+  const add = (f) => { dlg.close(); input.value = (input.value.trim() + ' ' + t(f)).trim() + ' '; input.focus(); input.dispatchEvent(new Event('input')); };
   const dlg = modal('Suchfilter', h('div', { class: 'search-help' },
     h('p', { class: 'muted' }, 'Wörter werden in Betreff, Absender, Empfängern und – sobald indexiert – im ganzen Nachrichtentext gesucht. Filter lassen sich kombinieren; ein Klick fügt sie ein.'),
     h('div', { class: 'filter-list' }, SEARCH_FILTERS.map(([f, d]) => h('button', { class: 'filter-item', onclick: () => add(f) }, h('code', null, f), h('span', null, d))))));
@@ -455,7 +455,7 @@ export async function openMessage(id) {
     if (my !== openToken) return;
     current = d;
     renderReader();
-    if (POPOUT) { document.title = (d.subject || '(kein Betreff)') + ' – MultiMailClient'; broadcast(); }
+    if (POPOUT) { document.title = (d.subject || t('(kein Betreff)')) + ' – MultiMailClient'; broadcast(); }
     announce(`${d.subject || 'Kein Betreff'}, von ${d.from.name || d.from.email}`);
     const m = list.items.find((x) => x.id === id);
     if (m && !m.seen && d.seen) {
@@ -521,7 +521,7 @@ function renderReader() {
   const aiTools = h('div', { class: 'ai-tools' },
     h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude zusammenfassen', onclick: () => aiSummarize(d, aiBox) }, icon('sparkles', 15), 'Zusammenfassen'),
     h('button', { class: 'btn btn-ghost btn-small', title: 'Antwortvorschläge von Claude (berücksichtigt den Verlauf)', onclick: () => aiSuggest(d, aiBox) }, icon('reply', 15), 'Antwort vorschlagen'),
-    h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude ins Deutsche übersetzen', onclick: () => aiTranslate(d, aiBox) }, icon('translate', 15), 'Übersetzen'),
+    h('button', { class: 'btn btn-ghost btn-small', title: LANG === 'en' ? 'Translate into English with Claude' : 'Mit Claude ins Deutsche übersetzen', onclick: () => aiTranslate(d, aiBox) }, icon('translate', 15), 'Übersetzen'),
     h('button', { class: 'btn btn-ghost btn-small', title: 'Termin aus dieser Mail anlegen – Claude schlägt Datum, Uhrzeit und Ort vor, Sie prüfen und speichern', onclick: () => aiEvent(d, aiBox) }, icon('calendar', 15), 'Termin'),
     !['trash', 'junk', 'drafts'].includes(d.folder_role) ? h('button', { class: 'btn btn-ghost btn-small', title: 'Wohin damit? Ordnervorschlag aus bisherigen Ablagen bzw. von Claude – verschoben wird erst nach Ihrem Klick', onclick: () => aiFolder(d, aiBox) }, icon('folderMove', 15), 'Ablegen') : null);
   const cached = aiCache.get(d.id);
@@ -938,7 +938,7 @@ async function aiFolder(d, box) {
 }
 
 async function aiTranslate(d, box) {
-  const r = await aiCall(d, box, 'translation', 'Übersetzung', '/api/ai/translate', { target: 'Deutsch' });
+  const r = await aiCall(d, box, 'translation', 'Übersetzung', '/api/ai/translate', { target: LANG === 'en' ? 'Englisch' : 'Deutsch' });
   if (!r) return;
   aiCache.set(d.id, { ...(aiCache.get(d.id) || {}), translation: r });
   if (current?.id === d.id) box.querySelector('.ai-card[data-kind="translation"]')?.replaceWith(translationCard(d, r, box));

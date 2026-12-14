@@ -1,6 +1,9 @@
 // MultiMailClient – Hilfsfunktionen. Fremde Daten (Betreff, Absender …) werden
 // ausschließlich als Textknoten eingefügt, nie als HTML.
 
+import { t, LOCALE, TRANSLATED_ATTRS } from './i18n.js';
+
+export { t, LANG, LOCALE } from './i18n.js';
 export const BASE = document.querySelector('meta[name="mmc-base"]')?.content || '';
 let CSRF = document.querySelector('meta[name="mmc-csrf"]')?.content || '';
 export const setCsrf = (t) => { if (t) CSRF = t; };
@@ -22,6 +25,7 @@ export function h(tag, attrs, ...children) {
       else if (k === 'value') el.value = v;
       else if (k === 'checked' || k === 'selected' || k === 'disabled' || k === 'multiple' || k === 'hidden') el[k] = !!v;
       else if (k === 'html') el.innerHTML = v; // NUR für serverseitig bereinigtes HTML
+      else if (TRANSLATED_ATTRS.has(k) && typeof v === 'string') el.setAttribute(k, t(v));
       else el.setAttribute(k, v === true ? '' : String(v));
     }
   }
@@ -32,7 +36,7 @@ export function h(tag, attrs, ...children) {
 function append(el, children) {
   for (const c of children.flat(Infinity)) {
     if (c === null || c === undefined || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    el.append(c instanceof Node ? c : document.createTextNode(typeof c === 'string' ? t(c) : String(c)));
   }
 }
 
@@ -187,12 +191,12 @@ export function formatWhen(iso) {
   if (!iso) return '';
   const d = new Date(iso);
   const now = new Date();
-  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
   const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(d) - day(now)) / 86400000);
   if (diff === 0) return 'heute ' + time;
   if (diff === 1) return 'morgen ' + time;
-  return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined }) + ', ' + time;
+  return d.toLocaleDateString(LOCALE, { weekday: 'short', day: '2-digit', month: '2-digit', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined }) + ', ' + time;
 }
 
 /** Wert für <input type="datetime-local"> in lokaler Zeit */
@@ -266,7 +270,7 @@ export function announce(text) {
     document.body.append(announcer);
   }
   announcer.textContent = '';
-  setTimeout(() => { announcer.textContent = text; }, 50);
+  setTimeout(() => { announcer.textContent = t(text); }, 50);
 }
 
 /** Modaler Dialog. Liefert {close, el}. */
@@ -355,7 +359,7 @@ export function popupMenu(anchor, items) {
 }
 
 // ---------------------------------------------------------------- Formatierung
-const dtf = (opts) => new Intl.DateTimeFormat('de-DE', opts);
+const dtf = (opts) => new Intl.DateTimeFormat(LOCALE, opts);
 export function formatListDate(iso) {
   if (!iso) return '';
   const d = new Date(iso);
