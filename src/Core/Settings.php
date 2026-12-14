@@ -29,7 +29,8 @@ final class Settings
             'search_fulltext' => true,
             'spam_learning' => true,            // lernender Spamfilter
             'timezone' => 'Europe/Berlin',
-            'calendar_hidden_accounts' => [],   // Postfächer, deren Termine im Kalender ausgeblendet sind
+            'calendar_hidden_accounts' => [],
+            'sidebar_collapsed' => [],          // eingeklappte Bereiche der Seitenleiste (Konto-IDs, „d:domain“, „searches“)   // Postfächer, deren Termine im Kalender ausgeblendet sind
             'anthropic_api_key' => '',           // verschlüsselt (Crypto)
             'ai_model' => 'claude-opus-5-5',
         ];

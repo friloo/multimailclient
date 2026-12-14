@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.6.3
+
+- Seitenleiste: Ein Klick auf den Namen eines Postfachs öffnet direkt dessen Posteingang – auch wenn das Postfach eingeklappt ist, ohne es aufzuklappen. Das geöffnete Postfach ist im eingeklappten Zustand hervorgehoben.
+- Eingeklappte Postfächer, Domain-Gruppen und „Suchen & Schlagworte“ werden jetzt in den Einstellungen gespeichert statt nur im Browser. Der Zustand bleibt nach dem Leeren des Browsers erhalten und gilt auf allen Geräten.
+
 ## 1.6.2
 
 - Behoben: Eigene Ordner (ohne Rolle wie Posteingang oder Papierkorb) wurden seit 1.6.0 leer angezeigt, obwohl die Anzahl stimmte und die Nachrichten abgerufen waren. Betraf auch Ordnerlisten über die MCP-Schnittstelle und Massenaktionen in diesen Ordnern.

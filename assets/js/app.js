@@ -35,6 +35,13 @@ export async function boot() {
     state.user = data.user;
     state.settings = data.settings;
     state.version = data.version;
+    // Eingeklappte Bereiche: Stand vom Server (gilt auf allen Geräten), sonst der aus diesem Browser
+    if (Array.isArray(data.settings.sidebar_collapsed) && (data.settings.sidebar_collapsed.length || localStorage.getItem('mmc.collapsed.synced'))) {
+      state.collapsed = Object.fromEntries(data.settings.sidebar_collapsed.map((k) => [k, true]));
+      localStorage.setItem('mmc.collapsed', JSON.stringify(state.collapsed));
+    } else if (Object.keys(state.collapsed).length) {
+      saveCollapsed(); // bisher nur in diesem Browser gespeichert → einmal auf den Server übernehmen
+    }
     setCsrf(data.csrf);
     applyCounts(data);
     applyTheme();
@@ -213,8 +220,10 @@ export function renderSidebar() {
   }
 
   const toggleCollapsed = (key) => {
-    state.collapsed[key] = !state.collapsed[key];
+    if (state.collapsed[key]) delete state.collapsed[key];
+    else state.collapsed[key] = true;
     localStorage.setItem('mmc.collapsed', JSON.stringify(state.collapsed));
+    saveCollapsed();
     renderSidebar();
   };
   const accountNode = (a) => {
@@ -225,7 +234,9 @@ export function renderSidebar() {
         toggleCollapsed(a.id);
       } }, icon('chevron', 14)),
       h('span', { class: 'acc-dot', style: { background: a.color } }),
-      h('span', { class: 'acc-name', title: a.email }, a.name),
+      inbox
+        ? h('a', { class: 'acc-name' + (collapsed && ownFolder(a) ? ' active' : ''), href: '#/f/' + inbox.id, title: a.email + ' – ' + t('Posteingang öffnen'), onclick: () => toggleDrawer(false) }, a.name)
+        : h('span', { class: 'acc-name', title: a.email }, a.name),
       a.last_error ? h('span', { class: 'acc-error', title: a.last_error }, icon('alert', 14)) : null,
       !a.last_error && a.quota_total && a.quota_used / a.quota_total >= 0.9 ? h('a', { class: 'acc-error', href: '#/settings/accounts', title: `Postfach zu ${Math.round((a.quota_used / a.quota_total) * 100)} % voll` }, icon('database', 14)) : null,
       inbox && inbox.unread ? h('span', { class: 'badge' }, String(inbox.unread)) : null,
@@ -263,6 +274,24 @@ export function renderSidebar() {
     h('button', { class: 'nav-item', onclick: logout }, icon('logout', 18), h('span', { class: 'nav-label' }, 'Abmelden')),
     h('div', { class: 'side-version' }, 'Version ' + state.version)));
   mount(ui.sidebar, ...nodes);
+}
+
+// Ist gerade ein Ordner dieses Kontos geöffnet? (für die Markierung am eingeklappten Konto)
+function ownFolder(a) {
+  const m = location.hash.match(/^#\/f\/(\d+)/);
+  return !!m && a.folders.some((f) => f.id === Number(m[1]));
+}
+
+// Eingeklappte Bereiche kurz gesammelt auf dem Server speichern – so bleiben sie auch nach dem Leeren des Browsers und auf anderen Geräten
+let collapsedTimer = 0;
+function saveCollapsed() {
+  clearTimeout(collapsedTimer);
+  collapsedTimer = setTimeout(() => {
+    const keys = Object.keys(state.collapsed).filter((k) => state.collapsed[k]);
+    post('/api/settings', { sidebar_collapsed: keys })
+      .then((r) => { state.settings = r.settings; localStorage.setItem('mmc.collapsed.synced', '1'); })
+      .catch(() => {});
+  }, 600);
 }
 
 function accountMenu(anchor, a) {

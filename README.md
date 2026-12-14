@@ -43,7 +43,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 <td width="50%" valign="top">
 
 ### 📥 Lesen & Ordnen
-- Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar; Konten derselben Domain stehen gruppiert und gemeinsam einklappbar in der Seitenleiste
+- Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar; Konten derselben Domain stehen gruppiert und gemeinsam einklappbar in der Seitenleiste. Ein Klick auf den Kontonamen öffnet direkt dessen Posteingang; welche Konten eingeklappt sind, merkt sich der Client geräteübergreifend
 - Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Zurückgestellt*, *Newsletter*, *Gesendet*
 - Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
 - **Volltextsuche** über alle Konten – auch im Nachrichtentext, auf Wunsch nach **Relevanz** sortiert; Filter wie `von:` `betreff:` `ist:ungelesen` `hat:anhang` `tag:` `älter_als:6m` `nach:01.12.2026` `größer:5m` – häufige Suchen **speichern**

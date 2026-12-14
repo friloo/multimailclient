@@ -154,6 +154,7 @@ final class AppController
             'cron_last_run' => $s['cron_last_run'],
             'ai_rewrite_configured' => (string) ($s['anthropic_api_key'] ?? '') !== '',
             'ai_model' => (string) ($s['ai_model'] ?? '') ?: Claude::DEFAULT_MODEL,
+            'sidebar_collapsed' => array_values(array_map('strval', is_array($s['sidebar_collapsed'] ?? null) ? $s['sidebar_collapsed'] : [])),
         ];
     }
 

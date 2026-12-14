@@ -304,7 +304,20 @@ final class SettingsController
             'morning_mail_time' => static fn ($v) => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : '07:00',
             'morning_mail_weekend' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'morning_mail_ai' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
+            'sidebar_collapsed' => static fn ($v) => self::collapsedKeys($v),
         ];
+    }
+
+    /** Eingeklappte Bereiche der Seitenleiste: höchstens 200 kurze Schlüssel. */
+    public static function collapsedKeys(mixed $v): array
+    {
+        $out = [];
+        foreach (is_array($v) ? $v : [] as $k) {
+            if ((is_string($k) || is_int($k)) && preg_match('/^[\w:.@-]{1,200}$/u', (string) $k)) {
+                $out[(string) $k] = true;
+            }
+        }
+        return array_slice(array_map('strval', array_keys($out)), 0, 200);
     }
 
     public function saveSettings(Request $req): Response

@@ -1,6 +1,7 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Posteingang öffnen": "Open inbox",
 " (Abo, nur lesen)": " (subscription, read-only)",
 " (Stand noch unbekannt)": " (status not yet known)",
 " (Vorlage)": " (template)",
