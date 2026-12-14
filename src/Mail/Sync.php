@@ -19,7 +19,7 @@ use App\Mail\Mime\ParsedMessage;
  */
 final class Sync
 {
-    private const HEADER_FIELDS = 'FROM TO CC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST LIST-ID PRECEDENCE CONTENT-TYPE CONTENT-TRANSFER-ENCODING';
+    private const HEADER_FIELDS = 'FROM TO CC REPLY-TO SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST LIST-ID PRECEDENCE CONTENT-TYPE CONTENT-TRANSFER-ENCODING AUTO-SUBMITTED X-AUTO-RESPONSE-SUPPRESS RETURN-PATH X-AUTOREPLY X-AUTORESPOND';
     private const CHUNK = 50;
     private const FOLDER_LIST_INTERVAL = 900;
 
@@ -378,6 +378,7 @@ final class Sync
             'list_unsubscribe_post' => $get('list-unsubscribe-post') !== null ? mb_substr(mb_scrub((string) $get('list-unsubscribe-post'), 'UTF-8'), 0, 255) : null,
             'list_id' => $get('list-id') !== null ? mb_substr(HeaderDecoder::decode((string) $get('list-id')), 0, 255) : null,
             'is_newsletter' => ($listUnsub !== null || $get('list-id') !== null || in_array($precedence, ['bulk', 'list'], true)) ? 1 : 0,
+            'auto_submitted' => AutoReply::isAutomatedHeaders($h) ? 1 : 0,
         ];
     }
 

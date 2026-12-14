@@ -19,6 +19,7 @@ use App\Core\Settings;
 use App\Core\View;
 use App\Mail\Accounts;
 use App\Mail\Attachments;
+use App\Mail\AutoReply;
 use App\Mail\Contacts;
 use App\Mail\Drafts;
 use App\Mail\Folders;
@@ -156,6 +157,9 @@ final class AppController
             'Geplante Nachrichten senden' => static function () use (&$out, $deadline) {
                 $out['sent'] = Drafts::processDue($deadline);
             },
+            'Automatische Antworten' => static function () use ($deadline) {
+                AutoReply::run($deadline);
+            },
             'Erinnerungen ohne Antwort' => static function () {
                 Drafts::applyFollowups();
             },
@@ -214,6 +218,12 @@ final class AppController
                 break;
             }
             $out[] = $sync->syncAccount($a, $deadline);
+        }
+        // Gerade abgerufene Post gleich beantworten, nicht erst beim nächsten Lauf
+        try {
+            AutoReply::run(max($deadline, microtime(true) + 10));
+        } catch (\Throwable $e) {
+            Log::exception($e, 'Automatische Antworten');
         }
         try {
             Drafts::cleanup();

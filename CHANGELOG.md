@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.3.0
+
+- Neu: automatische Antworten je Postfach (Einstellungen → Konten → Automatische Antwort). MultiMailClient verschickt sie selbst beim Abruf per Cronjob – auch bei geschlossener Oberfläche und bei Anbietern ohne Sieve. Mit Betreff-Vorlage ({betreff}), optionalem Zeitraum, Sperrfrist je Absender und den Optionen „nur direkt adressiert“ und „nur bekannte Absender“
+- Schutz vor Antwortschleifen: nur neue Post seit dem Einschalten; keine Antworten an Newsletter, Mailinglisten, automatisch erzeugte Mails, noreply-Adressen, Spam oder eigene Adressen; höchstens 30 Antworten pro Stunde; Antworten tragen „Auto-Submitted: auto-replied“
+- Die Karte zeigt, wem zuletzt geantwortet wurde, und warnt, wenn zusätzlich die Sieve-Abwesenheitsnotiz eingeschaltet ist
+- Datums- und Uhrzeitfelder sehen jetzt aus wie die übrigen Eingabefelder
+
 ## 1.2.4
 
 - Kalender überarbeitet: neue Wochen- und Tagesansicht mit Stundenraster, Ganztagszeile, Linie für die aktuelle Uhrzeit und gestaffelten Terminen bei Überschneidungen; Klick in einen freien Bereich legt dort einen Termin an

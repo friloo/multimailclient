@@ -98,6 +98,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Automatische Datenbank-Migrationen
 - Zwei-Faktor-Anmeldung (TOTP), Protokoll aller Änderungen
 - Abruf im Hintergrund per Cronjob oder Webcron
+- **Automatische Antworten** je Postfach – verschickt per Cronjob, funktioniert mit jedem Anbieter
 - **Abwesenheitsnotiz** direkt auf dem Mailserver (Sieve)
 - **Sicherung** der Einrichtung zum Umzug (ohne Passwörter)
 - Auf dem Smartphone als **Web-App** installierbar
@@ -171,7 +172,8 @@ genügen. „Verbindung testen“ zeigt sofort, ob alles stimmt.
 
 Ohne Cronjob holt MultiMailClient neue Mails, solange die Seite geöffnet ist. Für Abruf rund um die Uhr in der
 Hosting-Verwaltung einen Cronjob alle 5 Minuten einrichten. Er sendet außerdem **geplante Nachrichten** („Später
-senden“) und legt **zurückgestellte** Mails wieder vor, auch wenn kein Browser geöffnet ist:
+senden“), verschickt **automatische Antworten** und legt **zurückgestellte** Mails wieder vor, auch wenn kein
+Browser geöffnet ist:
 
 ```bash
 php /pfad/zu/multimailclient/cron.php
@@ -354,12 +356,28 @@ Domain direkt im Spam-Ordner; die Regel steht unter *Filterregeln* und lässt si
 Meldet der Mailserver ein Kontingent (IMAP QUOTA), zeigt *Einstellungen → Konten* die Belegung. Ab 90 % erscheint in der
 Seitenleiste ein Hinweis neben dem Konto.
 
-### Abwesenheitsnotiz
+### Automatische Antwort
 
-Unter *Einstellungen → Konten → (Konto) → Abwesenheitsnotiz*. Sie läuft **direkt auf dem Mailserver** (Sieve/
+Unter *Einstellungen → Konten → (Konto) → Automatische Antwort*. MultiMailClient beantwortet neue Nachrichten an dieses
+Postfach selbst – beim Abruf durch den [Cronjob](#abruf-im-hintergrund-empfohlen), also auch bei geschlossener
+Oberfläche und bei Anbietern ohne Sieve. Einstellbar sind Betreff (`{betreff}` setzt den Betreff der eingegangenen
+Mail ein), Text, ein optionaler Zeitraum, wie oft derselbe Absender höchstens eine Antwort bekommt und ob nur direkt
+adressierte Mails bzw. nur bekannte Absender beantwortet werden.
+
+Damit keine Antwortschleifen oder Spam-Rückläufer entstehen, gilt immer: Es zählt nur Post, die **nach dem Einschalten**
+eintrifft (und höchstens drei Tage alt ist). **Keine** Antwort bekommen Newsletter und Mailinglisten, automatisch
+erzeugte Mails (`Auto-Submitted`, `Precedence: bulk`, Zustellfehler, andere Abwesenheitsnotizen), „noreply“-Adressen,
+Spam, Papierkorb und eigene Adressen; höchstens 30 Antworten pro Stunde und Postfach. Antworten tragen
+`Auto-Submitted: auto-replied` und gehen an *Reply-To*, sonst an den Absender – von der Adresse bzw. dem Alias, an den
+die Mail ging. Die Karte zeigt, wem zuletzt geantwortet wurde; jede Antwort steht im Protokoll.
+
+### Abwesenheitsnotiz auf dem Mailserver
+
+Unter *Einstellungen → Konten → (Konto) → Abwesenheitsnotiz auf dem Mailserver*. Sie läuft **direkt auf dem Mailserver** (Sieve/
 ManageSieve, Port 4190) und antwortet daher auch, wenn MultiMailClient geschlossen ist – optional nur in einem
 Zeitraum und je Absender höchstens alle *n* Tage. Ist auf dem Server schon ein Filter aktiv, bleibt er eingebunden und
-wird beim Ausschalten wieder allein aktiviert. Bietet der Anbieter kein ManageSieve an, sagt die Seite das.
+wird beim Ausschalten wieder allein aktiviert. Bietet der Anbieter kein ManageSieve an, sagt die Seite das. Sind
+beide Varianten eingeschaltet, warnt die Seite – Absender bekämen sonst zwei Antworten.
 
 ### Sicherung
 

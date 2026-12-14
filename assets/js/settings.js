@@ -219,7 +219,7 @@ async function accountForm(el, a) {
         h('button', { class: 'btn btn-primary', onclick: (e) => save(e.currentTarget) }, isNew ? 'Konto anlegen' : 'Speichern'),
         h('div', { class: 'spacer' }),
         !isNew ? h('button', { class: 'btn btn-danger-outline', onclick: del }, 'Konto entfernen') : null)),
-    !isNew ? vacationCard(a) : null,
+    ...(isNew ? [] : (() => { const both = replyConflict(); return [autoReplyCard(a, both), vacationCard(a, both)]; })()),
     !isNew ? folderSettings(a) : null);
 }
 
@@ -304,19 +304,86 @@ function signatureManager({ items, sig_new_id: newId, sig_reply_id: replyId }) {
   };
 }
 
+// ---------------------------------------------------------------- Automatische Antwort (MultiMailClient)
+/** Warnt, wenn die automatische Antwort und die Sieve-Abwesenheitsnotiz gleichzeitig eingeschaltet sind. */
+function replyConflict() {
+  const st = { app: false, sieve: false, warns: [] };
+  st.set = (k, v) => { st[k] = v; st.warns.forEach((w) => { w.hidden = !(st.app && st.sieve); }); };
+  st.warn = () => { const w = h('p', { class: 'warn-text small', hidden: true }, icon('alert', 14), ' Die automatische Antwort und die Abwesenheitsnotiz auf dem Mailserver sind beide eingeschaltet – Absender bekommen dann zwei Antworten. Bitte nur eine von beiden nutzen.'); st.warns.push(w); st.set('app', st.app); return w; };
+  return st;
+}
+
+function autoReplyCard(a, both) {
+  const box = h('div', null, h('div', { class: 'spinner tiny' }));
+  const el = card('Automatische Antwort', box);
+  (async () => {
+    let c;
+    try { c = await api(`/api/accounts/${a.id}/auto-reply`); } catch (e) { mount(box, h('p', { class: 'error-text' }, e.message)); return; }
+    const fmtDay = (d) => new Date(d + 'T12:00:00').toLocaleDateString('de-DE');
+    const enabled = h('input', { type: 'checkbox', checked: c.enabled });
+    const subject = h('input', { type: 'text', value: c.subject, maxlength: 300 });
+    const body = h('textarea', { rows: 7, placeholder: 'Guten Tag,\n\nvielen Dank für Ihre Nachricht. Ich bin bis einschließlich … nicht erreichbar und antworte danach. In dringenden Fällen wenden Sie sich bitte an …\n\nViele Grüße' }, c.body);
+    const start = h('input', { type: 'date', value: c.start });
+    const end = h('input', { type: 'date', value: c.end });
+    const days = h('input', { type: 'number', min: 1, max: 30, value: c.days });
+    const direct = h('input', { type: 'checkbox', checked: c.only_direct });
+    const known = h('input', { type: 'checkbox', checked: c.only_known });
+    const period = (c.start ? ' ab ' + fmtDay(c.start) : '') + (c.end ? ' bis einschließlich ' + fmtDay(c.end) : '');
+    const status = {
+      off: h('p', { class: 'muted small' }, 'Ausgeschaltet.'),
+      active: h('p', { class: 'ok-text' }, icon('check', 14), ` Eingeschaltet${period}. Bisher ${c.sent_count === 1 ? '1 Antwort' : c.sent_count + ' Antworten'} verschickt.`),
+      scheduled: h('p', { class: 'ok-text' }, icon('clock', 14), ` Geplant${period}.`),
+      ended: h('p', { class: 'muted' }, `Der Zeitraum ist vorbei${period} – es werden keine Antworten mehr verschickt.`),
+    }[c.state];
+    both.set('app', c.enabled && c.state !== 'ended');
+    const save = async (btn) => {
+      btn.disabled = true;
+      try {
+        const r = await post(`/api/accounts/${a.id}/auto-reply`, {
+          enabled: enabled.checked, subject: subject.value, body: body.value, start: start.value, end: end.value,
+          days: days.value, only_direct: direct.checked, only_known: known.checked,
+        });
+        toast(r.enabled ? (r.state === 'scheduled' ? 'Automatische Antwort ist geplant.' : 'Automatische Antwort ist eingeschaltet.') : 'Automatische Antwort ist ausgeschaltet.', 'success');
+        el.replaceWith(autoReplyCard(a, both));
+      } catch (e) { errorToast(e); btn.disabled = false; }
+    };
+    const recent = c.recent.length ? h('details', { class: 'auto-reply-log' },
+      h('summary', null, 'Zuletzt beantwortet'),
+      h('ul', null, c.recent.map((r) => h('li', { class: r.status === 'failed' ? 'error-text' : '' },
+        h('span', null, r.address), h('small', { class: 'muted' }, ' · ', formatFullDate(r.at), r.status === 'failed' ? ' · fehlgeschlagen: ' + r.reason : ''))))) : null;
+    mount(box,
+      status,
+      check('Automatisch antworten', enabled, 'MultiMailClient beantwortet neue Nachrichten an dieses Postfach mit dem Text unten – beim regelmäßigen Abruf durch den Cronjob, also auch wenn die Oberfläche geschlossen ist. Es zählt nur Post, die nach dem Einschalten eintrifft.'),
+      field('Betreff', subject, '{betreff} wird durch den Betreff der eingegangenen Nachricht ersetzt.'),
+      field('Text', body),
+      h('div', { class: 'grid3e' },
+        field('Von (optional)', start),
+        field('Bis einschließlich (optional)', end),
+        field('Pro Absender höchstens alle … Tage', days)),
+      check('Nur antworten, wenn meine Adresse in An oder Cc steht', direct, 'Empfohlen: keine Antworten auf Blindkopien und Verteiler.'),
+      check('Nur Absendern antworten, denen ich schon geschrieben habe', known, 'Unbekannte Absender und mögliche Spam-Adressen bekommen dann keine Antwort.'),
+      h('p', { class: 'muted small' }, 'Nie beantwortet werden: Newsletter und Mailinglisten, automatisch erzeugte Mails (z. B. andere Abwesenheitsnotizen, Zustellfehler), „noreply“-Adressen, Spam und eigene Adressen. Höchstens 30 Antworten pro Stunde. Ohne regelmäßigen Cronjob gehen Antworten nur raus, solange MultiMailClient im Browser geöffnet ist.'),
+      both.warn(),
+      recent,
+      h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: (e) => save(e.currentTarget) }, 'Automatische Antwort speichern')));
+  })();
+  return el;
+}
+
 // ---------------------------------------------------------------- Abwesenheitsnotiz (Sieve)
-function vacationCard(a) {
+function vacationCard(a, both) {
   const box = h('div', null, h('div', { class: 'spinner tiny' }), h('span', { class: 'muted small' }, ' Mailserver wird gefragt …'));
-  const el = card('Abwesenheitsnotiz', box);
+  const el = card('Abwesenheitsnotiz auf dem Mailserver', box);
   (async () => {
     let st;
     try { st = await api(`/api/accounts/${a.id}/vacation`); } catch (e) { mount(box, h('p', { class: 'error-text' }, e.message)); return; }
     if (!st.available) {
       mount(box, h('p', { class: 'muted' }, 'Für dieses Konto nicht verfügbar: ', st.reason || 'Der Mailserver bietet keine Sieve-Filter an.'),
-        h('p', { class: 'muted small' }, 'Die Abwesenheitsnotiz läuft direkt auf dem Mailserver (ManageSieve) – sie antwortet auch, wenn MultiMailClient geschlossen ist. Manche Anbieter bieten sie nur in ihrer eigenen Weboberfläche an.'));
+        h('p', { class: 'muted small' }, 'Die Abwesenheitsnotiz läuft direkt auf dem Mailserver (ManageSieve). Nutzen Sie stattdessen die „Automatische Antwort“ oben – sie wird von MultiMailClient verschickt und funktioniert mit jedem Postfach.'));
       return;
     }
     const c = st.config || {};
+    both?.set('sieve', !!st.enabled);
     const enabled = h('input', { type: 'checkbox', checked: !!st.enabled });
     const subject = h('input', { type: 'text', value: c.subject || 'Abwesenheitsnotiz', maxlength: 200 });
     const text = h('textarea', { rows: 6, placeholder: 'Vielen Dank für Ihre Nachricht. Ich bin bis einschließlich … nicht im Büro …' }, c.text || '');
@@ -331,7 +398,7 @@ function vacationCard(a) {
       try {
         await post(`/api/accounts/${a.id}/vacation`, { enabled: enabled.checked, subject: subject.value, text: text.value, from: from.value, until: until.value, days: days.value });
         toast(enabled.checked ? 'Abwesenheitsnotiz ist eingeschaltet.' : 'Abwesenheitsnotiz ist ausgeschaltet.', 'success');
-        el.replaceWith(vacationCard(a));
+        el.replaceWith(vacationCard(a, both));
       } catch (e) { errorToast(e); btn.disabled = false; }
     };
     mount(box,
@@ -344,6 +411,7 @@ function vacationCard(a) {
         field('Bis einschließlich (optional)', until),
         field('Erneut antworten nach … Tagen', days)),
       h('p', { class: 'muted small' }, 'Wer mehrmals schreibt, erhält die Notiz höchstens einmal in diesem Zeitraum.'),
+      both ? both.warn() : null,
       st.other_active ? h('p', { class: 'muted small' }, `Auf dem Server ist bereits der Filter „${st.other_active}“ aktiv. ` + (st.can_include ? 'Er bleibt wirksam und wird beim Ausschalten wieder allein aktiviert.' : 'Der Server kann Filter nicht verknüpfen – während der Abwesenheit ist er außer Kraft und wird beim Ausschalten wieder aktiviert.')) : null,
       h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: (e) => save(e.currentTarget) }, 'Abwesenheitsnotiz speichern')));
   })();

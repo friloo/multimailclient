@@ -83,7 +83,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 6px 0; }
 
 /* ---------------------------------------------------------------- Formulare & Knöpfe */
 input, select, textarea, button { font: inherit; color: inherit; }
-input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], input[type="search"], select, textarea {
+input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], input[type="search"], input[type="date"], input[type="time"], input[type="datetime-local"], select, textarea {
   width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); outline: none;
   transition: border-color .15s, box-shadow .15s;
 }
@@ -942,7 +942,7 @@ body.lb-open { overflow: hidden; }
 .btn.btn-selected { background: var(--primary); border-color: var(--primary); color: #fff; }
 .cal-form-times { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0 14px; align-items: end; }
 .cal-dt { display: flex; gap: 6px; }
-.cal-dt input[type="time"] { width: 110px; flex: none; }
+.cal-dt input[type="time"] { width: 124px; flex: none; }
 .cal-allday { margin-bottom: 14px; white-space: nowrap; }
 .invite-card { border: 1px solid var(--border); border-left: 4px solid var(--primary); background: var(--panel); border-radius: 8px; padding: 12px 14px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
 .invite-card.cancelled { border-left-color: var(--danger); }
@@ -1146,3 +1146,9 @@ body.lb-open { overflow: hidden; }
 .ptr.armed, .ptr.spinning { color: var(--primary); }
 .ptr.spinning .icon { animation: ptr-spin .8s linear infinite; }
 @keyframes ptr-spin { to { transform: rotate(360deg); } }
+
+/* ---------------------------------------------------------------- Automatische Antwort */
+.auto-reply-log { margin: 4px 0 12px; font-size: .9em; }
+.auto-reply-log summary { cursor: pointer; color: var(--muted); }
+.auto-reply-log ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.auto-reply-log li { overflow-wrap: anywhere; }

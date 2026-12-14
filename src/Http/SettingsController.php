@@ -18,6 +18,7 @@ use App\Mail\Accounts;
 use App\Mail\Contacts;
 use App\Mail\Signatures;
 use App\Mail\Snippets;
+use App\Mail\AutoReply;
 use App\Mail\Sieve\SieveException;
 use App\Mail\Sieve\Vacation;
 use App\Mail\Rules;
@@ -135,6 +136,19 @@ final class SettingsController
     {
         $a = Accounts::findOrFail((int) $req->param('id'));
         return Response::json(['items' => Signatures::forAccount((int) $a['id']), 'sig_new_id' => $a['sig_new_id'] !== null ? (int) $a['sig_new_id'] : null, 'sig_reply_id' => $a['sig_reply_id'] !== null ? (int) $a['sig_reply_id'] : null]);
+    }
+
+    // ---- Automatische Antwort (verschickt von MultiMailClient)
+    public function autoReply(Request $req): Response
+    {
+        $a = Accounts::findOrFail((int) $req->param('id'));
+        return Response::json(AutoReply::toPublic(AutoReply::config((int) $a['id'])));
+    }
+
+    public function saveAutoReply(Request $req): Response
+    {
+        $a = Accounts::findOrFail((int) $req->param('id'));
+        return Response::json(AutoReply::save($a, $req->all(), (string) Auth::user()['username']));
     }
 
     // ---- Abwesenheitsnotiz (Sieve auf dem Mailserver)

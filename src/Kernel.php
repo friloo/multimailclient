@@ -196,6 +196,8 @@ final class Kernel
         $r->post('/api/accounts/{id:\d+}/delete', [$settings, 'deleteAccount']);
         $r->post('/api/accounts/order', [$settings, 'orderAccounts']);
         $r->get('/api/accounts/{id:\d+}/signatures', [$settings, 'signatures']);
+        $r->get('/api/accounts/{id:\d+}/auto-reply', [$settings, 'autoReply']);
+        $r->post('/api/accounts/{id:\d+}/auto-reply', [$settings, 'saveAutoReply']);
         $r->get('/api/accounts/{id:\d+}/vacation', [$settings, 'vacation']);
         $r->post('/api/accounts/{id:\d+}/vacation', [$settings, 'saveVacation']);
         $r->get('/api/contacts', [$settings, 'contacts']);
