@@ -1,6 +1,6 @@
 // MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
 import { signatureEditor } from './sigeditor.js';
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate, debounce } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate, debounce, formatSize } from './lib.js';
 import { registerQuillFormats, resetComposeCaches } from './compose.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route } from './app.js';
 import { notifyState, setNotify } from './notify.js';
@@ -77,7 +77,8 @@ async function accountsTab(el, sub) {
       },
       h('span', { class: 'acc-dot big', style: { background: a.color } }),
       h('div', { class: 'grow' }, h('strong', null, a.name), h('div', { class: 'muted small' }, a.email + (a.enabled ? '' : ' · deaktiviert')),
-        a.last_error ? h('div', { class: 'error-text small' }, icon('alert', 14), ' ', a.last_error) : h('div', { class: 'muted small' }, a.last_sync_at ? 'Zuletzt abgerufen: ' + formatFullDate(a.last_sync_at.replace(' ', 'T') + 'Z') : 'Noch nicht abgerufen')),
+        a.last_error ? h('div', { class: 'error-text small' }, icon('alert', 14), ' ', a.last_error) : h('div', { class: 'muted small' }, a.last_sync_at ? 'Zuletzt abgerufen: ' + formatFullDate(a.last_sync_at.replace(' ', 'T') + 'Z') : 'Noch nicht abgerufen'),
+        quotaBar(a)),
       h('a', { class: 'btn btn-small', href: '#/settings/accounts/' + a.id }, 'Bearbeiten')))) : h('p', null, 'Noch keine Konten eingerichtet.'),
       h('a', { class: 'btn btn-primary', href: '#/settings/accounts/new' }, icon('plus', 16), 'Konto hinzufügen')));
 }
@@ -1006,31 +1007,46 @@ async function tagsTab(el) {
       searchList));
 }
 
+/** Speicherplatz des Postfachs (sofern der Server ihn meldet). */
+function quotaBar(a) {
+  if (!a.quota_total) return null;
+  const pct = Math.min(100, Math.round((a.quota_used / a.quota_total) * 100));
+  return h('div', { class: 'quota' + (pct >= 90 ? ' full' : '') },
+    h('div', { class: 'quota-track' }, h('div', { class: 'quota-fill', style: { width: pct + '%' } })),
+    h('span', { class: 'small ' + (pct >= 90 ? 'error-text' : 'muted') }, `${formatSize(a.quota_used)} von ${formatSize(a.quota_total)} belegt (${pct} %)` + (pct >= 90 ? ' – bald voll: Papierkorb leeren oder große Anhänge löschen.' : '')));
+}
+
 async function snippetsTab(el) {
   let items = (await api('/api/snippets')).items;
   const listBox = h('div', { class: 'snippet-list' });
   const draw = () => mount(listBox, items.length ? items.map((s) => h('div', { class: 'contact-row' },
-    icon('snippet', 18),
-    h('div', { class: 'grow' }, h('strong', null, s.name), h('div', { class: 'muted small snippet-preview' }, s.body_html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140))),
+    icon(s.kind === 'template' ? 'file' : 'snippet', 18),
+    h('div', { class: 'grow' }, h('strong', null, s.name, s.kind === 'template' ? h('span', { class: 'pill', style: 'margin-left:8px' }, 'Vorlage') : null),
+      h('div', { class: 'muted small snippet-preview' }, s.kind === 'template' && s.subject ? 'Betreff: ' + s.subject + ' – ' : '', s.body_html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140))),
     s.shortcut ? h('kbd', { title: 'Im Text #' + s.shortcut + ' tippen und Tab drücken' }, '#' + s.shortcut) : null,
     h('button', { class: 'icon-btn', title: 'Bearbeiten', onclick: () => edit(s) }, icon('pen', 16)),
     h('button', { class: 'icon-btn', title: 'Löschen', onclick: async () => {
       if (!(await confirmDialog('Textbaustein löschen?', `„${s.name}“ wird gelöscht.`, { okLabel: 'Löschen', danger: true }))) return;
       try { items = (await post(`/api/snippets/${s.id}/delete`)).items; draw(); } catch (e) { errorToast(e); }
-    } }, icon('trash', 16)))) : h('p', { class: 'muted' }, 'Noch keine Textbausteine.'));
-  const edit = (s = null) => {
+    } }, icon('trash', 16)))) : h('p', { class: 'muted' }, 'Noch keine Textbausteine oder Vorlagen.'));
+  const edit = (s = null, kind = s?.kind || 'snippet') => {
+    const isTpl = kind === 'template';
+    const subj = h('input', { type: 'text', value: s?.subject || '', placeholder: 'z. B. Angebot {datum}', maxlength: 1000 });
+    const toF = h('input', { type: 'text', value: s?.to || '', placeholder: 'optional, kommagetrennt', spellcheck: 'false' });
+    const ccF = h('input', { type: 'text', value: s?.cc || '', placeholder: 'optional', spellcheck: 'false' });
     const name = h('input', { type: 'text', value: s?.name || '', placeholder: 'z. B. Terminbestätigung', maxlength: 100 });
     const shortcut = h('input', { type: 'text', value: s?.shortcut || '', placeholder: 'z. B. termin', maxlength: 40, spellcheck: 'false' });
     const box = h('div', { class: 'snippet-editor' });
-    const dlg = modal(s ? 'Textbaustein bearbeiten' : 'Neuer Textbaustein', h('div', null,
+    const dlg = modal(isTpl ? (s ? 'Vorlage bearbeiten' : 'Neue Vorlage') : (s ? 'Textbaustein bearbeiten' : 'Neuer Textbaustein'), h('div', null,
       h('div', { class: 'grid2' }, field('Name', name), field('Kürzel (optional)', shortcut, 'Im Text „#kürzel“ tippen und Tab drücken.')),
+      isTpl ? h('div', null, field('Betreff', subj), h('div', { class: 'grid2' }, field('An', toF), field('Cc', ccF))) : null,
       h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Text'), box),
       h('p', { class: 'muted small' }, 'Platzhalter: {vorname} und {name} werden beim Einfügen mit dem ersten Empfänger gefüllt, {datum} mit dem heutigen Datum.')), {
       wide: true,
       actions: [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, onclick: async () => {
         const html = quill ? (quill.getText().trim() ? (typeof quill.getSemanticHTML === 'function' ? quill.getSemanticHTML() : quill.root.innerHTML) : '') : box.textContent;
         try {
-          items = (await post(s ? `/api/snippets/${s.id}` : '/api/snippets', { name: name.value, shortcut: shortcut.value, body_html: html.replace(/&nbsp;/g, ' ') })).items;
+          items = (await post(s ? `/api/snippets/${s.id}` : '/api/snippets', { name: name.value, shortcut: shortcut.value, body_html: html.replace(/&nbsp;/g, ' '), kind, subject: subj.value, to: toF.value, cc: ccF.value })).items;
           draw(); toast('Gespeichert.', 'success');
         } catch (e) { errorToast(e); return false; }
       } }],
@@ -1044,9 +1060,11 @@ async function snippetsTab(el) {
     return dlg;
   };
   draw();
-  mount(el, card('Textbausteine',
+  mount(el, card('Textbausteine & Vorlagen',
     h('p', { class: 'muted' }, 'Wiederkehrende Texte – Antworten, Anfahrtsbeschreibungen, Bankverbindung. Beim Schreiben über den Knopf „Textbaustein“ einfügen oder per Kürzel: „#kürzel“ tippen und Tab drücken.'),
-    h('div', { class: 'toolbar-row' }, h('button', { class: 'btn btn-primary', onclick: () => edit() }, icon('plus', 16), 'Neuer Textbaustein')),
+    h('p', { class: 'muted' }, 'Vorlagen bringen zusätzlich Betreff und Empfänger mit – etwa für den monatlichen Bericht an dieselben Leute. Sie stehen beim Schreiben im selben Menü.'),
+    h('div', { class: 'toolbar-row' }, h('button', { class: 'btn btn-primary', onclick: () => edit() }, icon('plus', 16), 'Neuer Textbaustein'),
+      h('button', { class: 'btn', onclick: () => edit(null, 'template') }, icon('plus', 16), 'Neue Vorlage')),
     listBox));
 }
 

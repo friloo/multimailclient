@@ -124,6 +124,8 @@ final class Accounts
             'enabled' => (bool) $a['enabled'],
             'last_sync_at' => $a['last_sync_at'],
             'last_error' => $a['last_error'],
+            'quota_used' => isset($a['quota_used']) ? (int) $a['quota_used'] : null,
+            'quota_total' => isset($a['quota_total']) ? (int) $a['quota_total'] : null,
         ];
         if ($full) {
             $out['signature_html'] = (string) ($a['signature_html'] ?? '');

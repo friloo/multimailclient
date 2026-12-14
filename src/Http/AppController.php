@@ -18,6 +18,7 @@ use App\Core\Session;
 use App\Core\Settings;
 use App\Core\View;
 use App\Mail\Accounts;
+use App\Mail\Attachments;
 use App\Mail\Contacts;
 use App\Mail\Drafts;
 use App\Mail\Folders;
@@ -169,6 +170,11 @@ final class AppController
             'Einladungen einlesen' => static function () use ($deadline) {
                 if (microtime(true) < $deadline) {
                     Calendar::scan($deadline);
+                }
+            },
+            'Anhänge nachtragen' => static function () use ($deadline) {
+                if (microtime(true) < $deadline - 3) {
+                    Attachments::backfill($deadline - 2);
                 }
             },
             'Adressbuch füllen' => static function () use ($deadline) {

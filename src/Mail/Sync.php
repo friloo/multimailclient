@@ -53,6 +53,8 @@ final class Sync
                 $this->syncFolderList($imap, $account);
             }
 
+            $this->checkQuota($imap, $account);
+
             $folders = $this->foldersToSync($id, $folderIds);
             foreach ($folders as $folder) {
                 if (microtime(true) > $deadline) {
@@ -86,6 +88,39 @@ final class Sync
             fclose($lock);
         }
         return $stats;
+    }
+
+    /** Speicherplatz (RFC 2087) höchstens alle sechs Stunden abfragen. */
+    private function checkQuota(ImapClient $imap, array $account): void
+    {
+        $checked = !empty($account['quota_checked_at']) ? strtotime($account['quota_checked_at'] . ' UTC') : 0;
+        if (time() - $checked < 6 * 3600) {
+            return;
+        }
+        $used = $total = null;
+        try {
+            if ($imap->hasCapability('QUOTA')) {
+                $r = $imap->command('GETQUOTAROOT INBOX');
+                [$used, $total] = self::parseQuota($r['untagged']);
+            }
+        } catch (Imap\ImapException $e) {
+            Log::warning('Speicherplatz Konto ' . $account['id'] . ': ' . $e->getMessage());
+        }
+        $this->db->update('accounts', ['quota_used' => $used, 'quota_total' => $total, 'quota_checked_at' => $this->db->now()], 'id = :id', ['id' => (int) $account['id']]);
+    }
+
+    /**
+     * „* QUOTA "" (STORAGE 1024 10240)“ → [Bytes belegt, Bytes gesamt]; ohne STORAGE-Angabe [null, null].
+     * @param string[] $lines
+     */
+    public static function parseQuota(array $lines): array
+    {
+        foreach ($lines as $line) {
+            if (preg_match('/^\* QUOTA\s.*\(([^)]*)\)/i', $line, $m) && preg_match('/\bSTORAGE\s+(\d+)\s+(\d+)/i', $m[1], $q) && (int) $q[2] > 0) {
+                return [(int) $q[1] * 1024, (int) $q[2] * 1024];
+            }
+        }
+        return [null, null];
     }
 
     /** Ordnerliste vom Server holen und Rollen bestimmen. */

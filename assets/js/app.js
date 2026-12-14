@@ -4,6 +4,7 @@ import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, curre
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
 import { renderCalendar } from './calendar.js';
+import { renderAttachments } from './attachments.js';
 import { checkNewMail, notifyEnabled } from './notify.js';
 
 export const state = {
@@ -141,6 +142,7 @@ export function renderSidebar() {
       navItem('Newsletter', 'newspaper', '#/v/newsletters', 0),
       navItem('Gesendet', 'send', '#/v/sent', 0),
       navItem('Kalender', 'calendar', '#/calendar', u.invites || 0, { prefix: '#/calendar', highlight: true }),
+      navItem('Anhänge', 'paperclip', '#/attachments', 0),
       navItem(u.scheduled ? `Entwürfe · ${u.scheduled} geplant` : 'Entwürfe', 'file', '#/drafts', u.drafts + (u.scheduled || 0), { muted: true }),
       navItem('KI-Freigaben', 'bot', '#/approvals', u.pending, { highlight: true }),
       state.settings.ai_rewrite_configured ? h('button', { class: 'nav-item', onclick: () => { toggleDrawer(false); openBriefing(); } }, icon('sun', 18), h('span', { class: 'nav-label' }, 'Tagesüberblick')) : null),
@@ -177,6 +179,7 @@ export function renderSidebar() {
       h('span', { class: 'acc-dot', style: { background: a.color } }),
       h('span', { class: 'acc-name', title: a.email }, a.name),
       a.last_error ? h('span', { class: 'acc-error', title: a.last_error }, icon('alert', 14)) : null,
+      !a.last_error && a.quota_total && a.quota_used / a.quota_total >= 0.9 ? h('a', { class: 'acc-error', href: '#/settings/accounts', title: `Postfach zu ${Math.round((a.quota_used / a.quota_total) * 100)} % voll` }, icon('database', 14)) : null,
       inbox && inbox.unread ? h('span', { class: 'badge' }, String(inbox.unread)) : null,
       h('button', { class: 'icon-btn small acc-menu', title: 'Kontomenü', onclick: (e) => accountMenu(e.currentTarget, a) }, icon('more', 16)));
     const list = h('div', { class: 'acc-folders', hidden: collapsed },
@@ -244,15 +247,20 @@ export function route() {
   else if (parts[0] === 's' && parts[1]) { r.view = 'search:' + Number(parts[1]); r.searchId = Number(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 't' && parts[1]) { r.view = 'tag:' + decodeURIComponent(parts[1]); r.tag = decodeURIComponent(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 'calendar') { r.name = 'calendar'; r.sub = parts[1] || null; }
+  else if (parts[0] === 'attachments') { r.name = 'attachments'; }
 
   const prev = state.route;
   state.route = r;
   renderSidebar();
-  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar');
+  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar' || r.name === 'attachments');
   app.classList.toggle('show-reader', !!r.messageId);
 
   if (r.name === 'settings') {
     renderSettings(ui.page, r.tab, r.sub);
+    return;
+  }
+  if (r.name === 'attachments') {
+    if (prev.name !== 'attachments') renderAttachments(ui.page);
     return;
   }
   if (r.name === 'calendar') {

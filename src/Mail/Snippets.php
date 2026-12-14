@@ -12,7 +12,7 @@ final class Snippets
 
     public static function all(): array
     {
-        return array_map([self::class, 'toPublic'], Database::get()->all('SELECT * FROM #__snippets ORDER BY position, name'));
+        return array_map([self::class, 'toPublic'], Database::get()->all('SELECT * FROM #__snippets ORDER BY kind DESC, position, name'));
     }
 
     public static function toPublic(array $r): array
@@ -22,6 +22,10 @@ final class Snippets
             'name' => $r['name'],
             'shortcut' => $r['shortcut'],
             'body_html' => (string) $r['body_html'],
+            'kind' => ($r['kind'] ?? 'snippet') === 'template' ? 'template' : 'snippet',
+            'subject' => (string) ($r['subject'] ?? ''),
+            'to' => (string) ($r['to_list'] ?? ''),
+            'cc' => (string) ($r['cc_list'] ?? ''),
         ];
     }
 
@@ -46,7 +50,15 @@ final class Snippets
         if (strlen($body) > 512 * 1024) {
             throw new \InvalidArgumentException('Der Textbaustein ist zu groß.');
         }
-        $row = ['name' => $name, 'shortcut' => $shortcut, 'body_html' => trim($body), 'updated_at' => $db->now()];
+        $kind = ($in['kind'] ?? 'snippet') === 'template' ? 'template' : 'snippet';
+        $clean = static fn (string $k): string => mb_substr(trim(preg_replace('/[\r\n]+/', ', ', (string) ($in[$k] ?? '')) ?? ''), 0, 2000);
+        $row = [
+            'name' => $name, 'shortcut' => $shortcut, 'body_html' => trim($body), 'updated_at' => $db->now(),
+            'kind' => $kind,
+            'subject' => $kind === 'template' ? mb_substr(trim((string) ($in['subject'] ?? '')), 0, 1000) : '',
+            'to_list' => $kind === 'template' ? $clean('to') : '',
+            'cc_list' => $kind === 'template' ? $clean('cc') : '',
+        ];
         if ($id) {
             if (!$db->one('SELECT id FROM #__snippets WHERE id = :id', ['id' => $id])) {
                 throw new \InvalidArgumentException('Textbaustein nicht gefunden.');

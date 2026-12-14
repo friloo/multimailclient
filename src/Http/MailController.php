@@ -14,6 +14,7 @@ use App\Mail\Contacts;
 use App\Mail\Favicons;
 use App\Mail\Folders;
 use App\Mail\HtmlSanitizer;
+use App\Mail\Attachments;
 use App\Mail\MailService;
 use App\Mail\Rules;
 use App\Mail\SavedSearches;
@@ -438,5 +439,17 @@ final class MailController
             Database::get()->update('folders', $upd, 'id = :id', ['id' => $id]);
         }
         return Response::json(['ok' => true] + AppController::countsData());
+    }
+
+    public function attachments(Request $req): Response
+    {
+        $acc = $req->query['account_id'] ?? '';
+        return Response::json(Attachments::list(
+            (string) ($req->query['q'] ?? ''),
+            (string) ($req->query['type'] ?? ''),
+            $acc !== '' ? (int) $acc : null,
+            (int) ($req->query['limit'] ?? 50),
+            (int) ($req->query['offset'] ?? 0)
+        ));
     }
 }

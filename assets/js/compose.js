@@ -156,6 +156,12 @@ export function recipientInput(initial = [], placeholder = '') {
     final() { commit(); return [...value]; },
     onChange(fn) { listeners.push(fn); },
     focus() { input.focus(); },
+    /** Adressen ergänzen (Text wie „Name <a@b.de>, c@d.de“), Doppelte überspringen. */
+    add(text) {
+      const have = new Set(value.map((a) => a.email.toLowerCase()));
+      for (const a of parse(text)) if (!have.has(a.email.toLowerCase())) { value.push(a); have.add(a.email.toLowerCase()); }
+      draw(); changed();
+    },
   };
 }
 
@@ -662,11 +668,24 @@ function buildCompose(shell, draft) {
     const sel = quill.getSelection() || lastSel;
     const items = await loadSnippets();
     popupMenu(anchor, [
-      ...(items.length ? items.map((sn) => ({ label: sn.name + (sn.shortcut ? '  #' + sn.shortcut : ''), icon: 'snippet', onclick: () => insertSnippet(sn, sel) }))
-        : [{ note: 'Noch keine Textbausteine angelegt.' }]),
+      ...(items.length ? items.map((sn) => ({ label: sn.name + (sn.kind === 'template' ? ' (Vorlage)' : '') + (sn.shortcut ? '  #' + sn.shortcut : ''), icon: sn.kind === 'template' ? 'file' : 'snippet',
+        onclick: () => (sn.kind === 'template' ? applyTemplate(sn, sel) : insertSnippet(sn, sel)) }))
+        : [{ note: 'Noch keine Textbausteine oder Vorlagen angelegt.' }]),
       '-',
-      { label: 'Textbausteine verwalten …', icon: 'settings', onclick: () => close(true).then(() => { location.hash = '#/settings/snippets'; }) },
+      { label: 'Textbausteine & Vorlagen verwalten …', icon: 'settings', onclick: () => close(true).then(() => { location.hash = '#/settings/snippets'; }) },
     ]);
+  }
+  /** Vorlage: Empfänger ergänzen, Betreff setzen (nur wenn leer oder bestätigt), Text einfügen. */
+  async function applyTemplate(sn, sel) {
+    const fill = (t) => t.replace(/\{datum\}/gi, new Date().toLocaleDateString('de-DE'));
+    if (sn.to) to.add(sn.to);
+    if (sn.cc) { cc.add(sn.cc); ccRow.hidden = false; bccRow.hidden = false; ccToggle.hidden = true; }
+    if (sn.subject) {
+      const cur = subject.value.trim();
+      if (!cur || cur === fill(sn.subject) || await confirmDialog('Betreff ersetzen?', `„${cur}“ durch „${fill(sn.subject)}“ ersetzen?`, { okLabel: 'Ersetzen' })) subject.value = fill(sn.subject);
+    }
+    if (sn.body_html.replace(/<[^>]+>/g, '').trim()) insertSnippet(sn, sel);
+    else markDirty();
   }
   function insertSnippet(sn, sel, replaceLen = 0) {
     const first = collect().to[0] || {};

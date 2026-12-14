@@ -143,6 +143,7 @@ final class Kernel
         $r->post('/api/messages/{id:\d+}/unsubscribe', [$mail, 'unsubscribe']);
         $r->post('/api/senders/allow-images', [$mail, 'allowImages']);
         $r->post('/api/senders/block', [$mail, 'blockSender']);
+        $r->get('/api/attachments', [$mail, 'attachments']);
         $r->get('/api/tags', [$mail, 'tags']);
         $r->post('/api/tags', [$mail, 'saveTag']);
         $r->post('/api/tags/{id:\d+}', [$mail, 'saveTag']);

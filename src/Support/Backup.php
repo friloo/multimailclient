@@ -80,7 +80,8 @@ final class Backup
             'settings' => $settings,
             'accounts' => $accounts,
             'rules' => $rules,
-            'snippets' => array_map(static fn ($s) => ['name' => $s['name'], 'shortcut' => $s['shortcut'], 'body_html' => $s['body_html']], Snippets::all()),
+            'snippets' => array_map(static fn ($s) => ['name' => $s['name'], 'shortcut' => $s['shortcut'], 'body_html' => $s['body_html']]
+                + ($s['kind'] === 'template' ? ['kind' => 'template', 'subject' => $s['subject'], 'to' => $s['to'], 'cc' => $s['cc']] : []), Snippets::all()),
             'contacts' => array_map(static fn ($c) => ['email' => $c['email'], 'name' => $c['name'], 'hidden' => (bool) $c['hidden']], $contacts),
         ];
     }
