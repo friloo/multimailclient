@@ -83,7 +83,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 6px 0; }
 
 /* ---------------------------------------------------------------- Formulare & Knöpfe */
 input, select, textarea, button { font: inherit; color: inherit; }
-input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], input[type="search"], select, textarea {
+input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"], input[type="search"], select, textarea {
   width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); outline: none;
   transition: border-color .15s, box-shadow .15s;
 }
@@ -248,8 +248,16 @@ body.app { overflow: hidden; }
 .star:hover, .star.on { opacity: 1; }
 .star.on { color: #f59e0b; }
 .star.on .icon { fill: currentColor; }
-.msg-item.swipe-left { transform: translateX(-60px); background: var(--danger-soft); }
-.msg-item.swipe-right { transform: translateX(60px); background: var(--ok-soft); }
+.msg-list { position: relative; }
+.msg-item { touch-action: pan-y; }
+.msg-item.swiping { z-index: 1; box-shadow: 0 1px 6px rgba(0,0,0,.12); }
+.swipe-under { position: absolute; left: 0; right: 0; z-index: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+  font-weight: 600; font-size: .9em; color: #fff; background: var(--muted); transition: background .12s; pointer-events: none; }
+.swipe-under span { display: inline-flex; align-items: center; gap: 8px; opacity: .75; transition: opacity .12s, transform .12s; }
+.swipe-under.left { background: #b9616b; } .swipe-under.left.armed { background: var(--danger); }
+.swipe-under.right { background: #c9a24a; } .swipe-under.right.armed { background: #e0a100; }
+.swipe-under.left .swipe-flag, .swipe-under.right .swipe-del { visibility: hidden; }
+.swipe-under.armed span { opacity: 1; transform: scale(1.08); }
 .list-loading, .load-more, .reader-loading, .compose-loading { display: grid; place-items: center; padding: 30px; }
 .reader-loading { flex: 1; }
 .empty { text-align: center; color: var(--muted); padding: 50px 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -916,3 +924,38 @@ body.lb-open { overflow: hidden; }
 .att-list { align-self: stretch; max-width: 1100px; }
 .att-row { width: 100%; box-sizing: border-box; }
 .cal-head select { width: auto; max-width: 220px; }
+
+/* Einstellungen auf dem Handy */
+.settings-picker { display: none; }
+@media (max-width: 760px) {
+  .settings-tabs { display: none; }
+  .settings-picker { display: flex; align-items: center; gap: 8px; position: relative; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--primary); }
+  .settings-picker select { border: 0; background: transparent; box-shadow: none !important; font-weight: 600; padding: 10px 0; flex: 1; color: var(--text); }
+  .card { padding: 14px 12px; }
+  .card > h2 { font-size: 1.15em; }
+  .toolbar-row { flex-wrap: wrap; }
+  .toolbar-row input[type="search"], .toolbar-row input[type="text"] { flex: 1 1 100%; min-width: 0; }
+  .acc-row { flex-wrap: wrap; padding: 10px; gap: 10px; cursor: default; }
+  .acc-row .grow { flex: 1 1 calc(100% - 40px); min-width: 0; }
+  .acc-row .grow > div { overflow-wrap: anywhere; }
+  .acc-row > .btn { margin-left: 28px; }
+  .rule-row { flex-wrap: wrap; align-items: flex-start; padding: 10px; }
+  .rule-row .grow { flex: 1 1 calc(100% - 60px); }
+  .rule-btns { width: 100%; justify-content: flex-end; }
+  .contact-row { flex-wrap: wrap; }
+  .contact-row .grow { flex: 1 1 0; }
+  .tag-admin-row { flex-wrap: wrap; }
+  .tag-admin-row input[type="text"] { flex: 1 1 0; min-width: 90px; }
+  .acc-row { align-items: flex-start; }
+  .acc-row .acc-dot { margin-top: 6px; }
+  .search-row > svg { display: none; }
+  .search-row > input { flex: 1 1 100% !important; max-width: none !important; }
+  .table-wrap { overflow: visible; }
+  .table-wrap .table thead { display: none; }
+  .table-wrap .table, .table-wrap .table tbody, .table-wrap .table tr, .table-wrap .table td { display: block; width: 100%; box-sizing: border-box; }
+  .table-wrap .table tr { border-bottom: 1px solid var(--border); padding: 8px 0; }
+  .table-wrap .table td { border: 0; padding: 2px 4px; max-width: none; white-space: normal; }
+  .table-wrap .table td:empty { display: none; }
+  .table-wrap .table td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: .85em; }
+  .table-wrap .table td.num { text-align: left; }
+}

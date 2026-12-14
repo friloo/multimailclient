@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.2.1
+
+- Wischgesten auf dem Smartphone überarbeitet: nach links löschen, nach rechts markieren (bzw. Markierung entfernen). Die Richtung steht nach den ersten Millimetern fest, Scrollen löst nichts mehr aus; hinter der Nachricht zeigt eine Farbfläche, was passiert, und ein kurzer schneller Wisch genügt
+- Im Papierkorb löscht der Wisch nach links endgültig – mit Rückfrage
+- Einstellungen auf dem Handy: Bereich über eine Auswahlliste statt versteckter Reiter, Tabellen (Protokoll, Ordner, Tokens …) als untereinanderstehende Einträge, Knopfzeilen und Listen brechen sauber um
+- Eingabefelder im Kontoformular hatten keine Gestaltung
+
 ## 1.2.0
 
 - Kalender: Termine aus allen Postfächern in Monats- und Listenansicht, jedes Konto einzeln ausblendbar

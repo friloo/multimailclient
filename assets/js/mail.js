@@ -859,36 +859,94 @@ function unsubscribeBanner(d) {
 }
 
 // ---------------------------------------------------------------- Wischgesten (Smartphone)
+// Nach links: löschen (im Papierkorb endgültig, mit Rückfrage). Nach rechts: markieren bzw. Markierung entfernen.
+// Die Richtung wird nach den ersten Pixeln festgelegt – wer scrollt, löst nichts aus.
 function enableSwipe(container) {
-  let startX = 0; let startY = 0; let item = null; let dx = 0; let active = false;
+  let g = null; // laufende Geste
+  const reset = (animate = true) => {
+    if (!g) return;
+    const { item, under } = g;
+    item.style.transition = animate ? 'transform .2s ease' : '';
+    item.style.transform = '';
+    item.classList.remove('swiping');
+    setTimeout(() => { under?.remove(); item.style.transition = ''; }, animate ? 220 : 0);
+    g = null;
+  };
   container.addEventListener('touchstart', (e) => {
-    item = e.target.closest('.msg-item');
-    if (!item) return;
-    startX = e.touches[0].clientX; startY = e.touches[0].clientY; dx = 0; active = false;
+    if (g) reset(false);
+    const item = e.target.closest('.msg-item');
+    if (!item || e.touches.length !== 1 || e.target.closest('.sel, button, input')) return;
+    const t = e.touches[0];
+    // Rand links freilassen – dort liegt die „Zurück“-Geste des Systems
+    if (t.clientX < 18) return;
+    g = { item, under: null, x0: t.clientX, y0: t.clientY, dx: 0, dir: null, t0: e.timeStamp, lastX: t.clientX, lastT: e.timeStamp, v: 0, armed: false, width: item.offsetWidth };
   }, { passive: true });
+
   container.addEventListener('touchmove', (e) => {
-    if (!item) return;
-    dx = e.touches[0].clientX - startX;
-    const dy = e.touches[0].clientY - startY;
-    if (!active && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.5) active = true;
-    if (active) {
-      item.style.transform = `translateX(${dx}px)`;
-      item.classList.toggle('swipe-left', dx < -60);
-      item.classList.toggle('swipe-right', dx > 60);
+    if (!g) return;
+    if (e.touches.length !== 1) { reset(); return; }
+    const t = e.touches[0];
+    const dx = t.clientX - g.x0;
+    const dy = t.clientY - g.y0;
+    if (!g.dir) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      g.dir = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+      if (g.dir === 'v') { g = null; return; }
+      g.x0 = t.clientX; // ohne Sprung beginnen
+      const m = list.items.find((x) => x.id === Number(g.item.dataset.id));
+      const isTrash = folderById(m?.folder_id)?.role === 'trash';
+      g.trash = isTrash;
+      g.flagged = !!m?.flagged;
+      g.under = h('div', { class: 'swipe-under' },
+        h('span', { class: 'swipe-flag' }, icon('star', 20), g.flagged ? 'Markierung entfernen' : 'Markieren'),
+        h('span', { class: 'swipe-del' }, isTrash ? 'Endgültig löschen' : 'Löschen', icon('trash', 20)));
+      g.under.style.top = g.item.offsetTop + 'px';
+      g.under.style.height = g.item.offsetHeight + 'px';
+      container.appendChild(g.under);
+      g.item.classList.add('swiping');
+      g.item.style.transition = 'none';
     }
-  }, { passive: true });
-  container.addEventListener('touchend', () => {
-    if (!item) return;
+    e.preventDefault(); // waagerecht: kein Scrollen nebenbei
+    const d = t.clientX - g.x0;
+    // Über die Schwelle hinaus gedämpft
+    const max = g.width * 0.85;
+    g.dx = Math.max(-max, Math.min(max, d));
+    const dt = e.timeStamp - g.lastT;
+    if (dt > 0) g.v = (t.clientX - g.lastX) / dt;
+    g.lastX = t.clientX; g.lastT = e.timeStamp;
+    g.item.style.transform = `translateX(${g.dx}px)`;
+    const threshold = Math.min(120, g.width * 0.3);
+    const armed = Math.abs(g.dx) >= threshold;
+    if (armed !== g.armed) { g.armed = armed; if (armed) navigator.vibrate?.(8); }
+    g.under.className = 'swipe-under ' + (g.dx < 0 ? 'left' : 'right') + (armed ? ' armed' : '');
+  }, { passive: false });
+
+  const end = (cancelled) => {
+    if (!g) return;
+    if (!g.dir || cancelled) { reset(); return; }
+    const { item, dx, v, under } = g;
     const id = Number(item.dataset.id);
-    const el = item;
-    el.style.transform = '';
-    el.classList.remove('swipe-left', 'swipe-right');
-    if (active && dx < -90) doAction([id], 'archive');
-    else if (active && dx > 90) {
-      const m = list.items.find((x) => x.id === id);
-      if (m) doAction([id], m.seen ? 'unread' : 'read');
+    const threshold = Math.min(120, g.width * 0.3);
+    // Auch ein kurzer, schneller Wisch in eine Richtung zählt
+    const fling = Math.abs(dx) > 40 && Math.abs(v) > 0.6 && Math.sign(v) === Math.sign(dx);
+    const go = Math.abs(dx) >= threshold || fling;
+    // Den Klick, den der Browser nach dem Loslassen schickt, schlucken – aber nur kurz, sonst ginge der nächste Tipp verloren
+    const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    item.addEventListener('click', swallow, { once: true, capture: true });
+    setTimeout(() => item.removeEventListener('click', swallow, { capture: true }), 350);
+    if (go && dx < 0 && !g.trash) {
+      g = null;
+      item.style.transition = 'transform .18s ease-in';
+      item.style.transform = `translateX(-${item.offsetWidth + 20}px)`;
+      setTimeout(() => { under.remove(); doAction([id], 'delete'); }, 170);
+      return;
     }
-    if (active) el.addEventListener('click', (ev) => ev.preventDefault(), { once: true, capture: true });
-    item = null; active = false;
-  });
+    const flagged = g.flagged; const trash = g.trash;
+    reset();
+    if (!go) return;
+    if (dx < 0 && trash) doAction([id], 'delete_forever');
+    else if (dx > 0) doAction([id], flagged ? 'unflag' : 'flag');
+  };
+  container.addEventListener('touchend', () => end(false));
+  container.addEventListener('touchcancel', () => end(true));
 }

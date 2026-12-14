@@ -22,12 +22,27 @@ const TABS = [
 
 export function renderSettings(pane, tab, sub) {
   const content = h('div', { class: 'settings-content' });
+  const tabs = TABS.filter(([id]) => !['update', 'audit', 'backup'].includes(id) || state.user.is_admin);
+  // Auf dem Handy: Bereich per Auswahlliste statt einer langen, seitlich scrollenden Reiterleiste
+  const picker = h('label', { class: 'settings-picker' }, icon((tabs.find(([id]) => id === tab) || tabs[0])[2], 18),
+    h('select', { 'aria-label': 'Bereich', onchange: (e) => { location.hash = '#/settings/' + e.target.value; } },
+      tabs.map(([id, label]) => h('option', { value: id, selected: id === tab }, label))));
+  // Tabellen auf schmalen Bildschirmen als Karten: Spaltenname vor jeden Wert schreiben
+  new MutationObserver(() => {
+    for (const t of content.querySelectorAll('table.table:not([data-labelled])')) {
+      t.dataset.labelled = '1';
+      const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+      if (!heads.length) continue;
+      for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; });
+    }
+  }).observe(content, { childList: true, subtree: true });
   mount(pane,
     h('header', { class: 'pane-head' },
       h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
       h('div', { class: 'pane-title' }, h('h1', null, 'Einstellungen'))),
     h('div', { class: 'settings' },
-      h('nav', { class: 'settings-tabs' }, TABS.filter(([id]) => !['update', 'audit', 'backup'].includes(id) || state.user.is_admin).map(([id, label, ic]) =>
+      picker,
+      h('nav', { class: 'settings-tabs' }, tabs.map(([id, label, ic]) =>
         h('a', { href: '#/settings/' + id, class: 'tab' + (id === tab ? ' active' : '') }, icon(ic, 16), label))),
       content));
   const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab, contacts: contactsTab, snippets: snippetsTab, tags: tagsTab, backup: backupTab }[tab] || accountsTab;
@@ -899,7 +914,7 @@ async function auditTab(el) {
       h('thead', null, h('tr', null, h('th', null, 'Zeitpunkt'), h('th', null, 'Wer'), h('th', null, 'Aktion'), h('th', null, 'Details'))),
       h('tbody', null, r.items.map((x) => h('tr', null,
         h('td', { class: 'nowrap' }, formatFullDate(x.created_at.replace(' ', 'T') + 'Z')), h('td', null, x.actor), h('td', null, h('code', null, x.action)),
-        h('td', { class: 'details' }, x.details ? JSON.stringify(x.details) : ''))))))));
+        h('td', { class: 'details' }, x.details && Object.keys(x.details).length ? JSON.stringify(x.details) : ''))))))));
 }
 
 // ---------------------------------------------------------------- Adressbuch
