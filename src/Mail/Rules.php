@@ -5,6 +5,7 @@ namespace App\Mail;
 
 use App\Core\Database;
 use App\Core\Log;
+use App\Core\Audit;
 
 /**
  * Filterregeln: werden auf neu eingegangene Nachrichten im Posteingang angewendet
@@ -12,9 +13,19 @@ use App\Core\Log;
  */
 final class Rules
 {
-    public const FIELDS = ['from' => 'Absender', 'to' => 'Empfänger (An/Cc)', 'subject' => 'Betreff', 'list' => 'Verteiler (List-Id)'];
-    public const OPS = ['contains' => 'enthält', 'not_contains' => 'enthält nicht', 'equals' => 'ist genau', 'ends_with' => 'endet auf'];
+    public const FIELDS = ['from' => 'Absender', 'to' => 'Empfänger (An/Cc)', 'subject' => 'Betreff', 'list' => 'Verteiler (List-Id)',
+        'has_attachment' => 'Anhang', 'size' => 'Größe'];
+    public const OPS = ['contains' => 'enthält', 'not_contains' => 'enthält nicht', 'equals' => 'ist genau', 'ends_with' => 'endet auf',
+        'yes' => 'vorhanden', 'no' => 'nicht vorhanden', 'larger' => 'größer als', 'smaller' => 'kleiner als'];
+    /** Welche Vergleiche zu welchem Feld passen. */
+    public const FIELD_OPS = [
+        'has_attachment' => ['yes', 'no'],
+        'size' => ['larger', 'smaller'],
+        '*' => ['contains', 'not_contains', 'equals', 'ends_with'],
+    ];
     public const MAX_RULES = 200;
+    /** Weiterleitungen je Stunde (Schutz vor Schleifen und Massenversand). */
+    public const MAX_FORWARDS_PER_HOUR = 60;
 
     // ---------------------------------------------------------------- Verwaltung
 
@@ -38,6 +49,7 @@ final class Rules
             'conditions' => json_decode((string) $r['conditions'], true) ?: [],
             'actions' => json_decode((string) $r['actions'], true) ?: [],
             'enabled' => (bool) $r['enabled'],
+            'forward_approved' => self::forwardApproved($r),
             'hits' => (int) $r['hits'],
             'last_hit_at' => $r['last_hit_at'] ? gmdate('c', strtotime($r['last_hit_at'] . ' UTC')) : null,
         ];
@@ -57,11 +69,21 @@ final class Rules
             $field = (string) ($c['field'] ?? '');
             $op = (string) ($c['op'] ?? '');
             $value = trim(mb_substr((string) ($c['value'] ?? ''), 0, 200));
-            if ($value === '') {
-                continue;
-            }
-            if (!isset(self::FIELDS[$field]) || !isset(self::OPS[$op])) {
+            if (!isset(self::FIELDS[$field]) || !in_array($op, self::FIELD_OPS[$field] ?? self::FIELD_OPS['*'], true)) {
                 throw new \InvalidArgumentException('Ungültige Bedingung.');
+            }
+            if ($field === 'has_attachment') {
+                $value = '';
+            } elseif ($field === 'size') {
+                if ($value === '') {
+                    continue;
+                }
+                if (MailService::sizeBytes($value) === null) {
+                    throw new \InvalidArgumentException("Unbekannte Größe „{$value}“ – z. B. 500k oder 5m.");
+                }
+                $value = strtolower(str_replace(' ', '', $value));
+            } elseif ($value === '') {
+                continue;
             }
             $conditions[] = ['field' => $field, 'op' => $op, 'value' => $value];
         }
@@ -92,17 +114,35 @@ final class Rules
                 throw new \InvalidArgumentException('Ungültiges Ziel.');
             }
         }
+        $tag = strtolower(trim((string) ($a['tag'] ?? '')));
+        if ($tag !== '' && !Database::get()->one('SELECT id FROM #__tags WHERE keyword = :k', ['k' => $tag])) {
+            throw new \InvalidArgumentException('Schlagwort nicht gefunden.');
+        }
+        $forward = strtolower(trim((string) ($a['forward'] ?? '')));
+        if ($forward !== '') {
+            if (!filter_var($forward, FILTER_VALIDATE_EMAIL) || strlen($forward) > 254) {
+                throw new \InvalidArgumentException('Bitte eine gültige Adresse zum Weiterleiten angeben.');
+            }
+            foreach (Accounts::all() as $acc) {
+                if (in_array($forward, array_map('strtolower', [$acc['email'], ...array_column(Accounts::aliases($acc), 'email')]), true)
+                    && ($accountId === null || (int) $acc['id'] === $accountId)) {
+                    throw new \InvalidArgumentException('Weiterleiten an dasselbe Postfach würde eine Schleife erzeugen.');
+                }
+            }
+        }
         $actions = [
             'move' => $move !== '' ? $move : null,
             'mark_read' => filter_var($a['mark_read'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'flag' => filter_var($a['flag'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'tag' => $tag !== '' ? $tag : null,
+            'forward' => $forward !== '' ? $forward : null,
         ];
-        if ($actions['move'] === null && !$actions['mark_read'] && !$actions['flag']) {
+        if ($actions['move'] === null && !$actions['mark_read'] && !$actions['flag'] && $actions['tag'] === null && $actions['forward'] === null) {
             throw new \InvalidArgumentException('Bitte mindestens eine Aktion wählen.');
         }
         if ($name === '') {
             $c = $conditions[0];
-            $name = self::FIELDS[$c['field']] . ' ' . self::OPS[$c['op']] . ' „' . $c['value'] . '“';
+            $name = self::FIELDS[$c['field']] . ' ' . self::OPS[$c['op']] . ($c['value'] !== '' ? ' „' . $c['value'] . '“' : '');
             $name = mb_substr($name, 0, 100);
         }
         return [
@@ -137,6 +177,115 @@ final class Rules
     public static function delete(int $id): void
     {
         Database::get()->delete('rules', 'id = :id', ['id' => $id]);
+        Database::get()->delete('rule_forwards', "rule_id = :id AND status = 'pending'", ['id' => $id]);
+    }
+
+    // ---------------------------------------------------------------- Weiterleiten
+
+    /** Ist die aktuelle Weiterleitungsadresse der Regel ausdrücklich freigegeben? */
+    public static function forwardApproved(array $row): bool
+    {
+        $actions = is_array($row['actions']) ? $row['actions'] : (json_decode((string) $row['actions'], true) ?: []);
+        $fwd = (string) ($actions['forward'] ?? '');
+        return $fwd !== '' && strtolower((string) ($row['forward_approved'] ?? '')) === strtolower($fwd);
+    }
+
+    /** Freigabe der Weiterleitungsadresse – nur durch die angemeldete Person (mit Passwort), nie über MCP oder Import. */
+    public static function approveForward(int $id): array
+    {
+        $row = self::find($id);
+        if ($row === null) {
+            throw new \InvalidArgumentException('Regel nicht gefunden.');
+        }
+        $fwd = (string) ((json_decode((string) $row['actions'], true) ?: [])['forward'] ?? '');
+        if ($fwd === '') {
+            throw new \InvalidArgumentException('Diese Regel leitet nicht weiter.');
+        }
+        $db = Database::get();
+        $db->update('rules', ['forward_approved' => $fwd, 'forward_approved_at' => $db->now()], 'id = :id', ['id' => $id]);
+        return ['rule' => $row['name'], 'forward' => $fwd];
+    }
+
+    /** Ausstehende Weiterleitungen verschicken (Hintergrundlauf). */
+    public static function processForwards(float $deadline): int
+    {
+        $db = Database::get();
+        $sent = 0;
+        $rows = $db->all("SELECT * FROM #__rule_forwards WHERE status = 'pending' ORDER BY id LIMIT 20");
+        if (!$rows) {
+            return 0;
+        }
+        $svc = new MailService();
+        foreach ($rows as $f) {
+            if (microtime(true) > $deadline) {
+                break;
+            }
+            $finish = static function (string $status, ?string $error = null) use ($db, $f): void {
+                $db->update('rule_forwards', ['status' => $status, 'error' => $error !== null ? mb_substr($error, 0, 300) : null,
+                    'sent_at' => $status === 'sent' ? $db->now() : null, 'attempts' => (int) $f['attempts'] + 1], 'id = :id', ['id' => (int) $f['id']]);
+            };
+            $rule = self::find((int) $f['rule_id']);
+            if ($rule === null || !(int) $rule['enabled'] || !self::forwardApproved($rule)
+                || strtolower((string) ((json_decode((string) $rule['actions'], true) ?: [])['forward'] ?? '')) !== strtolower((string) $f['target'])) {
+                $finish('skipped', 'Regel geändert oder Freigabe fehlt');
+                continue;
+            }
+            $hour = (int) $db->value("SELECT COUNT(*) FROM #__rule_forwards WHERE status = 'sent' AND sent_at >= :s", ['s' => gmdate('Y-m-d H:i:s', time() - 3600)]);
+            if ($hour >= self::MAX_FORWARDS_PER_HOUR) {
+                break; // später weiter
+            }
+            $msg = $db->one('SELECT * FROM #__messages WHERE id = :id', ['id' => (int) $f['message_id']]);
+            if ($msg === null) {
+                $finish('skipped', 'Nachricht nicht mehr vorhanden');
+                continue;
+            }
+            try {
+                $raw = $svc->raw($msg);
+                if (self::autoSubmitted($raw)) {
+                    $finish('skipped', 'automatisch erzeugte Nachricht');
+                    continue;
+                }
+                $account = Accounts::findOrFail((int) $msg['account_id']);
+                $b = new MessageBuilder();
+                $b->from = Accounts::sender($account, null);
+                $b->to = [['name' => '', 'email' => (string) $f['target']]];
+                $b->subject = 'WG: ' . (string) $msg['subject'];
+                $from = trim($msg['from_name'] . ' <' . $msg['from_email'] . '>');
+                $b->text = "Automatisch weitergeleitet (Regel „{$rule['name']}“).\n\nVon: {$from}\nBetreff: {$msg['subject']}\n\nDie Originalnachricht hängt an.";
+                $b->attachments[] = ['filename' => 'nachricht.eml', 'mime' => 'message/rfc822', 'data' => $raw];
+                $b->extraHeaders = ['Auto-Submitted' => 'auto-forwarded', 'X-Auto-Response-Suppress' => 'All'];
+                Accounts::smtp($account)->send((string) $account['email'], [(string) $f['target']], $b->build());
+                $finish('sent');
+                $sent++;
+                Audit::log('rule.forwarded', ['rule' => $rule['name'], 'to' => $f['target'], 'subject' => $msg['subject']]);
+            } catch (\Throwable $e) {
+                $finish((int) $f['attempts'] + 1 >= 3 ? 'failed' : 'pending', $e->getMessage());
+                Log::warning('Weiterleitung an ' . $f['target'] . ' fehlgeschlagen: ' . $e->getMessage());
+            }
+        }
+        // Alte Einträge nicht ewig aufheben
+        $db->delete('rule_forwards', "status <> 'pending' AND created_at < :d", ['d' => gmdate('Y-m-d H:i:s', time() - 90 * 86400)]);
+        return $sent;
+    }
+
+    /** Trägt die Nachricht „Auto-Submitted“ (außer „no“)? Solche werden nie weitergeleitet – das verhindert Schleifen. */
+    public static function autoSubmitted(string $raw): bool
+    {
+        $end = strpos($raw, "\r\n\r\n");
+        $head = substr($raw, 0, $end === false ? min(strlen($raw), 65536) : $end);
+        $head = preg_replace("/\r?\n[ \t]+/", ' ', $head) ?? $head;
+        return (bool) preg_match('/^Auto-Submitted:\s*(?!no\b)\S/im', $head);
+    }
+
+    /** Die letzten Weiterleitungen (für die Einstellungen). */
+    public static function recentForwards(int $limit = 20): array
+    {
+        return array_map(static fn ($r) => [
+            'rule_id' => (int) $r['rule_id'], 'target' => $r['target'], 'status' => $r['status'], 'error' => $r['error'], 'subject' => $r['subject'],
+            'created_at' => gmdate('c', strtotime($r['created_at'] . ' UTC')),
+        ], Database::get()->all(
+            'SELECT f.*, m.subject FROM #__rule_forwards f LEFT JOIN #__messages m ON m.id = f.message_id ORDER BY f.id DESC LIMIT ' . max(1, min(100, $limit))
+        ));
     }
 
     /** @param int[] $ids */
@@ -187,6 +336,8 @@ final class Rules
             'to' => array_merge($addrs($msg['to_list'] ?? null), $addrs($msg['cc_list'] ?? null)),
             'subject' => [(string) $msg['subject']],
             'list' => [(string) ($msg['list_id'] ?? '')],
+            'has_attachment' => [(int) ($msg['has_attachments'] ?? 0) ? '1' : '0'],
+            'size' => [(string) (int) ($msg['size'] ?? 0)],
             default => [],
         };
     }
@@ -204,6 +355,10 @@ final class Rules
             return false;
         };
         return match ($op) {
+            'yes' => ($values[0] ?? '0') === '1',
+            'no' => ($values[0] ?? '0') !== '1',
+            'larger' => (int) ($values[0] ?? 0) > (int) MailService::sizeBytes($needle),
+            'smaller' => (int) ($values[0] ?? 0) < (int) MailService::sizeBytes($needle),
             'contains' => $any(static fn ($v) => str_contains($v, $needle)),
             'not_contains' => !$any(static fn ($v) => str_contains($v, $needle)),
             // „ist genau“ vergleicht beim Absender/Empfänger auch die reine Adresse
@@ -245,6 +400,15 @@ final class Rules
             if ($plan['flag']) {
                 $svc->setFlag($plan['flag'], 'flagged', true);
             }
+            foreach ($plan['tag'] as $kw => $ids) {
+                $svc->setKeyword($ids, $kw, true);
+            }
+            foreach ($plan['forward'] as $ruleId => $f) {
+                foreach ($f['ids'] as $mid) {
+                    $db->query("INSERT IGNORE INTO #__rule_forwards (rule_id, message_id, target, status, created_at) VALUES (:r, :m, :t, 'pending', :n)",
+                        ['r' => $ruleId, 'm' => $mid, 't' => $f['target'], 'n' => $now]);
+                }
+            }
             foreach ($plan['move'] as $target => $ids) {
                 [$kind, $val] = explode(':', $target, 2);
                 $stats['moved'] += $kind === 'role' ? $svc->moveToRole($ids, $val) : $svc->move($ids, (int) $val);
@@ -261,7 +425,7 @@ final class Rules
      */
     public static function plan(array $rules, array $messages): array
     {
-        $plan = ['seen' => [], 'flag' => [], 'move' => [], 'hits' => [], 'matched' => 0];
+        $plan = ['seen' => [], 'flag' => [], 'move' => [], 'tag' => [], 'forward' => [], 'hits' => [], 'matched' => 0];
         foreach ($messages as $m) {
             $moved = false;
             $hit = false;
@@ -278,6 +442,14 @@ final class Rules
                 if (!empty($a['flag']) && !(int) $m['flagged']) {
                     $plan['flag'][] = (int) $m['id'];
                 }
+                if (!empty($a['tag']) && !str_contains(' ' . strtolower((string) ($m['keywords'] ?? '')) . ' ', ' ' . $a['tag'] . ' ')) {
+                    $plan['tag'][$a['tag']][] = (int) $m['id'];
+                }
+                // Weitergeleitet wird nur mit Freigabe – und nie, was selbst schon automatisch weitergeleitet wurde
+                if (!empty($a['forward']) && !empty($r['forward_approved'])) {
+                    $plan['forward'][$r['id']]['target'] = $a['forward'];
+                    $plan['forward'][$r['id']]['ids'][] = (int) $m['id'];
+                }
                 if (!$moved && !empty($a['move'])) {
                     $plan['move'][$a['move']][] = (int) $m['id'];
                     $moved = true;
@@ -289,6 +461,9 @@ final class Rules
         }
         $plan['seen'] = array_values(array_unique($plan['seen']));
         $plan['flag'] = array_values(array_unique($plan['flag']));
+        foreach ($plan['tag'] as $kw => $ids) {
+            $plan['tag'][$kw] = array_values(array_unique($ids));
+        }
         return $plan;
     }
 
@@ -298,7 +473,7 @@ final class Rules
         $out = [];
         foreach (array_chunk($ids, 500) as $chunk) {
             [$in, $params] = $db->in($chunk, 'id');
-            foreach ($db->all("SELECT id, account_id, folder_id, subject, from_name, from_email, to_list, cc_list, list_id, seen, flagged FROM #__messages WHERE id IN {$in}", $params) as $r) {
+            foreach ($db->all("SELECT id, account_id, folder_id, subject, from_name, from_email, to_list, cc_list, list_id, seen, flagged, keywords, has_attachments, size FROM #__messages WHERE id IN {$in}", $params) as $r) {
                 $out[] = $r;
             }
         }

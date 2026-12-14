@@ -16,10 +16,13 @@ let current = null;
 // ---------------------------------------------------------------- Liste
 export function renderList(pane) {
   const { title, sub } = viewTitle();
-  const search = h('input', { type: 'search', placeholder: 'Suchen …  (von:, ist:ungelesen, hat:anhang, tag:)', value: state.query, 'aria-label': 'Suchen' });
-  const onSearch = debounce(() => { state.query = search.value.trim(); loadList(true); }, 350);
+  const search = h('input', { type: 'search', placeholder: 'Suchen …  (von:, ist:ungelesen, hat:anhang, älter_als:30d)', value: state.query, 'aria-label': 'Suchen' });
+  const sort = h('select', { class: 'scope sort', title: 'Sortierung der Treffer', hidden: !state.query, onchange: (e) => { state.querySort = e.target.value; if (state.query) loadList(true); } },
+    h('option', { value: 'date', selected: state.querySort !== 'relevance' }, 'Neueste'),
+    h('option', { value: 'relevance', selected: state.querySort === 'relevance' }, 'Relevanz'));
+  const onSearch = debounce(() => { state.query = search.value.trim(); sort.hidden = !state.query; loadList(true); }, 350);
   search.addEventListener('input', onSearch);
-  search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; state.query = ''; loadList(true); search.blur(); } });
+  search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; state.query = ''; sort.hidden = true; loadList(true); search.blur(); } });
 
   const scope = h('select', { class: 'scope', title: 'Suchbereich', onchange: (e) => { state.queryScope = e.target.value; if (state.query) loadList(true); } },
     h('option', { value: 'all', selected: state.queryScope === 'all' }, 'Überall'),
@@ -43,7 +46,8 @@ export function renderList(pane) {
       h('div', { class: 'pane-title' }, h('h1', null, title), sub ? h('small', null, sub) : null),
       (() => { const b = h('button', { class: 'icon-btn density-btn', onclick: () => toggleDensity() }); drawDensityBtn(b); return b; })(),
       h('button', { class: 'icon-btn sync-btn', title: 'Abrufen', onclick: () => syncNow(state.route.folderId ? { folder_id: state.route.folderId, force: true } : { force: true }) }, icon('refresh'))),
-    h('div', { class: 'search' }, icon('search', 16), search, scope,
+    h('div', { class: 'search' }, icon('search', 16), search, scope, sort,
+      h('button', { class: 'icon-btn small', title: 'Suchfilter', onclick: () => searchHelp(search) }, icon('filter', 16)),
       h('button', { class: 'icon-btn small save-search', title: 'Suche speichern (erscheint in der Seitenleiste)', onclick: (e) => saveSearchMenu(e.currentTarget, search.value.trim()) }, icon('bookmark', 16))),
     ui.bulkbar,
     ui.msgList);
@@ -84,7 +88,7 @@ export async function loadList(reset, silent = false) {
   const r = state.route;
   let view = baseView(r.view);
   if (state.query && state.queryScope === 'all') view = 'all';
-  const key = view + '|' + state.query;
+  const key = view + '|' + state.query + '|' + (state.querySort || '');
   if (reset) {
     list.offset = 0;
     list.selected.clear();
@@ -97,7 +101,7 @@ export async function loadList(reset, silent = false) {
   try {
     const limit = Number(state.settings.page_size || 50);
     const count = reset ? limit : Math.max(limit, list.items.length);
-    const params = new URLSearchParams({ view, q: state.query, limit: String(count), offset: '0' });
+    const params = new URLSearchParams({ view, q: state.query, limit: String(count), offset: '0', sort: state.querySort || 'date' });
     const data = await api('/api/messages?' + params, { signal: list.abort.signal });
     list.items = data.items;
     list.total = data.total;
@@ -111,13 +115,36 @@ export async function loadList(reset, silent = false) {
   }
 }
 
+const SEARCH_FILTERS = [
+  ['von:anna', 'Absender (Name oder Adresse)'],
+  ['an:team@', 'Empfänger, auch in Kopie'],
+  ['betreff:rechnung', 'nur im Betreff'],
+  ['ist:ungelesen', 'auch ist:markiert, ist:gelesen, ist:newsletter'],
+  ['hat:anhang', 'mit Anhang'],
+  ['tag:wichtig', 'mit Schlagwort'],
+  ['älter_als:6m', 'älter als 6 Monate (d, w, m, y)'],
+  ['neuer_als:2w', 'aus den letzten 2 Wochen'],
+  ['vor:01.01.2026', 'vor einem Datum (auch 2026-01-01)'],
+  ['nach:01.12.2026', 'ab einem Datum'],
+  ['größer:5m', 'größer als 5 MB (auch 500k)'],
+  ['kleiner:100k', 'kleiner als 100 KB'],
+  ['"genauer Satz"', 'Wörter in Anführungszeichen gehören zusammen'],
+];
+
+function searchHelp(input) {
+  const add = (f) => { dlg.close(); input.value = (input.value.trim() + ' ' + f).trim() + ' '; input.focus(); input.dispatchEvent(new Event('input')); };
+  const dlg = modal('Suchfilter', h('div', { class: 'search-help' },
+    h('p', { class: 'muted' }, 'Wörter werden in Betreff, Absender, Empfängern und – sobald indexiert – im ganzen Nachrichtentext gesucht. Filter lassen sich kombinieren; ein Klick fügt sie ein.'),
+    h('div', { class: 'filter-list' }, SEARCH_FILTERS.map(([f, d]) => h('button', { class: 'filter-item', onclick: () => add(f) }, h('code', null, f), h('span', null, d))))));
+}
+
 async function loadMore() {
   if (list.loading || list.offset >= list.total) return;
   list.loading = true;
   try {
     let view = baseView(state.route.view);
     if (state.query && state.queryScope === 'all') view = 'all';
-    const params = new URLSearchParams({ view, q: state.query, limit: String(state.settings.page_size || 50), offset: String(list.offset) });
+    const params = new URLSearchParams({ view, q: state.query, limit: String(state.settings.page_size || 50), offset: String(list.offset), sort: state.querySort || 'date' });
     const data = await api('/api/messages?' + params);
     const known = new Set(list.items.map((m) => m.id));
     for (const m of data.items) if (!known.has(m.id)) { list.items.push(m); ui.msgList.querySelector('.load-more')?.before(itemEl(m)); }

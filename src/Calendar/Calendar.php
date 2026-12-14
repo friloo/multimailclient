@@ -382,7 +382,8 @@ final class Calendar
             'sub_id' => isset($r['sub_id']) && $r['sub_id'] !== null ? (int) $r['sub_id'] : null,
             'reminder_min' => isset($r['reminder_min']) && $r['reminder_min'] !== null ? (int) $r['reminder_min'] : null,
             // Eigene, nicht wiederkehrende Termine lassen sich im Raster verschieben
-            'movable' => $r['source'] === 'own' && $r['rrule'] === '' && $r['recurrence_id'] === '' && !$allDay,
+            // (bei Serien wird dabei nur das eine Vorkommen zur Ausnahme)
+            'movable' => $r['source'] === 'own' && !$allDay,
         ];
         if ($full) {
             $out += [
@@ -602,11 +603,17 @@ final class Calendar
     }
 
     /** Verschieben oder Länge ändern (Ziehen im Kalender). Behält alles andere bei. */
-    public static function move(int $id, string $start, string $end, bool $notify): array
+    public static function move(int $id, string $start, string $end, bool $notify, string $occurrence = ''): array
     {
         $r = self::findOrFail($id);
-        if ($r['source'] !== 'own' || $r['rrule'] !== '' || $r['recurrence_id'] !== '' || (int) $r['all_day']) {
-            throw new \InvalidArgumentException('Nur eigene, einmalige Termine lassen sich verschieben.');
+        if ($r['source'] !== 'own' || (int) $r['all_day']) {
+            throw new \InvalidArgumentException('Nur eigene Termine mit Uhrzeit lassen sich verschieben.');
+        }
+        if ($r['rrule'] !== '') {
+            if ($occurrence === '') {
+                throw new \InvalidArgumentException('Bei Serien bitte das Vorkommen angeben.');
+            }
+            return self::saveOccurrence($id, $occurrence, ['start' => $start, 'end' => $end, 'notify' => $notify], true);
         }
         $attendees = json_decode((string) $r['attendees'], true) ?: [];
         return self::save([
@@ -633,6 +640,10 @@ final class Calendar
             self::setHidden($id, true);
             return 0;
         }
+        if ($r['recurrence_id'] !== '') {
+            // Geänderter Einzeltermin einer Serie: nur dieses Vorkommen absagen
+            return self::removeOccurrence($id, $r['recurrence_id'], $notify);
+        }
         $sent = 0;
         $attendees = json_decode((string) $r['attendees'], true) ?: [];
         if ($notify && $attendees) {
@@ -642,6 +653,177 @@ final class Calendar
         }
         $db->delete('events', 'account_id = :a AND uid = :u', ['a' => (int) $r['account_id'], 'u' => $r['uid']]);
         Audit::log('calendar.deleted', ['id' => $id, 'summary' => $r['summary'], 'sent' => $sent]);
+        return $sent;
+    }
+
+    // ------------------------------------------------------------------ Freie Zeiten
+
+    /**
+     * Freie Zeitfenster für Terminvorschläge: werktags zwischen $dayStart und $dayEnd (lokale Zeit),
+     * ab morgen bzw. in einer Stunde, höchstens $perDay je Tag.
+     * @param list<array{0: int, 1: int}> $busy belegte Zeiten (Unix-Sekunden), sonst aus dem Kalender
+     * @return list<array{start: string, end: string}> UTC als ISO 8601
+     */
+    public static function freeSlots(int $minutes, int $days = 7, int $limit = 6, int $dayStart = 9, int $dayEnd = 17, ?array $busy = null, ?int $now = null, int $perDay = 2, ?string $tzName = null): array
+    {
+        $minutes = max(15, min(480, $minutes));
+        $days = max(1, min(30, $days));
+        $now ??= time();
+        $tz = new \DateTimeZone($tzName ?? self::timezone());
+        if ($busy === null) {
+            $busy = [];
+            $hiddenAcc = array_flip(self::hiddenAccounts());
+            $hiddenSub = array_flip(Subscriptions::hidden());
+            foreach (self::range(gmdate('Y-m-d H:i:s', $now), gmdate('Y-m-d H:i:s', $now + ($days + 3) * 86400)) as $e) {
+                // Ganztägiges (Feiertage, Urlaub als Hinweis) und Abgesagtes blockiert nicht
+                if ($e['all_day'] || $e['status'] === 'CANCELLED' || $e['my_partstat'] === 'DECLINED' || $e['hidden'] || self::isHiddenSource($e, $hiddenAcc, $hiddenSub)) {
+                    continue;
+                }
+                $busy[] = [strtotime($e['occ_start']), strtotime($e['occ_end'])];
+            }
+        }
+        $step = 30 * 60;
+        $len = $minutes * 60;
+        $earliest = (int) (ceil(($now + 3600) / $step) * $step);
+        $out = [];
+        $day = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
+        for ($d = 0; $d <= $days + 14 && count($out) < $limit; $d++) {
+            $date = $day->modify("+{$d} days");
+            if ((int) $date->format('N') >= 6) {
+                continue; // Wochenende
+            }
+            if ($d > $days + 2 && $out) {
+                break;
+            }
+            $from = $date->setTime($dayStart, 0)->getTimestamp();
+            $to = $date->setTime($dayEnd, 0)->getTimestamp();
+            $n = 0;
+            for ($t = max($from, $earliest); $t + $len <= $to && $n < $perDay && count($out) < $limit; $t += $step) {
+                $free = true;
+                foreach ($busy as [$bs, $be]) {
+                    // 15 Minuten Luft zwischen Terminen
+                    if ($t < $be + 900 && $t + $len > $bs - 900) {
+                        $free = false;
+                        break;
+                    }
+                }
+                if ($free) {
+                    $out[] = ['start' => gmdate('Y-m-d\TH:i:s\Z', $t), 'end' => gmdate('Y-m-d\TH:i:s\Z', $t + $len)];
+                    $n++;
+                    $t += max($len, 2 * 3600) - $step; // Vorschläge am selben Tag nicht direkt hintereinander
+                }
+            }
+        }
+        return $out;
+    }
+
+    // ------------------------------------------------------------------ Einzelne Vorkommen einer Serie
+
+    /**
+     * Prüft ein Vorkommen der Serie und liefert es als UTC „Y-m-d H:i:s“.
+     * Angabe wie in der Kalenderansicht: „2026-12-17T09:00:00Z“ bzw. „2026-12-17“ bei ganztägigen Serien.
+     */
+    public static function occurrenceKey(array $series, string $occurrence): string
+    {
+        $allDay = (bool) $series['all_day'];
+        $ts = strtotime($allDay ? substr($occurrence, 0, 10) . ' 00:00:00 UTC' : $occurrence);
+        if ($ts === false || $series['rrule'] === '') {
+            throw new \InvalidArgumentException('Ungültiges Vorkommen.');
+        }
+        $occ = gmdate('Y-m-d H:i:s', $ts);
+        $dur = max(0, strtotime($series['end_at'] . ' UTC') - strtotime($series['start_at'] . ' UTC'));
+        $list = Recurrence::occurrences($series['start_at'], $dur, $series['rrule'], (string) $series['tzid'], $allDay,
+            [], gmdate('Y-m-d H:i:s', $ts - 86400), gmdate('Y-m-d H:i:s', $ts + 86400));
+        if (!in_array($occ, $list, true)) {
+            throw new \InvalidArgumentException('Diesen Termin gibt es in der Serie nicht.');
+        }
+        return $occ;
+    }
+
+    /**
+     * Ein Vorkommen einer eigenen Serie ändern: legt eine Ausnahme (gleiche UID, RECURRENCE-ID) an oder ändert sie.
+     * Mit $partial werden nur die übergebenen Felder geändert (z. B. beim Ziehen).
+     */
+    public static function saveOccurrence(int $seriesId, string $occurrence, array $in, bool $partial = false): array
+    {
+        $db = Database::get();
+        $series = self::findOrFail($seriesId);
+        if ($series['source'] !== 'own' || $series['rrule'] === '' || $series['recurrence_id'] !== '') {
+            throw new \InvalidArgumentException('Nur Vorkommen eigener Serien lassen sich einzeln ändern.');
+        }
+        $occ = self::occurrenceKey($series, $occurrence);
+        $row = $db->one('SELECT * FROM #__events WHERE account_id = :a AND uid = :u AND recurrence_id = :r',
+            ['a' => (int) $series['account_id'], 'u' => $series['uid'], 'r' => $occ]);
+        if ($row === null) {
+            // Kopie der Serie für genau dieses Vorkommen
+            $dur = max(0, strtotime($series['end_at'] . ' UTC') - strtotime($series['start_at'] . ' UTC'));
+            $copy = $series;
+            unset($copy['id']);
+            $copy['recurrence_id'] = $occ;
+            $copy['rrule'] = '';
+            $copy['exdates'] = null;
+            $copy['start_at'] = $occ;
+            $copy['end_at'] = gmdate('Y-m-d H:i:s', strtotime($occ . ' UTC') + $dur);
+            $copy['created_at'] = $copy['updated_at'] = $db->now();
+            $newId = $db->insert('events', $copy);
+            $row = self::findOrFail($newId);
+        }
+        if ($partial) {
+            $attendees = json_decode((string) $row['attendees'], true) ?: [];
+            $allDay = (bool) $row['all_day'];
+            $in += [
+                'summary' => $row['summary'], 'location' => $row['location'], 'description' => (string) $row['description'],
+                'all_day' => $allDay, 'tz' => $row['tzid'],
+                'start' => $allDay ? substr($row['start_at'], 0, 10) : str_replace(' ', 'T', $row['start_at']) . 'Z',
+                'end' => $allDay ? gmdate('Y-m-d', strtotime($row['end_at'] . ' UTC') - 86400) : str_replace(' ', 'T', $row['end_at']) . 'Z',
+                'attendees' => array_map(static fn ($a) => ['email' => $a['email'], 'name' => $a['name'] ?? '', 'optional' => ($a['role'] ?? '') === 'OPT-PARTICIPANT'], $attendees),
+                'reminder_min' => $row['reminder_min'],
+            ];
+        }
+        $in['account_id'] = (int) $series['account_id'];
+        $in['repeat'] = ''; // Ausnahmen wiederholen sich nicht
+        $res = self::save($in, (int) $row['id']);
+        Audit::log('calendar.occurrence_changed', ['series' => $seriesId, 'occurrence' => $occ]);
+        return $res;
+    }
+
+    /** Ein Vorkommen absagen: EXDATE an der Serie, eine vorhandene Ausnahme verschwindet. */
+    public static function removeOccurrence(int $id, string $occurrence, bool $notify): int
+    {
+        $db = Database::get();
+        $r = self::findOrFail($id);
+        if ($r['source'] !== 'own') {
+            throw new \InvalidArgumentException('Nur eigene Termine lassen sich absagen.');
+        }
+        $series = $r['recurrence_id'] === '' ? $r : $db->one("SELECT * FROM #__events WHERE account_id = :a AND uid = :u AND recurrence_id = ''",
+            ['a' => (int) $r['account_id'], 'u' => $r['uid']]);
+        $occ = $r['recurrence_id'] !== '' ? $r['recurrence_id'] : self::occurrenceKey($r, $occurrence);
+        $override = $r['recurrence_id'] !== '' ? $r : $db->one('SELECT * FROM #__events WHERE account_id = :a AND uid = :u AND recurrence_id = :r',
+            ['a' => (int) $r['account_id'], 'u' => $r['uid'], 'r' => $occ]);
+        $sent = 0;
+        $base = $override ?? $series;
+        $attendees = json_decode((string) $base['attendees'], true) ?: [];
+        if ($notify && $attendees && $base !== null) {
+            $cancel = $base;
+            $cancel['recurrence_id'] = $occ;
+            $cancel['rrule'] = '';
+            if ($override === null) {
+                $dur = max(0, strtotime($base['end_at'] . ' UTC') - strtotime($base['start_at'] . ' UTC'));
+                $cancel['start_at'] = $occ;
+                $cancel['end_at'] = gmdate('Y-m-d H:i:s', strtotime($occ . ' UTC') + $dur);
+            }
+            $cancel['sequence'] = (int) $base['sequence'] + 1;
+            $sent = self::sendInvitation($cancel, Accounts::findOrFail((int) $base['account_id']), $attendees, 'cancel');
+        }
+        if ($series !== null) {
+            $ex = json_decode((string) $series['exdates'], true) ?: [];
+            $ex[] = $occ;
+            $db->update('events', ['exdates' => json_encode(array_values(array_unique($ex))), 'updated_at' => $db->now()], 'id = :id', ['id' => (int) $series['id']]);
+        }
+        if ($override !== null) {
+            $db->delete('events', 'id = :id', ['id' => (int) $override['id']]);
+        }
+        Audit::log('calendar.occurrence_deleted', ['id' => $id, 'occurrence' => $occ, 'summary' => $r['summary'], 'sent' => $sent]);
         return $sent;
     }
 
@@ -687,6 +869,7 @@ final class Calendar
             'end' => $r['end_at'],
             'all_day' => (bool) $r['all_day'],
             'rrule' => $r['rrule'],
+            'exdates' => json_decode((string) ($r['exdates'] ?? ''), true) ?: [],
             'sequence' => (int) $r['sequence'],
             'status' => $r['status'],
             'organizer' => ['email' => $r['organizer_email'], 'name' => $r['organizer_name']],

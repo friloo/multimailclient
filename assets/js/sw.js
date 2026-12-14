@@ -1,9 +1,95 @@
-// MultiMailClient – Service Worker nur für Benachrichtigungen (kein Zwischenspeicher, keine Offline-Funktion).
+// MultiMailClient – Service Worker: Benachrichtigungen (Web-Push) und, wenn auf diesem Gerät eingeschaltet,
+// Offline-Lesen. Wird unter <App>/sw.js ausgeliefert und gilt damit für die ganze App.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
-/** Adresse der App: der Service Worker liegt unter …/assets/js/. */
+/** Adresse der App (mit abschließendem „/“). Ältere Registrierungen lagen unter …/assets/js/. */
 const appBase = () => self.registration.scope.replace(/assets\/js\/?$/, '');
+
+// ---------------------------------------------------------------- Offline-Lesen
+
+const SHELL = 'mmc-shell';
+const DATA = 'mmc-data';
+const META = 'mmc-meta';
+const MAX_ENTRIES = 500;
+let offlineOn = null;
+
+async function isOffline() {
+  if (offlineOn === null) {
+    const r = await (await caches.open(META)).match('offline-enabled');
+    offlineOn = !!r;
+  }
+  return offlineOn;
+}
+
+async function setOffline(on) {
+  offlineOn = on;
+  const meta = await caches.open(META);
+  if (on) {
+    await meta.put('offline-enabled', new Response('1'));
+  } else {
+    await meta.delete('offline-enabled');
+    await Promise.all([caches.delete(SHELL), caches.delete(DATA)]);
+  }
+}
+
+self.addEventListener('message', (e) => {
+  const d = e.data || {};
+  if (typeof d.mmcOffline === 'boolean') e.waitUntil(setOffline(d.mmcOffline));
+  // Abmelden: alles Gespeicherte entfernen
+  if (d.mmcClear) e.waitUntil(setOffline(false));
+});
+
+/** Was offline verfügbar sein soll: App, Assets, Listen, Nachrichten, Kalender – keine Anhänge, keine Exporte. */
+function kind(url) {
+  const base = new URL(appBase());
+  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return null;
+  const p = '/' + url.pathname.slice(base.pathname.length);
+  if (p === '/' || p === '/manifest.webmanifest') return 'shell';
+  if (p.startsWith('/assets/')) return 'shell';
+  if (/^\/api\/(bootstrap|counts|messages|calendar|drafts|contacts\/suggest|snippets|signatures)/.test(p)) {
+    if (/\/(attachments|eml|pdf|raw|download)\b/.test(p)) return null;
+    return 'data';
+  }
+  if (/^\/message\/\d+\/html/.test(p) || /^\/draft\/\d+\/quote/.test(p) || p.startsWith('/favicon/')) return 'data';
+  return null;
+}
+
+async function trim(cache) {
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - MAX_ENTRIES; i++) await cache.delete(keys[i]);
+}
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  const k = req.mode === 'navigate' && url.pathname === new URL(appBase()).pathname ? 'shell' : kind(url);
+  if (!k) return;
+  e.respondWith((async () => {
+    const on = await isOffline();
+    try {
+      const res = await fetch(req);
+      // Nur vollständige, erfolgreiche Antworten aufheben (keine Anmeldeseite, keine Fehler)
+      if (on && res.ok && res.type === 'basic' && !res.redirected) {
+        const copy = res.clone();
+        const cache = await caches.open(k === 'shell' ? SHELL : DATA);
+        e.waitUntil(cache.put(req.mode === 'navigate' ? appBase() : req, copy).then(() => (k === 'data' ? trim(cache) : null)));
+      }
+      return res;
+    } catch (err) {
+      if (!on) throw err;
+      const cache = await caches.open(k === 'shell' ? SHELL : DATA);
+      const hit = await cache.match(req.mode === 'navigate' ? appBase() : req, { ignoreVary: true });
+      if (hit) return hit;
+      if (k === 'data') {
+        return new Response(JSON.stringify({ ok: false, offline: true, error: 'Offline – diese Daten wurden auf diesem Gerät noch nicht gespeichert.' }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } });
+      }
+      throw err;
+    }
+  })());
+});
 
 // Web-Push vom eigenen Server (auch bei geschlossenem Browser-Tab). Inhalt ist Ende-zu-Ende verschlüsselt.
 self.addEventListener('push', (e) => {

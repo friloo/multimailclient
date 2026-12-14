@@ -513,15 +513,22 @@ function enableDrag(el, e) {
 async function saveMove(e, start, end) {
   const doIt = async (notify) => {
     try {
-      const r = await post(`/api/calendar/events/${e.id}/move`, { start: start.toISOString(), end: end.toISOString(), notify });
+      // Bei Serien wird nur dieses Vorkommen verschoben (wird zur Ausnahme)
+      const occurrence = e.recurring && !e.is_exception ? e.occ_start : undefined;
+      const r = await post(`/api/calendar/events/${e.id}/move`, { start: start.toISOString(), end: end.toISOString(), notify, occurrence });
       toast(r.sent ? `Termin verschoben, Änderung an ${r.sent} gesendet.` : 'Termin verschoben: ' + whenText({ ...e, occ_start: start.toISOString(), occ_end: end.toISOString(), all_day: false }), 'success');
     } catch (err) { errorToast(err); }
     load();
   };
-  if (!e.attendee_count) { await doIt(false); return; }
+  if (!e.attendee_count) {
+    await doIt(false);
+    if (e.recurring && !e.is_exception) toast('Nur dieser Termin der Serie wurde verschoben.', 'success', 3000);
+    return;
+  }
   const notify = h('input', { type: 'checkbox', checked: true });
   modal('Termin verschieben?', h('div', null,
-    h('p', null, `„${e.summary}“ auf ${whenText({ ...e, occ_start: start.toISOString(), occ_end: end.toISOString(), all_day: false })}`),
+    h('p', null, `„${e.summary}“ auf ${whenText({ ...e, occ_start: start.toISOString(), occ_end: end.toISOString(), all_day: false })}`
+      + (e.recurring && !e.is_exception ? ' – nur dieser Termin der Serie.' : '')),
     h('label', { class: 'check' }, notify, h('span', null, `Änderung an ${e.attendee_count} Teilnehmende senden`))), {
     actions: [
       { label: 'Abbrechen', onclick: () => { draw(); } },
@@ -681,8 +688,13 @@ export async function showEvent(occ, { onChange } = {}) {
       try { await post(`/api/calendar/events/${e.id}/hide`, { hidden: !e.hidden }); refresh(); } catch (err) { errorToast(err); return false; }
     } });
   } else if (e.source === 'own') {
-    actions.push({ label: 'Löschen', danger: true, onclick: () => { deleteEvent(e, refresh); } });
-    actions.push({ label: 'Bearbeiten', primary: true, onclick: () => { editEvent(e, { onSaved: refresh }); } });
+    actions.push({ label: 'Löschen', danger: true, onclick: () => { deleteEvent(view, refresh); } });
+    if (e.rrule && !e.is_exception) {
+      actions.push({ label: 'Serie bearbeiten', onclick: () => { editEvent(e, { onSaved: refresh }); } });
+      actions.push({ label: 'Nur diesen Termin', primary: true, onclick: () => { editEvent(view, { onSaved: refresh, occurrence: view.occ_start }); } });
+    } else {
+      actions.push({ label: 'Bearbeiten', primary: true, onclick: () => { editEvent(e, { onSaved: refresh }); } });
+    }
   } else {
     actions.push({ label: e.hidden ? 'Wieder einblenden' : 'Ausblenden', onclick: async () => {
       try { await post(`/api/calendar/events/${e.id}/hide`, { hidden: !e.hidden }); toast(e.hidden ? 'Termin wird wieder angezeigt.' : 'Termin ausgeblendet.', 'success'); refresh(); } catch (err) { errorToast(err); return false; }
@@ -691,6 +703,7 @@ export async function showEvent(occ, { onChange } = {}) {
 
   const dlg = modal(e.summary, h('div', { class: 'cal-detail' },
     e.status === 'CANCELLED' ? h('div', { class: 'banner banner-error' }, icon('alert', 16), 'Dieser Termin wurde abgesagt.') : null,
+    e.is_exception && e.source === 'own' ? h('div', { class: 'banner banner-info' }, icon('calendar', 16), 'Einzeln geänderter Termin einer Serie.') : null,
     h('dl', { class: 'cal-dl' }, rows.map(([k, v]) => [h('dt', null, k), h('dd', null, v)])),
     rsvp,
     attendees,
@@ -722,14 +735,21 @@ export function rsvpButtons(e, onDone) {
 async function deleteEvent(e, refresh) {
   const notify = h('input', { type: 'checkbox', checked: true });
   const hasAtt = e.attendees?.length > 0;
+  const series = !!e.rrule && !e.is_exception;
+  const onlyThis = h('input', { type: 'radio', name: 'del-scope', checked: true });
+  const whole = h('input', { type: 'radio', name: 'del-scope' });
   modal('Termin löschen?', h('div', null,
-    h('p', null, `„${e.summary}“${e.rrule ? ' (die ganze Serie)' : ''} wird gelöscht.`),
+    series
+      ? h('div', { class: 'radio-list' },
+        h('label', { class: 'check' }, onlyThis, h('span', null, 'Nur diesen Termin – ' + whenText(e))),
+        h('label', { class: 'check' }, whole, h('span', null, 'Die ganze Serie')))
+      : h('p', null, `„${e.summary}“${e.is_exception ? ' (nur dieser Termin der Serie)' : ''} wird gelöscht.`),
     hasAtt ? h('label', { class: 'check' }, notify, h('span', null, `Absage an ${e.attendees.length} Teilnehmende senden`)) : null), {
     actions: [
       { label: 'Abbrechen' },
       { label: 'Löschen', danger: true, onclick: async () => {
         try {
-          const r = await post(`/api/calendar/events/${e.id}/delete`, { notify: hasAtt && notify.checked });
+          const r = await post(`/api/calendar/events/${e.id}/delete`, { notify: hasAtt && notify.checked, occurrence: series && onlyThis.checked ? e.occ_start : undefined });
           toast(r.sent ? `Termin gelöscht, Absage an ${r.sent} gesendet.` : 'Termin gelöscht.', 'success');
           refresh();
         } catch (err) { errorToast(err); return false; }
@@ -815,15 +835,18 @@ export async function calendarSettings() {
 // ---------------------------------------------------------------- Termin bearbeiten
 
 /** Eigenen Termin anlegen (e = null) oder bearbeiten. */
-export function editEvent(e, { date = null, at = null, allDay: allDayInit = false, onSaved = null, prefill = null } = {}) {
+export function editEvent(e, { date = null, at = null, allDay: allDayInit = false, onSaved = null, prefill = null, occurrence = null } = {}) {
   const accounts = state.accounts.filter((a) => a.enabled);
   if (!accounts.length) { toast('Bitte zuerst ein Konto einrichten.', 'error'); return; }
   const p = prefill || {};
   const now = new Date();
   let s; let en;
   if (e) {
-    s = e.all_day ? new Date(e.start + 'T00:00:00') : new Date(e.start);
-    en = e.all_day ? new Date(new Date(e.end + 'T00:00:00').getTime() - 86400e3) : new Date(e.end);
+    // Einzelnes Vorkommen einer Serie: dessen Zeiten statt der des ersten Termins
+    const st = occurrence ? e.occ_start : e.start;
+    const nd = occurrence ? e.occ_end : e.end;
+    s = e.all_day ? new Date(st + 'T00:00:00') : new Date(st);
+    en = e.all_day ? new Date(new Date(nd + 'T00:00:00').getTime() - 86400e3) : new Date(nd);
   } else if (p.start) {
     // Vorschlag (z. B. von Claude aus einer Mail): lokale Zeit „JJJJ-MM-TTTHH:MM“ bzw. „JJJJ-MM-TT“
     allDayInit = !!p.all_day;
@@ -887,7 +910,8 @@ export function editEvent(e, { date = null, at = null, allDay: allDayInit = fals
       fld('Beginn', h('div', { class: 'cal-dt' }, sDate, sTime)),
       fld('Ende', h('div', { class: 'cal-dt' }, eDate, eTime)),
       h('label', { class: 'check cal-allday' }, allDay, h('span', null, 'Ganztägig'))),
-    h('div', { class: 'grid2' }, fld('Wiederholung', repeat), untilWrap),
+    occurrence ? h('div', { class: 'banner banner-info' }, icon('calendar', 16), 'Sie ändern nur diesen einen Termin der Serie – die übrigen bleiben unverändert.') : null,
+    occurrence || e?.is_exception ? null : h('div', { class: 'grid2' }, fld('Wiederholung', repeat), untilWrap),
     h('div', { class: 'grid2' }, fld('Erinnerung', reminder), h('div')),
     fld('Ort', location_),
     fld('Teilnehmende', attendees.el),
@@ -896,7 +920,7 @@ export function editEvent(e, { date = null, at = null, allDay: allDayInit = fals
     fld('Postfach', account));
   syncTimes();
 
-  modal(e ? 'Termin bearbeiten' : 'Neuer Termin', body, {
+  modal(occurrence ? 'Diesen Termin bearbeiten' : e ? 'Termin bearbeiten' : 'Neuer Termin', body, {
     wide: true,
     actions: [
       { label: 'Abbrechen' },
@@ -914,7 +938,8 @@ export function editEvent(e, { date = null, at = null, allDay: allDayInit = fals
           start: allDay.checked ? sDate.value : start.toISOString(),
           end: allDay.checked ? eDate.value : end.toISOString(),
           tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          repeat: repeat.value, repeat_until: until.value || null,
+          repeat: occurrence || e?.is_exception ? '' : repeat.value, repeat_until: until.value || null,
+          occurrence: occurrence || undefined,
           attendees: list, notify: !!send,
           reminder_min: reminder.value,
         };

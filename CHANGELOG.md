@@ -2,6 +2,19 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.5.0
+
+- Volltextsuche: findet jetzt auch Wörter im Nachrichtentext (MySQL-Volltextindex, Zitate ausgenommen), wird im Hintergrund aufgebaut; bei einer Suche Sortierung nach Relevanz wählbar; Ein- und Ausschalten sowie Neuaufbau unter Einstellungen → Allgemein → Suche
+- Neue Suchfilter: älter_als:/neuer_als: (z. B. 6m, 2w), vor:/nach: (Datum), größer:/kleiner: (z. B. 5m, 100k), absender:, ist:unmarkiert – auch auf Englisch; Übersicht aller Filter über das Trichter-Symbol
+- Postfach aufräumen: neue Seite mit alten Nachrichten, größten Absendern und größten Nachrichten – gesammelt archivieren oder in den Papierkorb legen
+- Offline: je Gerät zuschaltbar, zuletzt geöffnete Listen, Nachrichten und Kalender auch ohne Netz lesen; offline geschriebene Mails warten im Ausgang und gehen automatisch raus, sobald wieder Verbindung besteht
+- Serientermine: einzelne Termine einer Serie bearbeiten, verschieben oder absagen („Nur dieser Termin“ / „Die ganze Serie“), Teilnehmende bekommen die Ausnahme als Änderung bzw. Absage
+- Freie Zeiten vorschlagen: im Editor über das Kalender-Symbol freie Termine der nächsten Tage auswählen und als Liste einfügen
+- Regeln: neue Bedingungen „hat Anhang“ und „Größe“, neue Aktionen „Schlagwort setzen“ und „weiterleiten an“ – Weiterleiten erst nach einmaliger Freigabe mit dem Passwort, höchstens 60 pro Stunde, mit Liste der letzten Weiterleitungen
+- Sicherung: übernimmt jetzt auch die Einstellungen für Volltextsuche, Kalender-Erinnerungen und Push per E-Mail
+- Der Service-Worker liegt jetzt im Hauptverzeichnis der App (sw.js); bestehende Push-Anmeldungen werden beim nächsten Öffnen automatisch übernommen
+- Neue Bilder im README
+
 ## 1.4.0
 
 - Kalender: eigene, einmalige Termine in Woche und Tag per Ziehen verschieben (auch auf einen anderen Tag) oder am unteren Rand in der Länge ändern; mit Teilnehmenden auf Wunsch mit Änderungsmail

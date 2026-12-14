@@ -62,4 +62,47 @@ final class RulesTest extends TestCase
         self::assertSame([1 => 2, 2 => 3, 3 => 3], $plan['hits']);
         self::assertSame(3, $plan['matched']);
     }
+
+    public function testAttachmentAndSizeConditions(): void
+    {
+        $big = self::msg(1, ['has_attachments' => 1, 'size' => 3 * 1048576]);
+        $small = self::msg(2, ['has_attachments' => 0, 'size' => 2000]);
+        $att = self::rule(1, [['field' => 'has_attachment', 'op' => 'yes', 'value' => '']], []);
+        $noAtt = self::rule(1, [['field' => 'has_attachment', 'op' => 'no', 'value' => '']], []);
+        $larger = self::rule(1, [['field' => 'size', 'op' => 'larger', 'value' => '1m']], []);
+        $smaller = self::rule(1, [['field' => 'size', 'op' => 'smaller', 'value' => '5k']], []);
+        $this->assertTrue(Rules::matches($att, $big));
+        $this->assertFalse(Rules::matches($att, $small));
+        $this->assertTrue(Rules::matches($noAtt, $small));
+        $this->assertTrue(Rules::matches($larger, $big));
+        $this->assertFalse(Rules::matches($larger, $small));
+        $this->assertTrue(Rules::matches($smaller, $small));
+    }
+
+    public function testPlanTagsAndForwardsOnlyWhenApproved(): void
+    {
+        $cond = [['field' => 'subject', 'op' => 'contains', 'value' => 'rechnung']];
+        $rules = [
+            self::rule(1, $cond, ['tag' => 'rechnung', 'forward' => 'buchhaltung@example.org'], ['forward_approved' => false]),
+            self::rule(2, $cond, ['forward' => 'steuer@example.org'], ['forward_approved' => true]),
+        ];
+        $plan = Rules::plan($rules, [self::msg(1), self::msg(2, ['keywords' => ' rechnung '])]);
+        $this->assertSame(['rechnung' => [1]], $plan['tag']);
+        $this->assertArrayNotHasKey(1, $plan['forward']);
+        $this->assertSame(['target' => 'steuer@example.org', 'ids' => [1, 2]], $plan['forward'][2]);
+    }
+
+    public function testForwardApprovalMustMatchCurrentAddress(): void
+    {
+        $this->assertTrue(Rules::forwardApproved(['actions' => '{"forward":"a@example.org"}', 'forward_approved' => 'A@example.org']));
+        $this->assertFalse(Rules::forwardApproved(['actions' => '{"forward":"b@example.org"}', 'forward_approved' => 'a@example.org']));
+        $this->assertFalse(Rules::forwardApproved(['actions' => '{"forward":null}', 'forward_approved' => null]));
+    }
+
+    public function testAutoSubmittedHeaderDetection(): void
+    {
+        $this->assertTrue(Rules::autoSubmitted("From: x\r\nAuto-Submitted:\r\n auto-forwarded\r\n\r\nBody"));
+        $this->assertFalse(Rules::autoSubmitted("From: x\r\nAuto-Submitted: no\r\n\r\nBody"));
+        $this->assertFalse(Rules::autoSubmitted("From: x\r\n\r\nAuto-Submitted: yes"));
+    }
 }

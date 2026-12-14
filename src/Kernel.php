@@ -132,6 +132,7 @@ final class Kernel
 
         $r->get('/', [$app, 'shell']);
         $r->get('/manifest.webmanifest', [$app, 'manifest'], $stateless);
+        $r->get('/sw.js', [$app, 'serviceWorker'], $stateless);
         $r->get('/api/bootstrap', [$app, 'bootstrap']);
         $r->get('/api/counts', [$app, 'counts']);
         $r->post('/api/sync', [$mail, 'sync']);
@@ -144,6 +145,8 @@ final class Kernel
         $r->post('/api/senders/allow-images', [$mail, 'allowImages']);
         $r->post('/api/senders/block', [$mail, 'blockSender']);
         $r->get('/api/attachments', [$mail, 'attachments']);
+        $r->get('/api/cleanup', [$mail, 'cleanup']);
+        $r->get('/api/cleanup/old', [$mail, 'cleanupOld']);
         $r->get('/api/tags', [$mail, 'tags']);
         $r->post('/api/tags', [$mail, 'saveTag']);
         $r->post('/api/tags/{id:\d+}', [$mail, 'saveTag']);
@@ -190,6 +193,7 @@ final class Kernel
         $r->get('/calendar/events/{id:\d+}/ics', [$cal, 'ics']);
         $r->post('/api/calendar/events/{id:\d+}/move', [$cal, 'move']);
         $r->post('/api/calendar/events/{id:\d+}/reminder', [$cal, 'reminder']);
+        $r->get('/api/calendar/free', [$cal, 'free']);
         $r->get('/api/calendar/settings', [$cal, 'settings']);
         $r->post('/api/calendar/settings', [$cal, 'settings']);
         $r->post('/api/calendar/subscriptions', [$cal, 'saveSubscription']);
@@ -221,6 +225,8 @@ final class Kernel
         $r->post('/api/contacts/{id:\d+}/hide', [$settings, 'hideContact']);
         $r->post('/api/contacts/import', [$settings, 'importContacts']);
         $r->get('/contacts/export.vcf', [$settings, 'exportContacts']);
+        $r->get('/api/search-index', [$settings, 'searchIndex']);
+        $r->post('/api/search-index/rebuild', [$settings, 'rebuildSearchIndex']);
         $r->get('/api/mailbox-moves', [$settings, 'moves']);
         $r->post('/api/mailbox-moves', [$settings, 'startMove']);
         $r->post('/api/mailbox-moves/{id:\d+}/{action:cancel|resume|remove}', [$settings, 'moveAction']);
@@ -241,6 +247,7 @@ final class Kernel
         $r->post('/api/rules/apply', [$settings, 'applyRules']);
         $r->post('/api/rules/{id:\d+}', [$settings, 'saveRule']);
         $r->post('/api/rules/{id:\d+}/delete', [$settings, 'deleteRule']);
+        $r->post('/api/rules/{id:\d+}/approve-forward', [$settings, 'approveForward']);
         $ai = new AiController();
         $r->get('/api/ai/presets', [$ai, 'presets']);
         $r->post('/api/ai/rewrite', [$ai, 'rewrite']);

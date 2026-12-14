@@ -9,6 +9,7 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
 use App\Core\Settings;
+use App\Mail\Cleanup;
 use App\Mail\Accounts;
 use App\Mail\Contacts;
 use App\Mail\Favicons;
@@ -111,6 +112,7 @@ final class MailController
             $limit,
             (int) ($req->query['offset'] ?? 0),
             isset($req->query['account']) && $req->query['account'] !== '' ? (int) $req->query['account'] : null,
+            ($req->query['sort'] ?? '') === 'relevance' ? 'relevance' : 'date',
         );
         return Response::json($res);
     }
@@ -439,6 +441,30 @@ final class MailController
             Database::get()->update('folders', $upd, 'id = :id', ['id' => $id]);
         }
         return Response::json(['ok' => true] + AppController::countsData());
+    }
+
+    public function cleanup(Request $req): Response
+    {
+        $acc = (string) ($req->query['account_id'] ?? '');
+        return Response::json(Cleanup::overview($acc !== '' ? (int) $acc : null, ($req->query['sort'] ?? '') === 'count' ? 'count' : 'size'));
+    }
+
+    /** Vorschau „ältere Nachrichten“: Anzahl und Suchausdruck für die Massenaktion. */
+    public function cleanupOld(Request $req): Response
+    {
+        $acc = (string) ($req->query['account_id'] ?? '');
+        $view = ($req->query['scope'] ?? 'inbox') === 'all' ? 'all' : 'inbox';
+        $q = Cleanup::oldQuery((int) ($req->query['months'] ?? 12), ($req->query['only_read'] ?? '1') === '1', ($req->query['keep_flagged'] ?? '1') === '1');
+        $ids = (new MailService())->ids($view, $q, $acc !== '' ? (int) $acc : null);
+        $bytes = 0;
+        if ($ids) {
+            $db = Database::get();
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                [$in, $p] = $db->in($chunk, 'c');
+                $bytes += (int) $db->value("SELECT COALESCE(SUM(size), 0) FROM #__messages WHERE id IN {$in}", $p);
+            }
+        }
+        return Response::json(['count' => count($ids), 'bytes' => $bytes, 'view' => $view, 'q' => $q, 'capped' => count($ids) >= 5000]);
     }
 
     public function attachments(Request $req): Response

@@ -23,6 +23,8 @@ use App\Mail\AutoReply;
 use App\Calendar\Reminders;
 use App\Calendar\Subscriptions;
 use App\Mail\MailboxMove;
+use App\Mail\SearchIndex;
+use App\Mail\Rules;
 use App\Support\Push;
 use App\Mail\Contacts;
 use App\Mail\Drafts;
@@ -44,6 +46,18 @@ final class AppController
             'theme' => (string) Settings::get('theme', 'auto'),
             'density' => Settings::get('density', 'comfortable') === 'compact' ? 'compact' : 'comfortable',
         ], null))->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Service Worker unter der Adresse der App, damit er die ganze App abdeckt (Offline-Lesen, Push).
+     * Der Inhalt liegt in assets/js/sw.js.
+     */
+    public function serviceWorker(Request $req): Response
+    {
+        $js = (string) file_get_contents(dirname(__DIR__, 2) . '/assets/js/sw.js');
+        return (new Response($js, 200))
+            ->header('Content-Type', 'text/javascript; charset=utf-8')
+            ->header('Cache-Control', 'no-cache');
     }
 
     public function manifest(Request $req): Response
@@ -132,6 +146,7 @@ final class AppController
             'privacy_url' => (string) $s['privacy_url'],
             'timezone' => (string) $s['timezone'],
             'mail_cache_mb' => (int) $s['mail_cache_mb'],
+            'search_fulltext' => (bool) ($s['search_fulltext'] ?? true),
             'cron_last_run' => $s['cron_last_run'],
             'ai_rewrite_configured' => (string) ($s['anthropic_api_key'] ?? '') !== '',
             'ai_model' => (string) ($s['ai_model'] ?? '') ?: Claude::DEFAULT_MODEL,
@@ -178,6 +193,16 @@ final class AppController
             'Postfach-Umzug' => static function () use ($deadline) {
                 if (microtime(true) < $deadline - 5) {
                     MailboxMove::run($deadline - 2);
+                }
+            },
+            'Weiterleitungen' => static function () use ($deadline) {
+                if (microtime(true) < $deadline - 5) {
+                    Rules::processForwards($deadline - 2);
+                }
+            },
+            'Suchindex' => static function () use ($deadline) {
+                if (microtime(true) < $deadline - 5 && SearchIndex::enabled() && SearchIndex::available()) {
+                    SearchIndex::backfill($deadline - 2);
                 }
             },
             'Erinnerungen ohne Antwort' => static function () {
@@ -253,6 +278,9 @@ final class AppController
         }
         try {
             Drafts::cleanup();
+            if (random_int(1, 10) === 1) {
+                SearchIndex::cleanup();
+            }
             Settings::set('cron_last_run', gmdate('c'));
             if (random_int(1, 20) === 1) {
                 Database::get()->delete('audit_log', 'created_at < :d', ['d' => gmdate('Y-m-d H:i:s', time() - 365 * 86400)]);

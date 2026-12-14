@@ -25,6 +25,7 @@ final class Settings
             'privacy_url' => '',
             'cron_last_run' => null,
             'mail_cache_mb' => 300,
+            'search_fulltext' => true,
             'timezone' => 'Europe/Berlin',
             'calendar_hidden_accounts' => [],   // Postfächer, deren Termine im Kalender ausgeblendet sind
             'anthropic_api_key' => '',           // verschlüsselt (Crypto)

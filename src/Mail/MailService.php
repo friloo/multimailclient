@@ -45,7 +45,7 @@ final class MailService
      * $view: inbox | unread | flagged | newsletters | sent | all | folder:<id>
      * @return array{items: array, total: int}
      */
-    public function list(string $view, string $query = '', int $limit = 50, int $offset = 0, ?int $accountId = null): array
+    public function list(string $view, string $query = '', int $limit = 50, int $offset = 0, ?int $accountId = null, string $sort = 'date'): array
     {
         [$where, $params] = $this->viewFilter($view, $accountId);
         // Zurückgestellte Nachrichten tauchen erst zum gewählten Zeitpunkt wieder auf – außer in der eigenen
@@ -54,20 +54,31 @@ final class MailService
             $where .= ' AND (m.snoozed_until IS NULL OR m.snoozed_until <= :snow)';
             $params['snow'] = $this->db->now();
         }
+        $match = null;
+        $order = $view === 'snoozed' ? 'm.snoozed_until ASC' : 'GREATEST(m.received_at, COALESCE(m.resurfaced_at, m.received_at)) DESC';
         if (trim($query) !== '') {
-            [$qw, $qp] = self::searchFilter($query);
+            [$qw, $qp, $match] = self::searchParts($query);
             $where .= ' AND ' . $qw;
             $params += $qp;
+            if ($sort === 'relevance' && $match !== null) {
+                // Treffer im Volltext nach Relevanz, nicht indexierte danach nach Datum
+                $order = '(SELECT MATCH(rt.content) AGAINST(:ftr IN BOOLEAN MODE) FROM #__message_text rt WHERE rt.message_id = m.id) IS NULL, '
+                    . '(SELECT MATCH(rt2.content) AGAINST(:ftr2 IN BOOLEAN MODE) FROM #__message_text rt2 WHERE rt2.message_id = m.id) DESC, ' . $order;
+            }
         }
         $total = (int) $this->db->value("SELECT COUNT(*) FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE {$where}", $params);
+        $listParams = $params;
+        if (str_contains($order, ':ftr')) {
+            $listParams['ftr'] = $listParams['ftr2'] = $match;
+        }
         $rows = $this->db->all(
             "SELECT m.*, f.role AS folder_role, f.name AS folder_name, a.color AS account_color, a.name AS account_name,
                     (SELECT COUNT(*) FROM #__messages t WHERE m.thread_key <> '' AND t.thread_key = m.thread_key) AS thread_count
              FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id
-             WHERE {$where} ORDER BY " . ($view === 'snoozed' ? 'm.snoozed_until ASC' : 'GREATEST(m.received_at, COALESCE(m.resurfaced_at, m.received_at)) DESC') . ", m.id DESC LIMIT " . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
-            $params
+             WHERE {$where} ORDER BY {$order}, m.id DESC LIMIT " . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
+            $listParams
         );
-        return ['items' => array_map([self::class, 'toListItem'], $rows), 'total' => $total];
+        return ['items' => array_map([self::class, 'toListItem'], $rows), 'total' => $total, 'fulltext' => ($match ?? null) !== null];
     }
 
     /** Alle IDs einer Ansicht/Suche (für Massenaktionen), höchstens 5000. */
@@ -161,15 +172,33 @@ final class MailService
         return [$where, $params];
     }
 
-    /** Suche: Wörter (UND-verknüpft), Präfixe from:, to:, subject:, is:unread, is:flagged, has:attachment. */
+    /**
+     * Suche: Wörter (UND-verknüpft, auch im Nachrichtentext, sobald indexiert), Präfixe from:, to:, subject:,
+     * is:unread, is:flagged, has:attachment, tag:, older_than:/newer_than: (30d, 6w, 3m, 1y), before:/after:
+     * (JJJJ-MM-TT oder TT.MM.JJJJ), larger:/smaller: (500k, 5m).
+     */
     public static function searchFilter(string $q): array
+    {
+        return array_slice(self::searchParts($q), 0, 2);
+    }
+
+    /** Ausdruck für die Sortierung nach Relevanz (oder null ohne freie Suchwörter / ohne Index). */
+    public static function relevanceQuery(string $q): ?string
+    {
+        return self::searchParts($q)[2];
+    }
+
+    /** @return array{0: string, 1: array, 2: ?string} */
+    private static function searchParts(string $q): array
     {
         $parts = [];
         $params = [];
-        preg_match_all('/(\w+:)?("[^"]*"|\S+)/u', $q, $m, PREG_SET_ORDER);
+        $free = [];
+        $freeLike = [];
+        preg_match_all('/([\p{L}\p{N}_]+:)?("[^"]*"|\S+)/u', $q, $m, PREG_SET_ORDER);
         $i = 0;
         foreach ($m as $t) {
-            $prefix = strtolower(rtrim($t[1] ?? '', ':'));
+            $prefix = mb_strtolower(rtrim($t[1] ?? '', ':'));
             $term = trim($t[2], '"');
             if ($term === '') {
                 continue;
@@ -189,6 +218,12 @@ final class MailService
                     $params[$k] = $like;
                     $params[$k . 'b'] = $like;
                     break;
+                case 'sender':
+                case 'absender':
+                    // genau diese Adresse (für „Aufräumen“)
+                    $parts[] = 'm.from_email = :' . $k;
+                    $params[$k] = mb_strtolower($term);
+                    break;
                 case 'subject':
                 case 'betreff':
                     $parts[] = "m.subject LIKE :{$k}";
@@ -200,6 +235,7 @@ final class MailService
                         'unread', 'ungelesen' => 'm.seen = 0',
                         'read', 'gelesen' => 'm.seen = 1',
                         'flagged', 'markiert' => 'm.flagged = 1',
+                        'unflagged', 'unmarkiert' => 'm.flagged = 0',
                         'newsletter' => 'm.is_newsletter = 1',
                         default => '1 = 1',
                     };
@@ -208,19 +244,111 @@ final class MailService
                 case 'hat':
                     $parts[] = in_array(strtolower($term), ['termin', 'einladung', 'calendar', 'invite'], true) ? 'm.has_calendar = 1' : 'm.has_attachments = 1';
                     break;
+                case 'older_than':
+                case 'aelter_als':
+                case 'älter_als':
+                case 'newer_than':
+                case 'neuer_als':
+                    $secs = self::durationSeconds($term);
+                    if ($secs === null) {
+                        throw new \InvalidArgumentException("Unbekannte Zeitangabe „{$term}“ – z. B. 30d, 6w, 3m oder 1y.");
+                    }
+                    $op = in_array($prefix, ['newer_than', 'neuer_als'], true) ? '>=' : '<';
+                    $parts[] = "m.received_at {$op} :{$k}";
+                    $params[$k] = gmdate('Y-m-d H:i:s', time() - $secs);
+                    break;
+                case 'before':
+                case 'vor':
+                case 'after':
+                case 'nach':
+                    $date = self::parseDay($term);
+                    if ($date === null) {
+                        throw new \InvalidArgumentException("Unbekanntes Datum „{$term}“ – z. B. 2026-01-31 oder 31.01.2026.");
+                    }
+                    $op = in_array($prefix, ['before', 'vor'], true) ? '<' : '>=';
+                    $parts[] = "m.received_at {$op} :{$k}";
+                    $params[$k] = $date . ' 00:00:00';
+                    break;
+                case 'larger':
+                case 'groesser':
+                case 'größer':
+                case 'smaller':
+                case 'kleiner':
+                    $bytes = self::sizeBytes($term);
+                    if ($bytes === null) {
+                        throw new \InvalidArgumentException("Unbekannte Größe „{$term}“ – z. B. 500k oder 5m.");
+                    }
+                    $op = in_array($prefix, ['larger', 'groesser', 'größer'], true) ? '>=' : '<';
+                    $parts[] = "m.size {$op} :{$k}";
+                    $params[$k] = $bytes;
+                    break;
                 case 'tag':
                 case 'schlagwort':
                     $parts[] = "m.keywords LIKE :{$k}";
                     $params[$k] = '% ' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], Tags::keywordFor($term) ?: strtolower($term)) . ' %';
                     break;
                 default:
-                    $parts[] = "(m.subject LIKE :{$k} OR m.from_name LIKE :{$k}b OR m.from_email LIKE :{$k}c OR m.snippet LIKE :{$k}d OR m.to_list LIKE :{$k}e)";
+                    // Wort mit unbekanntem Präfix (z. B. „Termin:“) als ganzes Wort suchen
+                    $word = $prefix !== '' ? rtrim($t[1], ':') . ':' . $term : $term;
+                    $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word) . '%';
+                    $freeLike[] = "(m.subject LIKE :{$k} OR m.from_name LIKE :{$k}b OR m.from_email LIKE :{$k}c OR m.snippet LIKE :{$k}d OR m.to_list LIKE :{$k}e)";
                     foreach (['', 'b', 'c', 'd', 'e'] as $s) {
                         $params[$k . $s] = $like;
                     }
+                    $free[] = $word;
             }
         }
-        return [$parts ? implode(' AND ', $parts) : '1 = 1', $params];
+        $match = null;
+        if ($free) {
+            $likeAll = '(' . implode(' AND ', $freeLike) . ')';
+            $match = SearchIndex::available() && SearchIndex::enabled() ? SearchIndex::booleanQuery($free) : null;
+            if ($match !== null) {
+                // Indexierte Nachrichten über den Volltext, noch nicht indexierte über Kopfzeilen und Vorschau
+                $parts[] = "(m.id IN (SELECT mt.message_id FROM #__message_text mt WHERE MATCH(mt.content) AGAINST(:ftq IN BOOLEAN MODE))
+                    OR (NOT EXISTS (SELECT 1 FROM #__message_text mx WHERE mx.message_id = m.id) AND {$likeAll}))";
+                $params['ftq'] = $match;
+            } else {
+                $parts[] = $likeAll;
+            }
+        }
+        return [$parts ? implode(' AND ', $parts) : '1 = 1', $params, $match];
+    }
+
+    /** „30d“, „6w“, „3m“, „1y“ (auch t/j) in Sekunden. */
+    public static function durationSeconds(string $t): ?int
+    {
+        if (!preg_match('/^(\d{1,4})\s*([dtwmyj])$/i', trim($t), $m)) {
+            return null;
+        }
+        $n = (int) $m[1];
+        return match (strtolower($m[2])) {
+            'd', 't' => $n * 86400,
+            'w' => $n * 7 * 86400,
+            'm' => $n * 30 * 86400,
+            default => $n * 365 * 86400,
+        };
+    }
+
+    public static function parseDay(string $t): ?string
+    {
+        $t = trim($t);
+        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $t, $m) && checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3]);
+        }
+        if (preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/', $t, $m) && checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
+            return sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+        }
+        return null;
+    }
+
+    public static function sizeBytes(string $t): ?int
+    {
+        if (!preg_match('/^(\d+(?:[.,]\d+)?)\s*(b|k|kb|m|mb)?$/i', trim($t), $m)) {
+            return null;
+        }
+        $n = (float) str_replace(',', '.', $m[1]);
+        $unit = strtolower($m[2] ?? 'b');
+        return (int) round($n * match ($unit[0]) { 'k' => 1024, 'm' => 1048576, default => 1 });
     }
 
     public static function toListItem(array $r): array
@@ -317,6 +445,11 @@ final class MailService
     {
         $msg = $this->findOrFail($id);
         $p = $this->parsed($msg);
+        try {
+            SearchIndex::store($msg, $p);
+        } catch (\Throwable $e) {
+            Log::warning('Suchindex: ' . $e->getMessage());
+        }
 
         $snippet = $p->snippet(200);
         $upd = [];

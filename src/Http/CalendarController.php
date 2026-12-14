@@ -40,6 +40,11 @@ final class CalendarController
     public function save(Request $req): Response
     {
         $id = $req->param('id') !== null ? (int) $req->param('id') : null;
+        $occ = (string) $req->input('occurrence', '');
+        if ($id !== null && $occ !== '') {
+            // Nur dieses Vorkommen einer Serie ändern
+            return Response::json(Calendar::saveOccurrence($id, $occ, $req->all()));
+        }
         return Response::json(Calendar::save($req->all(), $id));
     }
 
@@ -58,7 +63,10 @@ final class CalendarController
 
     public function delete(Request $req): Response
     {
-        $sent = Calendar::remove((int) $req->param('id'), (bool) $req->input('notify', true));
+        $occ = (string) $req->input('occurrence', '');
+        $sent = $occ !== ''
+            ? Calendar::removeOccurrence((int) $req->param('id'), $occ, (bool) $req->input('notify', true))
+            : Calendar::remove((int) $req->param('id'), (bool) $req->input('notify', true));
         return Response::json(['ok' => true, 'sent' => $sent]);
     }
 
@@ -78,7 +86,20 @@ final class CalendarController
 
     public function move(Request $req): Response
     {
-        return Response::json(Calendar::move((int) $req->param('id'), (string) $req->input('start', ''), (string) $req->input('end', ''), (bool) $req->input('notify', false)));
+        return Response::json(Calendar::move((int) $req->param('id'), (string) $req->input('start', ''), (string) $req->input('end', ''), (bool) $req->input('notify', false), (string) $req->input('occurrence', '')));
+    }
+
+    /** Freie Zeiten für Terminvorschläge in einer Mail. */
+    public function free(Request $req): Response
+    {
+        $slots = Calendar::freeSlots(
+            (int) ($req->query['minutes'] ?? 60),
+            (int) ($req->query['days'] ?? 7),
+            max(1, min(12, (int) ($req->query['limit'] ?? 6))),
+            max(0, min(23, (int) ($req->query['from'] ?? 9))),
+            max(1, min(24, (int) ($req->query['to'] ?? 17))),
+        );
+        return Response::json(['items' => $slots, 'timezone' => Calendar::timezone()]);
     }
 
     public function reminder(Request $req): Response

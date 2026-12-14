@@ -1,11 +1,13 @@
 // MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
-import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh } from './lib.js';
+import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog } from './lib.js';
 import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
 import { renderCalendar, load as reloadCalendar } from './calendar.js';
 import { renderAttachments, load as reloadAttachments } from './attachments.js';
+import { renderCleanup, load as reloadCleanup } from './cleanup.js';
 import { checkNewMail, notifyEnabled, showReminders } from './notify.js';
+import { initOffline, clearOfflineData, outbox, flushOutbox, dropFromOutbox } from './offline.js';
 
 export const state = {
   user: null,
@@ -16,6 +18,7 @@ export const state = {
   route: { name: 'view', view: 'inbox', folderId: null, messageId: null, tab: null },
   query: '',
   queryScope: 'all',
+  querySort: 'date',
   syncing: false,
   searches: [],
   tags: [],
@@ -43,6 +46,8 @@ export async function boot() {
   route();
   document.addEventListener('keydown', onKey);
   startSyncLoop();
+  initOffline(applyCounts);
+  window.addEventListener('mmc-outbox', () => renderSidebar());
 }
 
 export function applyTheme() {
@@ -107,6 +112,7 @@ function buildShell() {
   // Kalender und Anhänge: nach unten ziehen lädt neu (Einstellungen nicht)
   pullToRefresh(ui.page, async () => {
     if (state.route.name === 'attachments') await reloadAttachments();
+    else if (state.route.name === 'cleanup') await reloadCleanup();
     else if (state.route.name === 'calendar') { await syncNow({ quiet: true }); await tick(); await reloadCalendar(); }
   }, { host: main });
   renderSidebar();
@@ -140,6 +146,8 @@ export function renderSidebar() {
       h('a', { class: 'brand-link', href: '#/v/inbox' }, h('img', { src: BASE + '/assets/img/icon.svg', alt: '', width: 28, height: 28 }), h('span', null, 'MultiMail')),
       h('button', { class: 'icon-btn only-mobile', title: 'Schließen', onclick: () => toggleDrawer(false) }, icon('close'))),
     h('button', { class: 'btn btn-primary btn-compose', onclick: () => { toggleDrawer(false); openCompose({}); } }, icon('pen', 18), 'Neue E-Mail'),
+    h('div', { class: 'offline-note' }, icon('cloud', 16), h('span', null, 'Offline – Sie sehen gespeicherte Daten.')),
+    outbox().length ? h('button', { class: 'nav-item outbox-item', onclick: () => outboxDialog() }, icon('send', 18), h('span', { class: 'nav-label' }, 'Ausgang'), h('span', { class: 'badge' }, String(outbox().length))) : null,
     h('nav', { class: 'nav' },
       navItem('Alle Posteingänge', 'layers', '#/v/inbox', u.inbox_unread),
       navItem('Ungelesen', 'mail', '#/v/unread', 0),
@@ -149,6 +157,7 @@ export function renderSidebar() {
       navItem('Gesendet', 'send', '#/v/sent', 0),
       navItem('Kalender', 'calendar', '#/calendar', u.invites || 0, { prefix: '#/calendar', highlight: true }),
       navItem('Anhänge', 'paperclip', '#/attachments', 0),
+      navItem('Aufräumen', 'archive', '#/cleanup', 0, { muted: true }),
       navItem(u.scheduled ? `Entwürfe · ${u.scheduled} geplant` : 'Entwürfe', 'file', '#/drafts', u.drafts + (u.scheduled || 0), { muted: true }),
       navItem('KI-Freigaben', 'bot', '#/approvals', u.pending, { highlight: true }),
       state.settings.ai_rewrite_configured ? h('button', { class: 'nav-item', onclick: () => { toggleDrawer(false); openBriefing(); } }, icon('sun', 18), h('span', { class: 'nav-label' }, 'Tagesüberblick')) : null),
@@ -235,7 +244,30 @@ function accountMenu(anchor, a) {
   ]);
 }
 
+function outboxDialog() {
+  const list = outbox();
+  const dlg = modal('Ausgang', h('div', null,
+    h('p', { class: 'muted' }, 'Diese Nachrichten wurden ohne Verbindung gesendet und gehen automatisch hinaus, sobald der Server wieder erreichbar ist.'),
+    h('div', { class: 'outbox-list' }, list.map((x) => h('div', { class: 'cleanup-row' },
+      h('div', { class: 'grow' }, h('strong', null, x.data.subject || '(ohne Betreff)'),
+        h('div', { class: 'muted small' }, 'An ' + [...(x.data.to || []), ...(x.data.cc || [])].map((a) => a.email).join(', ') + ' · ' + new Date(x.queuedAt).toLocaleString('de-DE'))),
+      h('button', { class: 'btn btn-small', onclick: async () => {
+        if (!(await confirmDialog('Aus dem Ausgang nehmen?', 'Die Nachricht wird nicht gesendet' + (x.draftId ? ' und bleibt unter „Entwürfe“.' : ' und verworfen.'), { okLabel: 'Nicht senden', danger: !x.draftId }))) return;
+        dropFromOutbox(x.key); dlg.close(); if (outbox().length) outboxDialog();
+      } }, 'Nicht senden'))))), {
+    actions: [
+      { label: 'Schließen' },
+      { label: 'Jetzt senden', primary: true, onclick: async () => {
+        if (!navigator.onLine) { toast('Noch keine Verbindung.', 'error'); return false; }
+        await flushOutbox(applyCounts);
+      } },
+    ],
+  });
+}
+
 async function logout() {
+  if (outbox().length && !(await confirmDialog('Ausgang nicht leer', `${outbox().length} Nachricht(en) im Ausgang wurden noch nicht gesendet und gehen beim Abmelden verloren.`, { okLabel: 'Trotzdem abmelden', danger: true }))) return;
+  await clearOfflineData();
   try { await post('/logout'); } catch { /* egal */ }
   location.href = BASE + '/login';
 }
@@ -254,11 +286,13 @@ export function route() {
   else if (parts[0] === 't' && parts[1]) { r.view = 'tag:' + decodeURIComponent(parts[1]); r.tag = decodeURIComponent(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 'calendar') { r.name = 'calendar'; r.sub = parts[1] || null; }
   else if (parts[0] === 'attachments') { r.name = 'attachments'; }
+  else if (parts[0] === 'cleanup') { r.name = 'cleanup'; }
+  else if (parts[0] === 'q' && parts[1]) { r.view = 'all'; r.q = decodeURIComponent(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
 
   const prev = state.route;
   state.route = r;
   renderSidebar();
-  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar' || r.name === 'attachments');
+  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar' || r.name === 'attachments' || r.name === 'cleanup');
   app.classList.toggle('show-reader', !!r.messageId);
 
   if (r.name === 'settings') {
@@ -267,6 +301,10 @@ export function route() {
   }
   if (r.name === 'attachments') {
     if (prev.name !== 'attachments') renderAttachments(ui.page);
+    return;
+  }
+  if (r.name === 'cleanup') {
+    if (prev.name !== 'cleanup') renderCleanup(ui.page);
     return;
   }
   if (r.name === 'calendar') {
@@ -279,7 +317,7 @@ export function route() {
     return;
   }
 
-  const listChanged = prev.view !== r.view || prev.name !== r.name || !ui.listPane.querySelector('.msg-list');
+  const listChanged = prev.view !== r.view || prev.name !== r.name || prev.q !== r.q || !ui.listPane.querySelector('.msg-list');
   if (listChanged) {
     state.query = '';
     if (r.searchId) {
@@ -288,6 +326,9 @@ export function route() {
       state.queryScope = 'all';
     } else if (r.tag) {
       state.query = 'tag:' + r.tag;
+      state.queryScope = 'all';
+    } else if (r.q) {
+      state.query = r.q;
       state.queryScope = 'all';
     }
     renderList(ui.listPane);
@@ -303,7 +344,7 @@ export function route() {
 
 export function viewHref(messageId) {
   const r = state.route;
-  const base = r.folderId ? '#/f/' + r.folderId : r.searchId ? '#/s/' + r.searchId : r.tag ? '#/t/' + encodeURIComponent(r.tag) : '#/v/' + r.view;
+  const base = r.folderId ? '#/f/' + r.folderId : r.searchId ? '#/s/' + r.searchId : r.tag ? '#/t/' + encodeURIComponent(r.tag) : r.q ? '#/q/' + encodeURIComponent(r.q) : '#/v/' + r.view;
   return messageId ? base + '/' + messageId : base;
 }
 

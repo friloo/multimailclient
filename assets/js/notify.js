@@ -5,13 +5,33 @@ const KEY = 'mmc-notify';
 let lastId = null;
 let swReg = null;
 
-/** Service Worker nur fürs Anzeigen (auf Android geht es nicht anders). */
-async function registration() {
-  if (swReg || !('serviceWorker' in navigator)) return swReg;
-  try {
-    swReg = await navigator.serviceWorker.register(BASE + '/assets/js/sw.js', { scope: BASE + '/assets/js/' });
-  } catch { swReg = null; }
-  return swReg;
+/**
+ * Service Worker der App (Benachrichtigungen, Web-Push, Offline-Lesen). Liegt seit 1.5 unter <App>/sw.js;
+ * eine ältere Registrierung unter …/assets/js/ wird abgelöst, ein Push-Abo dabei mitgenommen.
+ */
+let regPromise = null;
+export function registration() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return Promise.resolve(null);
+  regPromise ??= (async () => {
+    try {
+      const all = await navigator.serviceWorker.getRegistrations();
+      const old = all.find((r) => r.scope.endsWith('/assets/js/') && r.scope.startsWith(location.origin + BASE + '/'));
+      swReg = await navigator.serviceWorker.register(BASE + '/sw.js', { scope: BASE + '/' });
+      if (old) {
+        const sub = await old.pushManager.getSubscription().catch(() => null);
+        await old.unregister().catch(() => {});
+        if (sub && localStorage.getItem('mmc-push') === '1') {
+          try {
+            await post('/api/push/unsubscribe', { endpoint: sub.endpoint });
+            const info = await api('/api/push');
+            if (info.public_key) await enablePush(info.public_key, deviceLabel());
+          } catch { /* Push lässt sich in den Einstellungen neu einschalten */ }
+        }
+      }
+    } catch { swReg = null; }
+    return swReg;
+  })();
+  return regPromise;
 }
 
 let onOpen = null;

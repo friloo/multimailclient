@@ -132,7 +132,7 @@ final class McpServer
                     'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 25],
                     'offset' => ['type' => 'integer', 'minimum' => 0, 'default' => 0],
                 ]], ['readOnlyHint' => true]],
-            'search_messages' => ['read', 'Nachrichten suchen', 'Durchsucht alle Ordner (außer Papierkorb/Spam) nach Betreff, Absender, Empfänger und Vorschautext. Präfixe: from:, to:, subject:, is:unread, is:flagged, has:attachment.',
+            'search_messages' => ['read', 'Nachrichten suchen', 'Durchsucht alle Ordner (außer Papierkorb/Spam) nach Betreff, Absender, Empfänger und Nachrichtentext (sofern indexiert, sonst Vorschau). Präfixe: from:, to:, subject:, is:unread, is:flagged, has:attachment, tag:, older_than:/newer_than: (30d, 6w, 3m, 1y), before:/after: (JJJJ-MM-TT), larger:/smaller: (500k, 5m).',
                 ['type' => 'object', 'required' => ['query'], 'properties' => [
                     'query' => ['type' => 'string'],
                     'account_id' => ['type' => 'integer'],

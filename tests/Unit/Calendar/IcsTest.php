@@ -68,4 +68,19 @@ final class IcsTest extends TestCase
         $cancel = Ics::build('CANCEL', ['uid' => 'x-1@mmc', 'start' => '2027-03-01 08:00:00', 'end' => '2027-03-01 09:00:00']);
         self::assertStringContainsString('STATUS:CANCELLED', $cancel);
     }
+
+    public function testBuildWritesExdatesAndRecurrenceId(): void
+    {
+        $series = Ics::build('REQUEST', ['uid' => 's-1@mmc', 'start' => '2027-03-01 08:00:00', 'end' => '2027-03-01 09:00:00',
+            'rrule' => 'FREQ=WEEKLY', 'exdates' => ['2027-03-08 08:00:00']]);
+        $this->assertStringContainsString("EXDATE:20270308T080000Z\r\n", $series);
+        $one = Ics::build('CANCEL', ['uid' => 's-1@mmc', 'start' => '2027-03-15 08:00:00', 'end' => '2027-03-15 09:00:00', 'recurrence_id' => '2027-03-15 08:00:00']);
+        $this->assertStringContainsString("RECURRENCE-ID:20270315T080000Z\r\n", $one);
+        $this->assertStringNotContainsString('EXDATE', $one);
+        $day = Ics::build('CANCEL', ['uid' => 's-2@mmc', 'all_day' => true, 'start' => '2027-03-15', 'end' => '2027-03-16', 'recurrence_id' => '2027-03-15 00:00:00']);
+        $this->assertStringContainsString("RECURRENCE-ID;VALUE=DATE:20270315\r\n", $day);
+        $parsed = Ics::parse($series);
+        $ev = ($parsed['events'] ?? $parsed)[0];
+        $this->assertContains('2027-03-08 08:00:00', $ev['exdates']);
+    }
 }

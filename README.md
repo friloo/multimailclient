@@ -46,16 +46,17 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar; Konten derselben Domain stehen gruppiert und gemeinsam einklappbar in der Seitenleiste
 - Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Zurückgestellt*, *Newsletter*, *Gesendet*
 - Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
-- **Suche** über alle Konten mit Filtern: `from:` `to:` `subject:` `is:unread` `is:flagged` `has:attachment` `tag:` `has:termin` – häufige Suchen **speichern**
+- **Volltextsuche** über alle Konten – auch im Nachrichtentext, auf Wunsch nach **Relevanz** sortiert; Filter wie `von:` `betreff:` `ist:ungelesen` `hat:anhang` `tag:` `älter_als:6m` `nach:01.12.2026` `größer:5m` – häufige Suchen **speichern**
+- 🧹 **Postfach aufräumen** – größte Absender, größte Nachrichten und alte Mails auf einen Blick, mit einem Klick archivieren oder löschen
 - **Schlagworte** mit Farben – auf dem Mailserver gespeichert, also auch in anderen Programmen sichtbar
-- 📅 **Kalender** mit Terminen aus allen Postfächern, je Konto ausblendbar; **Einladungen** annehmen, ablehnen oder selbst verschicken; Termine per **Ziehen** verschieben, **Erinnerungen** und **abonnierte Kalender** (.ics)
+- 📅 **Kalender** mit Terminen aus allen Postfächern, je Konto ausblendbar; **Einladungen** annehmen, ablehnen oder selbst verschicken; Termine per **Ziehen** verschieben, **einzelne Termine einer Serie** ändern oder absagen, **Erinnerungen** und **abonnierte Kalender** (.ics)
 - 🛡️ **Phishing-Warnung** und **Absender blockieren**
 - 📎 **Anhänge-Übersicht** über alle Postfächer
 - Mehrfachauswahl für Stapelaktionen – auf Wunsch über **alle Treffer** einer Suche
 - **Verlauf** – die ganze Unterhaltung im Blick, auch die eigenen Antworten
 - **Zurückstellen** – Mail kommt zum gewählten Zeitpunkt wieder, auf Wunsch nur ohne Antwort
 - **Drucken / PDF** und Export als `.eml`
-- **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren; aus einer Mail per **„Immer so behandeln …“**
+- **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren, Schlagworte setzen oder (nach Freigabe) weiterleiten; aus einer Mail per **„Immer so behandeln …“**
 - **Benachrichtigungen** bei neuen Mails – per **Web-Push** auch bei geschlossenem Browser; Anzahl ungelesener Mails im Tab-Titel
 - **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
 - ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen**, **Termin aus Mail** und **Tagesüberblick** mit Claude
@@ -75,6 +76,8 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Textbausteine** mit Kürzel (`#kürzel` + Tab) und **Vorlagen** mit Betreff und Empfängern
 - **Senden rückgängig**, **später senden** und **erinnern, falls keine Antwort kommt**
 - Rückfrage bei **vergessenem Anhang**
+- 📅 **Freie Zeiten vorschlagen** – passende Termine aus dem Kalender mit einem Klick in die Mail
+- 📴 **Offline schreiben** – Mails landen im *Ausgang* und gehen raus, sobald wieder Netz da ist
 - ✨ **Umformulieren mit Claude**
 
 </td>
@@ -102,7 +105,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Abwesenheitsnotiz** direkt auf dem Mailserver (Sieve)
 - **Sicherung** der Einrichtung zum Umzug (ohne Passwörter)
 - **Postfach-Umzug** – altes Postfach samt Ordnern in ein neues kopieren, im Hintergrund
-- Auf dem Smartphone als **Web-App** installierbar
+- Auf dem Smartphone als **Web-App** installierbar – auf Wunsch mit **Offline-Lesen** für unterwegs
 
 </td>
 </tr>
@@ -129,6 +132,10 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 <tr>
 <td><img src="docs/screenshots/kompakt.webp" alt="Kompakte Ansicht mit vielen Nachrichten auf einen Blick"><br><sub><b>Kompakte Ansicht</b> – rund 70 % mehr Nachrichten auf einen Blick. Umschalten mit <kbd>d</kbd>.</sub></td>
 <td><img src="docs/screenshots/aktualisierung.webp" alt="Einstellungsseite Aktualisierung mit Kanalwahl und Datenschutzhinweis"><br><sub><b>Aktualisierung</b> – Kanal wählen, nach Updates suchen, installieren.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/suche.webp" alt="Suche mit geöffneter Übersicht der Suchfilter"><br><sub><b>Volltextsuche</b> – im ganzen Text, mit Filtern für Datum, Größe, Absender und mehr.</sub></td>
+<td><img src="docs/screenshots/aufraeumen.webp" alt="Seite Aufräumen mit älteren Nachrichten und den größten Absendern"><br><sub><b>Aufräumen</b> – wer belegt am meisten Platz? Archivieren oder löschen mit einem Klick.</sub></td>
 </tr>
 </table>
 
@@ -253,6 +260,8 @@ vollständigen Editor.
 | Wenn … | dann … |
 |---|---|
 | **Absender**, **Empfänger**, **Betreff** oder **Verteiler** *enthält* / *enthält nicht* / *ist genau* / *endet auf* … | **verschieben** (eigener Ordner, Archiv, Papierkorb, Spam), **als gelesen markieren**, **markieren** |
+| **hat Anhang** *ja* / *nein* | **Schlagwort setzen** |
+| **Größe** *größer als* / *kleiner als* (z. B. `5m`, `500k`) | **weiterleiten an** eine Adresse – erst nach Freigabe, siehe unten |
 
 Beispiel: *Absender endet auf `@druckerei.de`* → *nach „Rechnungen“ verschieben* und *als gelesen markieren*.
 
@@ -262,6 +271,11 @@ Beispiel: *Absender endet auf `@druckerei.de`* → *nach „Rechnungen“ versch
 - Mehrere Regeln laufen von oben nach unten: Markierungen aller passenden Regeln werden gesetzt, verschoben wird nach
   der ersten passenden Regel mit Ziel. Jede Regel zeigt, wie oft sie gegriffen hat.
 - Die Mails werden auf dem Mailserver verschoben – Ihr Handy-Mailprogramm sieht dieselbe Ordnung.
+- **Weiterleiten** schickt Mails ohne Ihr Zutun an eine fremde Adresse. Deshalb tut eine Regel das erst, wenn Sie
+  die Zieladresse einmal mit Ihrem **Passwort freigegeben** haben (Knopf *Freigeben …* an der Regel). Ändert sich die
+  Adresse, ist eine neue Freigabe nötig. Weitergeleitet wird als Anhang (`WG: …`, Original als `.eml`) über das
+  Konto, in dem die Mail einging – höchstens 60 Mails pro Stunde, nie an eigene Adressen. Die Regel-Seite zeigt die
+  letzten Weiterleitungen, jede steht im Protokoll.
 
 ### Benachrichtigungen
 
@@ -350,9 +364,14 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
   Einladung, die jedes Kalenderprogramm versteht; Zu- und Absagen tragen sich selbst ein. Wer beim Bearbeiten entfernt
   wird, erhält eine Absage.
 - Ein Termin lässt sich als `.ics` herunterladen; abgesagte oder nicht benötigte Einladungen lassen sich ausblenden.
-- **Verschieben per Ziehen**: Eigene, einmalige Termine lassen sich in Woche und Tag mit der Maus auf eine andere
+- **Serientermine**: Bei einem wiederkehrenden Termin fragt MultiMailClient beim Bearbeiten, Verschieben und Löschen,
+  ob **nur dieser Termin** oder **die ganze Serie** gemeint ist. Einzelne Ausnahmen gehen an die Teilnehmenden als
+  Änderung bzw. Absage genau dieses Termins (RECURRENCE-ID) – jedes Kalenderprogramm versteht das.
+- **Freie Zeiten vorschlagen**: Im Editor öffnet das Kalender-Symbol eine Auswahl freier Zeiten der nächsten Tage
+  (werktags, mit Puffer zu bestehenden Terminen). Ein Klick fügt „Passt Ihnen einer dieser Termine?“ samt Liste ein.
+- **Verschieben per Ziehen**: Eigene Termine lassen sich in Woche und Tag mit der Maus auf eine andere
   Uhrzeit oder einen anderen Tag ziehen (in Viertelstunden-Schritten); am unteren Rand gezogen ändert sich die Dauer.
-  Mit Teilnehmenden fragt MultiMailClient, ob die Änderung verschickt werden soll.
+  Bei Serien verschiebt das nur den gezogenen Termin. Mit Teilnehmenden fragt MultiMailClient, ob die Änderung verschickt werden soll.
 - **Erinnerungen**: Standard für eigene Termine und Einladungen über das Zahnrad im Kalender (z. B. 15 Minuten vorher),
   abweichend je Termin. Erinnert wird im geöffneten Programm, per Push und auf Wunsch per E-Mail an Sie selbst – vom
   Cronjob, also auch bei geschlossenem Browser. Ganztägige Termine erinnern um 8 Uhr.
@@ -362,6 +381,39 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
 - **Termin aus Mail**: Im Lesebereich unter der Mail (*Termin*) liest Claude Datum, Uhrzeit, Ort und Thema heraus und
   öffnet den Termin-Dialog vorausgefüllt – gespeichert wird erst, wenn Sie *Anlegen* drücken. Ohne Claude-Schlüssel
   öffnet sich der Dialog mit dem Betreff als Titel.
+
+### Suche
+
+Das Suchfeld durchsucht Betreff, Absender und Empfänger und – sobald im Hintergrund indexiert – den **ganzen Text**
+der Nachrichten (MySQL-Volltextindex; Zitate früherer Mails zählen nicht mit). Bei einer Suche lässt sich nach
+**Relevanz** statt nach Datum sortieren. Das Trichter-Symbol zeigt alle Filter, ein Klick fügt sie ein:
+
+| Filter | Bedeutung |
+|---|---|
+| `von:anna`, `an:team@`, `betreff:rechnung`, `absender:info@firma.de` | Absender, Empfänger, Betreff, genaue Absenderadresse |
+| `ist:ungelesen`, `ist:markiert`, `ist:newsletter`, `hat:anhang`, `tag:wichtig` | Zustand, Anhang, Schlagwort |
+| `älter_als:6m`, `neuer_als:2w` | Alter in Tagen (`d`/`t`), Wochen (`w`), Monaten (`m`) oder Jahren (`y`/`j`) |
+| `vor:01.01.2026`, `nach:2026-12-01` | vor bzw. ab einem Datum |
+| `größer:5m`, `kleiner:100k` | Größe der Mail |
+| `"genauer Satz"` | Wörter in Anführungszeichen gehören zusammen |
+
+Die englischen Formen (`from:`, `is:unread`, `older_than:`, `larger:` …) gehen ebenso. Den Volltext schalten Sie unter
+*Einstellungen → Allgemein → Suche* ab (der Index wird dann gelöscht) oder bauen ihn dort neu auf.
+
+### Postfach aufräumen
+
+*Aufräumen* in der Seitenleiste zeigt, was Platz belegt: Nachrichten älter als ein, zwei oder fünf Jahre, die
+**größten Absender** (nach Größe oder Anzahl) und die **größten Nachrichten**. Alte Mails lassen sich gesammelt
+archivieren oder in den Papierkorb legen – auf Wunsch nur gelesene und ohne markierte; *Anzeigen* öffnet alle Mails
+eines Absenders als Suche. Verschoben wird auf dem Mailserver.
+
+### Offline und Ausgang
+
+Unter *Einstellungen → Allgemein → Offline* lässt sich **je Gerät** einschalten, dass zuletzt geöffnete Listen,
+Nachrichten und der Kalender für unterwegs gespeichert werden. Ohne Netz zeigt ein Hinweis oben, dass Sie offline
+lesen. Was Sie offline schreiben und senden, wartet im **Ausgang** (Seitenleiste) und geht automatisch raus, sobald
+die Verbindung zurück ist; scheitert der Versand, bleibt die Mail als Entwurf erhalten. Beim Abmelden werden die
+gespeicherten Daten vom Gerät gelöscht.
 
 ### Schlagworte, gespeicherte Suchen, Anhänge
 
@@ -411,7 +463,8 @@ beide Varianten eingeschaltet, warnt die Seite – Absender bekämen sonst zwei 
 ### Sicherung
 
 *Einstellungen → Sicherung* (nur für Administratoren) lädt die Einrichtung als JSON-Datei herunter: Einstellungen,
-Konten (ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen. Passwörter, API-Schlüssel,
+Konten (ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen – inklusive der neueren
+Einstellungen wie Volltextsuche, Kalender-Erinnerungen und Push per E-Mail. Passwörter, API-Schlüssel,
 KI-Zugänge und Mails sind **nicht** enthalten. Auf einem neuen Server eingelesen, kommen Konten ausgeschaltet an –
 Passwort eintragen, *Konto aktiv* einschalten, fertig. Vorhandenes wird nie überschrieben.
 

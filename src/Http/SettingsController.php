@@ -14,6 +14,7 @@ use App\Core\Response;
 use App\Core\Session;
 use App\Core\Settings;
 use App\Core\Totp;
+use App\Mail\SearchIndex;
 use App\Mail\Accounts;
 use App\Mail\Contacts;
 use App\Mail\Signatures;
@@ -96,6 +97,8 @@ final class SettingsController
             'items' => Rules::all(),
             'fields' => Rules::FIELDS,
             'ops' => Rules::OPS,
+            'field_ops' => Rules::FIELD_OPS,
+            'forwards' => Rules::recentForwards(),
         ]);
     }
 
@@ -105,6 +108,19 @@ final class SettingsController
         $id = Rules::save($id, $req->all());
         Audit::log('rule.saved', ['id' => $id]);
         return Response::json(['ok' => true, 'id' => $id, 'items' => Rules::all()]);
+    }
+
+    /** Weiterleitungsadresse einer Regel freigeben – nur mit dem eigenen Passwort. */
+    public function approveForward(Request $req): Response
+    {
+        $user = Auth::user();
+        $row = Database::get()->one('SELECT * FROM #__users WHERE id = :id', ['id' => (int) $user['id']]);
+        if (!password_verify((string) $req->input('password', ''), (string) $row['password_hash'])) {
+            return Response::error('Das Passwort ist falsch.', 422);
+        }
+        $res = Rules::approveForward((int) $req->param('id'));
+        Audit::log('rule.forward_approved', $res);
+        return Response::json(['ok' => true, 'items' => Rules::all()]);
     }
 
     public function deleteRule(Request $req): Response
@@ -275,6 +291,10 @@ final class SettingsController
             'privacy_url' => static fn ($v) => preg_match('#^https?://#i', (string) $v) ? mb_substr((string) $v, 0, 500) : '',
             'timezone' => static fn ($v) => in_array($v, \DateTimeZone::listIdentifiers(), true) ? $v : 'Europe/Berlin',
             'mail_cache_mb' => static fn ($v) => max(20, min(10000, (int) $v)),
+            'search_fulltext' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
+            'calendar_reminder_default' => static fn ($v) => (int) $v < 0 ? -1 : min((int) $v, 7 * 1440),
+            'calendar_reminder_mail' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
+            'push_mail' => static fn ($v) => in_array($v, ['off', 'all', 'known'], true) ? $v : 'all',
         ];
     }
 
@@ -282,10 +302,15 @@ final class SettingsController
     {
         $in = $req->all();
         $map = self::settingRules();
+        $wasFulltext = SearchIndex::enabled();
         foreach ($map as $k => $fn) {
             if (array_key_exists($k, $in)) {
                 Settings::set($k, $fn($in[$k]));
             }
+        }
+        if ($wasFulltext && !SearchIndex::enabled()) {
+            // Ausgeschaltet: gespeicherte Texte nicht liegen lassen
+            SearchIndex::clear();
         }
         // Claude-API-Schlüssel: nur verschlüsselt speichern, nie zurückgeben.
         if (array_key_exists('anthropic_api_key', $in)) {
@@ -309,6 +334,19 @@ final class SettingsController
             Settings::set('ai_model', $m === '' ? Claude::DEFAULT_MODEL : $m);
         }
         return Response::json(['ok' => true, 'settings' => AppController::publicSettings()]);
+    }
+
+    public function searchIndex(Request $req): Response
+    {
+        return Response::json(SearchIndex::stats());
+    }
+
+    /** Index leeren – der Hintergrundlauf baut ihn neu auf. */
+    public function rebuildSearchIndex(Request $req): Response
+    {
+        SearchIndex::clear();
+        Audit::log('search.index_cleared');
+        return Response::json(SearchIndex::stats());
     }
 
     public function tokens(Request $req): Response

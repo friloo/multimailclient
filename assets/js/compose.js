@@ -1,6 +1,7 @@
 // MultiMailClient – Verfassen, Entwürfe und KI-Freigaben.
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce, actionToast, formatWhen, timePresets, pickDateTime, pullToRefresh } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, modal, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce, actionToast, formatWhen, timePresets, pickDateTime, pullToRefresh } from './lib.js';
 import { state, applyCounts, toggleDrawer, accountById } from './app.js';
+import { queueSend } from './offline.js';
 
 let open = null; // aktuell geöffnetes Fenster
 const sigCache = new Map(); // Konto-ID → { items, sig_new_id, sig_reply_id }
@@ -247,7 +248,16 @@ export async function openCompose(opts = {}) {
       if (opts.bodyHtml) body.body_html = opts.bodyHtml;
       const accId = state.route.folderId ? state.accounts.find((a) => a.folders.some((f) => f.id === state.route.folderId))?.id : null;
       if (accId && !opts.mode) body.account_id = accId;
-      draft = (await post('/api/drafts', body)).draft;
+      try {
+        draft = (await post('/api/drafts', body)).draft;
+      } catch (e) {
+        // Ohne Verbindung: neue Nachricht nur lokal; gesendet wird sie über den Ausgang
+        if (e.status !== 0 || opts.mode) throw e;
+        const acc = state.accounts.find((a) => a.id === body.account_id) || state.accounts.find((a) => a.enabled) || state.accounts[0];
+        draft = { id: null, local: true, account_id: acc.id, from_email: acc.email, to: opts.to || [], cc: [], bcc: [], subject: '',
+          body_html: opts.bodyHtml || '', attachments: [], include_quote: false, source: 'user', status: 'draft' };
+        toast('Keine Verbindung – die Nachricht geht beim Senden in den Ausgang.', 'info', 5000);
+      }
       draft.fresh = true;
     }
   } catch (e) {
@@ -352,6 +362,7 @@ function buildCompose(shell, draft) {
   drawAtts();
 
   const upload = async (files) => {
+    if (draft.local) { toast('Anhänge lassen sich erst mit Verbindung hinzufügen.', 'error'); return; }
     for (const f of files) {
       const fd = new FormData();
       fd.append('file', f);
@@ -433,6 +444,7 @@ function buildCompose(shell, draft) {
       formatBtn,
       h('button', { class: 'icon-btn', title: 'Datei anhängen', onclick: () => fileInput.click() }, icon('paperclip')),
       snippetBtn,
+      h('button', { class: 'icon-btn hide-xs', title: 'Freie Zeiten aus dem Kalender vorschlagen', onmousedown: (e) => e.preventDefault(), onclick: () => freeSlotsDialog() }, icon('calendar')),
       followBtn,
       aiBtn,
       followChip,
@@ -539,6 +551,7 @@ function buildCompose(shell, draft) {
   });
 
   const save = async (final = false) => {
+    if (draft.local) { status.textContent = 'Offline – nicht gespeichert'; return; }
     if (closed && !dirty) return;
     dirty = false;
     status.textContent = 'Speichert …';
@@ -578,7 +591,9 @@ function buildCompose(shell, draft) {
 
   async function close(silent = false) {
     if (closed) return;
+    if (draft.local && !isEmpty() && !(await confirmDialog('Ohne Verbindung schließen?', 'Der Entwurf lässt sich offline nicht speichern und geht verloren. Zum Senden später einfach „Senden“ wählen – die Nachricht wartet dann im Ausgang.', { okLabel: 'Verwerfen', danger: true }))) return;
     closed = true;
+    if (draft.local) { teardown(); return; }
     if (draft.fresh && isEmpty() && !draft.ref_message_id) {
       post(`/api/drafts/${draft.id}/delete`).catch(() => {});
     } else if (dirty) {
@@ -601,9 +616,18 @@ function buildCompose(shell, draft) {
     if (!isEmpty() && !(await confirmDialog('Entwurf verwerfen?', 'Der Entwurf wird gelöscht.', { okLabel: 'Verwerfen', danger: true }))) return;
     closed = true;
     dirty = false; // ausstehendes Autospeichern verwerfen – der Entwurf existiert nicht mehr
+    if (draft.local) { teardown(); return; }
     try { await post(`/api/drafts/${draft.id}/delete`); } catch (e) { errorToast(e); }
     teardown();
     api('/api/counts').then(applyCounts).catch(() => {});
+  }
+  /** Ohne Verbindung: in den Ausgang legen, gesendet wird beim Wiederverbinden. */
+  function toOutbox(data) {
+    queueSend({ draftId: draft.local ? null : draft.id, data });
+    closed = true;
+    dirty = false;
+    teardown();
+    toast('Keine Verbindung – die Nachricht liegt im Ausgang und wird gesendet, sobald Sie wieder online sind.', 'info', 7000);
   }
   async function reject() {
     if (!(await confirmDialog('Entwurf ablehnen?', 'Die KI erhält den Status „abgelehnt“. Es wird nichts gesendet.', { okLabel: 'Ablehnen', danger: true }))) return;
@@ -619,6 +643,7 @@ function buildCompose(shell, draft) {
     if (!(draft.attachments || []).length && mentionsAttachment(quill)
       && !(await confirmDialog('Anhang vergessen?', 'Im Text ist von einem Anhang die Rede, es ist aber keine Datei angehängt.', { okLabel: 'Ohne Anhang senden' }))) { return; }
     if (isAi && pending && !(await confirmDialog('Freigeben und senden?', `Die von der KI vorbereitete Nachricht wird jetzt an ${data.to.concat(data.cc, data.bcc).map(addrText).join(', ')} gesendet.`, { okLabel: 'Senden' }))) return;
+    if (draft.local || !navigator.onLine) { toOutbox(data); return; }
     sendBtn.disabled = true;
     status.textContent = 'Wird gesendet …';
     if (saving) await saving.catch(() => {});
@@ -632,6 +657,7 @@ function buildCompose(shell, draft) {
         teardown();
         undoSendToast(draft.id, undoSec);
       } catch (e) {
+        if (e.status === 0) { toOutbox(data); return; }
         sendBtn.disabled = false;
         status.textContent = '';
         errorToast(e);
@@ -646,12 +672,14 @@ function buildCompose(shell, draft) {
       toast(r.warning || 'Nachricht gesendet.', r.warning ? 'info' : 'success', r.warning ? 8000 : 3000);
       teardown();
     } catch (e) {
+      if (e.status === 0) { toOutbox(data); return; }
       sendBtn.disabled = false;
       status.textContent = '';
       errorToast(e);
     }
   }
   async function scheduleAt(date) {
+    if (draft.local) { toast('Planen ist erst mit Verbindung möglich.', 'error'); return; }
     const data = collect(true);
     if (!data.to.length && !data.cc.length && !data.bcc.length) { toast('Bitte mindestens einen Empfänger angeben.', 'error'); to.focus(); return; }
     if (!(draft.attachments || []).length && mentionsAttachment(quill)
@@ -709,6 +737,49 @@ function buildCompose(shell, draft) {
     }
     if (sn.body_html.replace(/<[^>]+>/g, '').trim()) insertSnippet(sn, sel);
     else markDirty();
+  }
+  /** Freie Zeiten aus dem Kalender als Liste in den Text einfügen. */
+  function freeSlotsDialog() {
+    if (!quill) return;
+    const sel = quill.getSelection() || lastSel;
+    const dur = h('select', null, [[30, '30 Minuten'], [60, '1 Stunde'], [90, '1,5 Stunden'], [120, '2 Stunden']].map(([v, l]) => h('option', { value: v, selected: v === Number(localStorage.getItem('mmc.free.min') || 60) }, l)));
+    const span = h('select', null, [[3, 'nächste 3 Werktage'], [7, 'nächste Woche'], [14, 'nächste 2 Wochen']].map(([v, l]) => h('option', { value: v, selected: v === 7 }, l)));
+    const list = h('div', { class: 'free-slots' }, h('div', { class: 'spinner' }));
+    let items = [];
+    const fmtDay = new Intl.DateTimeFormat('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+    const fmtTime = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
+    const label = (x) => `${fmtDay.format(new Date(x.start))}, ${fmtTime.format(new Date(x.start))}–${fmtTime.format(new Date(x.end))} Uhr`;
+    const load = async () => {
+      localStorage.setItem('mmc.free.min', dur.value);
+      mount(list, h('div', { class: 'spinner' }));
+      try {
+        items = (await api(`/api/calendar/free?minutes=${dur.value}&days=${span.value}&limit=6`)).items;
+        mount(list, items.length
+          ? items.map((x) => { x.box = h('input', { type: 'checkbox', checked: true }); return h('label', { class: 'check' }, x.box, h('span', null, label(x))); })
+          : h('p', { class: 'muted' }, 'In diesem Zeitraum ist werktags zwischen 9 und 17 Uhr nichts mehr frei.'));
+      } catch (e) { mount(list, h('p', { class: 'error-text' }, e.message)); }
+    };
+    dur.addEventListener('change', load);
+    span.addEventListener('change', load);
+    load();
+    modal('Freie Zeiten vorschlagen', h('div', { class: 'free-dialog' },
+      h('div', { class: 'grid2' }, h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Dauer'), dur), h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Zeitraum'), span)),
+      list,
+      h('p', { class: 'muted small' }, 'Berücksichtigt alle sichtbaren Kalender; ganztägige Einträge blockieren nicht. Zwischen Terminen bleiben 15 Minuten Luft.')), {
+      actions: [
+        { label: 'Abbrechen' },
+        { label: 'Einfügen', primary: true, onclick: () => {
+          const chosen = items.filter((x) => x.box?.checked);
+          if (!chosen.length) { toast('Bitte mindestens einen Termin wählen.', 'error'); return false; }
+          const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+          const html = '<p>Passt Ihnen einer dieser Termine?</p><ul>' + chosen.map((x) => `<li>${esc(label(x))}</li>`).join('') + '</ul><p><br></p>';
+          const index = sel ? sel.index : Math.max(0, quill.getLength() - 1);
+          quill.clipboard.dangerouslyPasteHTML(index, html, 'user');
+          quill.focus();
+          markDirty();
+        } },
+      ],
+    });
   }
   function insertSnippet(sn, sel, replaceLen = 0) {
     const first = collect().to[0] || {};

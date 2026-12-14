@@ -1,6 +1,7 @@
 // MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
 import { signatureEditor } from './sigeditor.js';
 import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate, debounce, formatSize } from './lib.js';
+import { offlineSupported, offlineEnabled, setOffline, offlineUsage } from './offline.js';
 import { registerQuillFormats, resetComposeCaches } from './compose.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route, accountById } from './app.js';
 import { notifyState, setNotify, pushSupported, pushSubscription, enablePush, disablePush, deviceLabel } from './notify.js';
@@ -518,6 +519,7 @@ async function generalTab(el) {
   const tz = h('input', { type: 'text', value: s.timezone });
   const cache = h('input', { type: 'number', min: 20, max: 10000, value: s.mail_cache_mb });
   const privacy = h('input', { type: 'url', value: s.privacy_url, placeholder: 'https://…' });
+  const fulltext = h('input', { type: 'checkbox', checked: s.search_fulltext });
   const undo = h('select', null, [[0, 'Aus – sofort senden'], [5, '5 Sekunden'], [10, '10 Sekunden'], [20, '20 Sekunden'], [30, '30 Sekunden']].map(([v, l]) => h('option', { value: v, selected: Number(s.undo_send_seconds) === v }, l)));
   mount(el,
     card('Darstellung',
@@ -535,6 +537,8 @@ async function generalTab(el) {
       field('Zwischenspeicher für Nachrichten (MB)', cache),
       field('Zeitzone', tz, 'z. B. Europe/Berlin – für Zitatzeilen.'),
       h('p', { class: 'muted small' }, 'Letzter Cron-Lauf: ', s.cron_last_run ? formatFullDate(s.cron_last_run) : 'noch nie – Hinweise zum Cronjob siehe README.')),
+    searchCard(fulltext),
+    offlineCard(),
     card('Rechtliches',
       field('Link zur Datenschutzerklärung (optional)', privacy, 'Wird auf der Seite „Aktualisierung“ verlinkt.')),
     h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: async () => {
@@ -542,10 +546,52 @@ async function generalTab(el) {
         const r = await post('/api/settings', {
           theme: theme.value, density: density.value, images_default: images.value, mark_read_on_open: markRead.checked, sender_icons: senderIcons.checked, sync_interval: Number(interval.value),
           page_size: Number(pageSize.value), timezone: tz.value, mail_cache_mb: Number(cache.value), privacy_url: privacy.value, undo_send_seconds: Number(undo.value),
+          search_fulltext: fulltext.checked,
         });
         state.settings = r.settings; applyTheme(); toast('Gespeichert.', 'success');
       } catch (e) { errorToast(e); }
     } }, 'Speichern')));
+}
+
+function offlineCard() {
+  const box = h('div');
+  const draw = async () => {
+    if (!offlineSupported()) {
+      mount(box, h('p', { class: 'muted' }, 'Dieser Browser unterstützt kein Offline-Lesen – oder die Seite wird nicht über HTTPS aufgerufen.'));
+      return;
+    }
+    const on = offlineEnabled();
+    const cb = h('input', { type: 'checkbox', checked: on, onchange: async (e) => {
+      try { await setOffline(e.target.checked); toast(e.target.checked ? 'Offline-Lesen eingeschaltet.' : 'Offline-Lesen ausgeschaltet, Gespeichertes gelöscht.', 'success'); } catch (err) { errorToast(err); }
+      draw();
+    } });
+    const usage = on ? await offlineUsage() : null;
+    mount(box,
+      check('Auf diesem Gerät für unterwegs speichern', cb, 'Speichert die App, zuletzt angesehene Listen, geöffnete Nachrichten und den Kalender im Browser dieses Geräts – nur hier, nicht für andere Geräte. Ohne Verbindung lässt sich dann lesen; geschriebene Nachrichten warten im Ausgang und gehen beim Wiederverbinden hinaus. Anhänge werden nicht gespeichert. Abmelden löscht alles.'),
+      usage !== null ? h('p', { class: 'muted small' }, `Belegt im Browser: etwa ${formatSize(usage)}.`) : null,
+      h('p', { class: 'muted small' }, 'Nur auf eigenen Geräten einschalten, nicht auf gemeinsam genutzten Rechnern.'));
+  };
+  draw();
+  return card('Offline', box);
+}
+
+function searchCard(fulltext) {
+  const info = h('p', { class: 'muted small' }, '…');
+  const draw = (st) => {
+    if (!st.available) { mount(info, 'Der Datenbankserver unterstützt keinen Volltextindex – gesucht wird in Betreff, Absendern, Empfängern und der Vorschau.'); return; }
+    if (!st.enabled) { mount(info, 'Ausgeschaltet – gesucht wird in Betreff, Absendern, Empfängern und der Vorschau.'); return; }
+    const pct = st.total ? Math.round((st.indexed / st.total) * 100) : 100;
+    mount(info, `${st.indexed.toLocaleString('de-DE')} von ${st.total.toLocaleString('de-DE')} Nachrichten indexiert (${pct} %, ${st.mb.toLocaleString('de-DE')} MB).`
+      + (st.indexed < st.total ? ' Der Rest folgt im Hintergrund über den Cronjob.' : ''), ' ',
+      h('button', { class: 'link-btn small', onclick: async () => {
+        if (!(await confirmDialog('Suchindex neu aufbauen?', 'Der Index wird geleert und im Hintergrund neu aufgebaut. Bis dahin findet die Suche Wörter aus dem Nachrichtentext nur teilweise.', { okLabel: 'Neu aufbauen' }))) return;
+        try { draw(await post('/api/search-index/rebuild')); } catch (e) { errorToast(e); }
+      } }, 'Neu aufbauen'));
+  };
+  api('/api/search-index').then(draw).catch((e) => mount(info, e.message));
+  return card('Suche',
+    check('Volltextsuche im Nachrichtentext', fulltext, 'Speichert den Text (ohne zitierten Verlauf, höchstens 8000 Zeichen je Nachricht) in der Datenbank, damit die Suche auch Wörter aus dem Inhalt findet. Ausschalten löscht den Index.'),
+    info);
 }
 
 function notifyCard() {
@@ -944,11 +990,13 @@ function moveLabel(move) {
 }
 
 function ruleSummary(r, meta) {
-  const conds = r.conditions.map((c) => `${meta.fields[c.field]} ${meta.ops[c.op]} „${c.value}“`).join(r.match_all ? ' und ' : ' oder ');
+  const conds = r.conditions.map((c) => `${meta.fields[c.field]} ${meta.ops[c.op]}` + (c.value ? ` „${c.value}“` : '')).join(r.match_all ? ' und ' : ' oder ');
   const acts = [];
   if (r.actions.move) acts.push('verschieben ' + moveLabel(r.actions.move));
   if (r.actions.mark_read) acts.push('als gelesen markieren');
   if (r.actions.flag) acts.push('markieren (Stern)');
+  if (r.actions.tag) acts.push(`Schlagwort „${state.tags.find((t) => t.keyword === r.actions.tag)?.label || r.actions.tag}“`);
+  if (r.actions.forward) acts.push(`weiterleiten an ${r.actions.forward}` + (r.forward_approved ? '' : ' (noch nicht freigegeben)'));
   const acc = r.account_id ? state.accounts.find((a) => a.id === r.account_id)?.name || 'gelöschtes Konto' : 'alle Konten';
   return { conds, acts: acts.join(', '), acc };
 }
@@ -967,6 +1015,9 @@ async function rulesTab(el) {
         h('div', { class: 'grow' },
           h('strong', null, r.name),
           h('div', { class: 'small' }, h('span', { class: 'muted' }, 'Wenn '), sum.conds, h('span', { class: 'muted' }, ' → '), sum.acts),
+          r.actions.forward && !r.forward_approved ? h('div', { class: 'forward-approve' }, icon('alert', 14),
+            ' Weiterleiten ist erst aktiv, wenn Sie die Adresse freigeben. ',
+            h('button', { class: 'btn btn-small', onclick: () => approveForward(r, draw) }, 'Freigeben …')) : null,
           h('div', { class: 'muted small' }, sum.acc, ' · ', r.hits ? `${r.hits}× angewendet` + (r.last_hit_at ? ', zuletzt ' + formatFullDate(r.last_hit_at) : '') : 'noch nicht angewendet')),
         h('div', { class: 'rule-btns' },
           h('button', { class: 'icon-btn small', title: 'Nach oben', disabled: i === 0, onclick: () => move(i, -1) }, icon('up', 16)),
@@ -985,9 +1036,15 @@ async function rulesTab(el) {
       try { draw((await post('/api/rules/order', { ids })).items); } catch (err) { errorToast(err); }
     };
 
+    const fwd = meta.forwards || [];
+    const FWD = { pending: 'wartet', sent: 'gesendet', failed: 'fehlgeschlagen', skipped: 'ausgelassen' };
+    const forwardLog = fwd.length ? h('details', { class: 'forward-log' }, h('summary', null, `Letzte Weiterleitungen (${fwd.length})`),
+      h('ul', null, fwd.map((f) => h('li', { class: f.status === 'failed' ? 'error-text' : '' },
+        `${formatFullDate(f.created_at)} · ${f.subject || '(ohne Betreff)'} → ${f.target}: ${FWD[f.status] || f.status}` + (f.error ? ` (${f.error})` : ''))))) : null;
     mount(el, card('Filterregeln',
       h('p', { class: 'muted' }, 'Regeln werden auf neue Nachrichten im Posteingang angewendet, sobald sie abgerufen werden – von oben nach unten. Alle zutreffenden Regeln setzen ihre Markierungen; verschoben wird nach der ersten passenden Regel mit Ziel.'),
       list,
+      forwardLog,
       h('div', { class: 'btn-row' },
         h('button', { class: 'btn btn-primary', onclick: () => openRuleEditor(null, () => rulesTab(el)) }, icon('plus', 16), 'Regel hinzufügen'),
         items.length ? h('button', { class: 'btn', onclick: async (e) => {
@@ -1005,6 +1062,22 @@ async function rulesTab(el) {
   ruleMeta = null;
 }
 
+async function approveForward(r, draw) {
+  const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+  modal('Weiterleiten freigeben', h('div', null,
+    h('p', null, `Die Regel „${r.name}“ leitet passende neue Nachrichten automatisch an `, h('strong', null, r.actions.forward), ' weiter – als Anhang, ohne weitere Rückfrage.'),
+    h('p', { class: 'muted small' }, 'Bitte nur an eigene oder vertrauenswürdige Adressen. Die Freigabe gilt nur für diese Adresse; wird sie geändert, ist eine neue Freigabe nötig. Höchstens 60 Weiterleitungen je Stunde, automatisch erzeugte Nachrichten werden nie weitergeleitet.'),
+    field('Ihr Passwort zur Bestätigung', pw)), {
+    actions: [
+      { label: 'Abbrechen' },
+      { label: 'Freigeben', primary: true, onclick: async () => {
+        try { draw((await post(`/api/rules/${r.id}/approve-forward`, { password: pw.value })).items); toast('Weiterleiten freigegeben.', 'success'); return true; } catch (e) { errorToast(e); return false; }
+      } },
+    ],
+  });
+  setTimeout(() => pw.focus(), 50);
+}
+
 /** Editor für eine Regel; `r` kann eine bestehende Regel oder eine Vorlage (ohne id) sein. */
 export async function openRuleEditor(r, onSaved) {
   let meta;
@@ -1016,11 +1089,22 @@ export async function openRuleEditor(r, onSaved) {
     state.accounts.map((a) => h('option', { value: a.id, selected: a.id === v.account_id }, a.name)));
   const matchAll = h('select', null, h('option', { value: '1', selected: v.match_all !== false }, 'alle Bedingungen'), h('option', { value: '0', selected: v.match_all === false }, 'mindestens eine Bedingung'));
   const condBox = h('div', { class: 'cond-list' });
+  const fieldOps = meta.field_ops || { '*': Object.keys(meta.ops) };
   const addCond = (c = { field: 'from', op: 'contains', value: '' }) => {
-    const row = h('div', { class: 'cond-row' },
-      h('select', { 'data-k': 'field' }, Object.entries(meta.fields).map(([k, l]) => h('option', { value: k, selected: k === c.field }, l))),
-      h('select', { 'data-k': 'op' }, Object.entries(meta.ops).map(([k, l]) => h('option', { value: k, selected: k === c.op }, l))),
-      h('input', { 'data-k': 'value', type: 'text', value: c.value, placeholder: 'z. B. @druckerei.de', maxlength: 200 }),
+    const fieldSel = h('select', { 'data-k': 'field' }, Object.entries(meta.fields).map(([k, l]) => h('option', { value: k, selected: k === c.field }, l)));
+    const opSel = h('select', { 'data-k': 'op' });
+    const val = h('input', { 'data-k': 'value', type: 'text', value: c.value, maxlength: 200 });
+    const sync = (keepOp) => {
+      const ops = fieldOps[fieldSel.value] || fieldOps['*'];
+      const cur = keepOp && ops.includes(opSel.value || c.op) ? (opSel.value || c.op) : ops[0];
+      mount(opSel, ops.map((k) => h('option', { value: k, selected: k === cur }, meta.ops[k])));
+      opSel.value = cur;
+      val.hidden = fieldSel.value === 'has_attachment';
+      val.placeholder = fieldSel.value === 'size' ? 'z. B. 5m oder 500k' : 'z. B. @druckerei.de';
+    };
+    fieldSel.addEventListener('change', () => sync(false));
+    sync(true);
+    const row = h('div', { class: 'cond-row' }, fieldSel, opSel, val,
       h('button', { class: 'icon-btn small', title: 'Bedingung entfernen', onclick: () => { if (condBox.children.length > 1) row.remove(); } }, icon('close', 16)));
     condBox.append(row);
   };
@@ -1046,6 +1130,9 @@ export async function openRuleEditor(r, onSaved) {
   fillMove();
   const markRead = h('input', { type: 'checkbox', checked: !!a.mark_read });
   const flag = h('input', { type: 'checkbox', checked: !!a.flag });
+  const tagSel = h('select', null, h('option', { value: '' }, 'kein Schlagwort'),
+    state.tags.map((t) => h('option', { value: t.keyword, selected: t.keyword === a.tag }, t.label)));
+  const forward = h('input', { type: 'email', value: a.forward || '', placeholder: 'name@example.org', maxlength: 254 });
 
   modal(v.id ? 'Regel bearbeiten' : 'Neue Regel', h('div', { class: 'rule-editor' },
     field('Name', name),
@@ -1055,7 +1142,10 @@ export async function openRuleEditor(r, onSaved) {
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'dann'),
       h('label', { class: 'inline-field' }, 'Verschieben:', moveSel), moveHint,
       check('Als gelesen markieren', markRead),
-      check('Markieren (Stern)', flag))), {
+      check('Markieren (Stern)', flag),
+      state.tags.length ? h('label', { class: 'inline-field' }, 'Schlagwort setzen:', tagSel) : null,
+      h('label', { class: 'inline-field' }, 'Weiterleiten an:', forward),
+      h('small', { class: 'hint' }, 'Weitergeleitet wird erst, nachdem Sie die Adresse in der Regelliste einmalig mit Ihrem Passwort freigegeben haben.'))), {
     wide: true,
     actions: [
       { label: 'Abbrechen' },
@@ -1066,7 +1156,7 @@ export async function openRuleEditor(r, onSaved) {
           match_all: matchAll.value === '1',
           enabled: v.enabled !== false,
           conditions: [...condBox.children].map((row) => Object.fromEntries([...row.querySelectorAll('[data-k]')].map((x) => [x.dataset.k, x.value.trim()]))),
-          actions: { move: moveSel.value || null, mark_read: markRead.checked, flag: flag.checked },
+          actions: { move: moveSel.value || null, mark_read: markRead.checked, flag: flag.checked, tag: tagSel.value || null, forward: forward.value.trim() || null },
         };
         try {
           await post(v.id ? '/api/rules/' + v.id : '/api/rules', body);

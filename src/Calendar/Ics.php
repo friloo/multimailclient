@@ -272,11 +272,18 @@ final class Ics
             $L[] = 'DTSTART:' . self::utcStamp((string) $ev['start']);
             $L[] = 'DTEND:' . self::utcStamp((string) $ev['end']);
         }
+        $dateOnly = static fn (string $v): string => substr(str_replace('-', '', $v), 0, 8);
         if (!empty($ev['recurrence_id'])) {
-            $L[] = 'RECURRENCE-ID:' . self::utcStamp((string) $ev['recurrence_id']);
+            $L[] = !empty($ev['all_day'])
+                ? 'RECURRENCE-ID;VALUE=DATE:' . $dateOnly((string) $ev['recurrence_id'])
+                : 'RECURRENCE-ID:' . self::utcStamp((string) $ev['recurrence_id']);
         }
         if (!empty($ev['rrule']) && $method !== 'REPLY') {
             $L[] = 'RRULE:' . preg_replace('/[^A-Z0-9=;,:+-]/', '', strtoupper((string) $ev['rrule']));
+            // Ausgefallene Einzeltermine der Serie
+            foreach (array_slice(array_values(array_filter((array) ($ev['exdates'] ?? []), 'is_string')), 0, 200) as $x) {
+                $L[] = !empty($ev['all_day']) ? 'EXDATE;VALUE=DATE:' . $dateOnly($x) : 'EXDATE:' . self::utcStamp($x);
+            }
         }
         $L[] = 'SEQUENCE:' . (int) ($ev['sequence'] ?? 0);
         $L[] = 'SUMMARY:' . self::escape((string) ($ev['summary'] ?? ''));

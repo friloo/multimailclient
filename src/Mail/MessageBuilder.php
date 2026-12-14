@@ -137,6 +137,13 @@ final class MessageBuilder
     private function binaryPart(string $mime, string $filename, string $data, string $disposition, ?string $cid): string
     {
         $mime = preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#i', $mime) ? $mime : 'application/octet-stream';
+        if (strtolower($mime) === 'message/rfc822') {
+            // Eingebettete Nachricht möglichst unverändert (7bit); sonst Base64, das alle gängigen Programme lesen
+            $data = preg_replace("/\r?\n/", "\r\n", $data) ?? $data;
+            if (!preg_match('/[^\x00-\x7f]/', $data) && !preg_match('/[^\r\n]{999,}/', $data)) {
+                return "Content-Type: message/rfc822\r\nContent-Disposition: {$disposition}; " . self::paramValue('filename', $filename) . "\r\n\r\n" . rtrim($data, "\r\n");
+            }
+        }
         $name = self::paramValue('name', $filename);
         $fname = self::paramValue('filename', $filename);
         $head = "Content-Type: {$mime}; {$name}\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: {$disposition}; {$fname}\r\n";
