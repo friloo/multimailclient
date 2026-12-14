@@ -186,7 +186,7 @@ final class MailService
                 break;
             case str_starts_with($view, 'folder:'):
                 $fid = (int) substr($view, 7);
-                $where = 'm.folder_id IN ' . $inList(isset($folders[$fid]) ? [$fid] : []);
+                $where = 'm.folder_id IN ' . $inList(array_key_exists($fid, $folders) ? [$fid] : []);
                 break;
             default:
                 throw new \InvalidArgumentException('Unbekannte Ansicht.');

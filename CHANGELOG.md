@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.6.2
+
+- Behoben: Eigene Ordner (ohne Rolle wie Posteingang oder Papierkorb) wurden seit 1.6.0 leer angezeigt, obwohl die Anzahl stimmte und die Nachrichten abgerufen waren. Betraf auch Ordnerlisten über die MCP-Schnittstelle und Massenaktionen in diesen Ordnern.
+
 ## 1.6.1
 
 - Aktualisierung: brach bei neuen Datenbank-Migrationen mit „Duplicate entry … for key 'PRIMARY'“ ab, weil die Fortschrittsanzeige während des Updates parallel dieselben Migrationen anstieß. Während der Wartung migriert jetzt nur noch der Updater, beide Wege teilen sich eine Sperre, und ein bereits eingetragener Stand gilt nicht mehr als Fehler
