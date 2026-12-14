@@ -11,6 +11,7 @@ const TABS = [
   ['rules', 'Regeln', 'filter'],
   ['contacts', 'Adressbuch', 'users'],
   ['snippets', 'Textbausteine', 'snippet'],
+  ['tags', 'Schlagworte & Suchen', 'tag'],
   ['ai', 'KI-Schnittstelle', 'bot'],
   ['security', 'Sicherheit', 'shield'],
   ['update', 'Aktualisierung', 'cloud'],
@@ -29,7 +30,7 @@ export function renderSettings(pane, tab, sub) {
       h('nav', { class: 'settings-tabs' }, TABS.filter(([id]) => !['update', 'audit', 'backup'].includes(id) || state.user.is_admin).map(([id, label, ic]) =>
         h('a', { href: '#/settings/' + id, class: 'tab' + (id === tab ? ' active' : '') }, icon(ic, 16), label))),
       content));
-  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab, contacts: contactsTab, snippets: snippetsTab, backup: backupTab }[tab] || accountsTab;
+  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab, contacts: contactsTab, snippets: snippetsTab, tags: tagsTab, backup: backupTab }[tab] || accountsTab;
   Promise.resolve(fn(content, sub)).catch(errorToast);
 }
 
@@ -946,6 +947,65 @@ async function contactsTab(el) {
 }
 
 // ---------------------------------------------------------------- Textbausteine
+// ---------------------------------------------------------------- Schlagworte und gespeicherte Suchen
+async function tagsTab(el) {
+  const [t, s] = await Promise.all([api('/api/tags'), api('/api/searches')]);
+  const tagList = h('div', { class: 'tag-admin' });
+  const drawTags = (items) => {
+    applyCounts({ tags: items });
+    mount(tagList, items.length ? items.map((tag) => {
+      const label = h('input', { type: 'text', value: tag.label, maxlength: 40 });
+      const color = h('input', { type: 'color', value: tag.color });
+      const save = async () => {
+        try { drawTags((await post('/api/tags/' + tag.id, { label: label.value, color: color.value })).items); toast('Gespeichert.', 'success', 1500); } catch (e) { errorToast(e); }
+      };
+      label.addEventListener('change', save);
+      color.addEventListener('change', save);
+      return h('div', { class: 'tag-admin-row' }, color, label, h('code', { class: 'muted small', title: 'IMAP-Schlagwort auf dem Server' }, tag.keyword),
+        h('a', { class: 'btn btn-small', href: '#/t/' + encodeURIComponent(tag.keyword) }, 'Anzeigen'),
+        h('button', { class: 'icon-btn', title: 'Löschen', onclick: async () => {
+          if (!(await confirmDialog('Schlagwort löschen?', `„${tag.label}“ verschwindet aus der Auswahl. An den Nachrichten auf dem Server bleibt es erhalten.`, { okLabel: 'Löschen', danger: true }))) return;
+          try { drawTags((await post(`/api/tags/${tag.id}/delete`)).items); } catch (e) { errorToast(e); }
+        } }, icon('trash', 16)));
+    }) : h('p', { class: 'muted' }, 'Noch keine Schlagworte.'));
+  };
+  drawTags(t.items);
+  const newLabel = h('input', { type: 'text', placeholder: 'Neues Schlagwort, z. B. „Rechnung“', maxlength: 40 });
+  const add = async () => {
+    if (!newLabel.value.trim()) return;
+    try { drawTags((await post('/api/tags', { label: newLabel.value })).items); newLabel.value = ''; } catch (e) { errorToast(e); }
+  };
+  newLabel.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+
+  const searchList = h('div', { class: 'tag-admin' });
+  const drawSearches = (items) => {
+    applyCounts({ searches: items });
+    mount(searchList, items.length ? items.map((x) => {
+      const name = h('input', { type: 'text', value: x.name, maxlength: 100 });
+      const query = h('input', { type: 'text', value: x.query, maxlength: 1000 });
+      const save = async () => {
+        try { drawSearches((await post('/api/searches/' + x.id, { name: name.value, query: query.value })).items); toast('Gespeichert.', 'success', 1500); } catch (e) { errorToast(e); }
+      };
+      name.addEventListener('change', save);
+      query.addEventListener('change', save);
+      return h('div', { class: 'tag-admin-row search-row' }, icon('bookmark', 16), name, query,
+        h('button', { class: 'icon-btn', title: 'Löschen', onclick: async () => {
+          try { drawSearches((await post(`/api/searches/${x.id}/delete`)).items); } catch (e) { errorToast(e); }
+        } }, icon('trash', 16)));
+    }) : h('p', { class: 'muted' }, 'Noch keine gespeicherten Suchen. Suchen Sie in der Liste und klicken Sie auf das Lesezeichen neben dem Suchfeld.'));
+  };
+  drawSearches(s.items);
+
+  mount(el,
+    card('Schlagworte',
+      h('p', { class: 'hint' }, 'Farbige Schlagworte für Nachrichten (Taste „t“). Sie werden als IMAP-Schlagwort auf dem Server gespeichert und sind damit auf allen Geräten sichtbar. Suche: tag:name'),
+      tagList,
+      h('div', { class: 'toolbar-row' }, newLabel, h('button', { class: 'btn', onclick: add }, icon('plus', 16), 'Hinzufügen'))),
+    card('Gespeicherte Suchen',
+      h('p', { class: 'hint' }, 'Erscheinen in der Seitenleiste mit der Zahl ungelesener Treffer. Suchbegriffe: von:, an:, betreff:, ist:ungelesen, ist:markiert, hat:anhang, hat:termin, tag:'),
+      searchList));
+}
+
 async function snippetsTab(el) {
   let items = (await api('/api/snippets')).items;
   const listBox = h('div', { class: 'snippet-list' });

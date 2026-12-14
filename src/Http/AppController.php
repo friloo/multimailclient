@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Calendar\Calendar;
+use App\Mail\SavedSearches;
+use App\Mail\Tags;
 use App\Ai\Claude;
 use App\App;
 use App\Core\Auth;
@@ -99,6 +101,8 @@ final class AppController
         );
         return [
             'accounts' => $accounts,
+            'searches' => SavedSearches::all(true),
+            'tags' => Tags::all(),
             'unified' => [
                 'inbox_unread' => $unifiedUnread, 'flagged' => $flagged, 'pending' => $pending, 'drafts' => $drafts,
                 'scheduled' => $scheduled, 'snoozed' => Snooze::count(), 'invites' => $invites,

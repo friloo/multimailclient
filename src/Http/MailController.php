@@ -15,6 +15,9 @@ use App\Mail\Favicons;
 use App\Mail\Folders;
 use App\Mail\HtmlSanitizer;
 use App\Mail\MailService;
+use App\Mail\Rules;
+use App\Mail\SavedSearches;
+use App\Mail\Tags;
 use App\Mail\Snooze;
 use App\Mail\Sync;
 use App\Mail\Unsubscriber;
@@ -305,6 +308,8 @@ final class MailController
             'delete_forever' => $svc->delete($ids, true),
             'snooze' => Snooze::set($ids, (string) $req->input('until', ''), (bool) $req->input('no_reply', false)),
             'unsnooze' => Snooze::set($ids, null),
+            'tag' => Tags::apply($ids, (string) $req->input('tag', ''), true),
+            'untag' => Tags::apply($ids, (string) $req->input('tag', ''), false),
             default => throw new \InvalidArgumentException('Unbekannte Aktion.'),
         };
         if (in_array($action, ['delete_forever'], true)) {
@@ -323,6 +328,49 @@ final class MailController
     public function unsubscribes(Request $req): Response
     {
         return Response::json(['items' => Database::get()->all('SELECT * FROM #__unsubscribes ORDER BY id DESC LIMIT 200')]);
+    }
+
+    /** Absender (Adresse oder ganze Domain) blockieren: künftig und rückwirkend in den Spam-Ordner. */
+    public function blockSender(Request $req): Response
+    {
+        $scope = $req->input('scope') === 'domain' ? 'domain' : 'address';
+        $res = Rules::blockSender((string) $req->input('email', ''), $scope);
+        Audit::log('sender.blocked', ['email' => (string) $req->input('email', ''), 'scope' => $scope, 'moved' => $res['moved']]);
+        return Response::json(['ok' => true] + $res + AppController::countsData());
+    }
+
+    public function tags(Request $req): Response
+    {
+        return Response::json(['items' => Tags::all(), 'colors' => Tags::COLORS]);
+    }
+
+    public function saveTag(Request $req): Response
+    {
+        $id = $req->param('id') !== null ? (int) $req->param('id') : null;
+        return Response::json(['item' => Tags::save($req->all(), $id), 'items' => Tags::all()]);
+    }
+
+    public function deleteTag(Request $req): Response
+    {
+        Tags::delete((int) $req->param('id'));
+        return Response::json(['ok' => true, 'items' => Tags::all()]);
+    }
+
+    public function searches(Request $req): Response
+    {
+        return Response::json(['items' => SavedSearches::all(true)]);
+    }
+
+    public function saveSearch(Request $req): Response
+    {
+        $id = $req->param('id') !== null ? (int) $req->param('id') : null;
+        return Response::json(['item' => SavedSearches::save($req->all(), $id), 'items' => SavedSearches::all(true)]);
+    }
+
+    public function deleteSearch(Request $req): Response
+    {
+        SavedSearches::delete((int) $req->param('id'));
+        return Response::json(['ok' => true, 'items' => SavedSearches::all(true)]);
     }
 
     public function allowImages(Request $req): Response

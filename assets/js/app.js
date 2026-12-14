@@ -16,6 +16,8 @@ export const state = {
   query: '',
   queryScope: 'all',
   syncing: false,
+  searches: [],
+  tags: [],
   collapsed: JSON.parse(localStorage.getItem('mmc.collapsed') || '{}'),
 };
 
@@ -76,6 +78,8 @@ export function isDark() {
 export function applyCounts(data) {
   if (data.accounts) state.accounts = data.accounts;
   if (data.unified) state.unified = data.unified;
+  if (data.searches) state.searches = data.searches;
+  if (data.tags) state.tags = data.tags;
   if (ui.sidebar) renderSidebar();
   const n = state.unified.inbox_unread;
   document.title = (n > 0 ? `(${n}) ` : '') + 'MultiMailClient';
@@ -140,6 +144,17 @@ export function renderSidebar() {
       navItem(u.scheduled ? `Entwürfe · ${u.scheduled} geplant` : 'Entwürfe', 'file', '#/drafts', u.drafts + (u.scheduled || 0), { muted: true }),
       navItem('KI-Freigaben', 'bot', '#/approvals', u.pending, { highlight: true })),
   ];
+
+  if (state.searches.length || state.tags.length) {
+    const key = 'searches';
+    const collapsed = !!state.collapsed[key];
+    nodes.push(h('div', { class: 'side-section' },
+      h('button', { class: 'side-section-head', onclick: () => toggleCollapsed(key) },
+        h('span', { class: 'acc-toggle' + (collapsed ? ' collapsed' : '') }, icon('chevron', 14)), 'Suchen & Schlagworte'),
+      collapsed ? null : h('div', null,
+        state.searches.map((s) => navItem(s.name, 'bookmark', '#/s/' + s.id, s.unread || 0)),
+        state.tags.map((t) => navItem(t.label, 'tag', '#/t/' + encodeURIComponent(t.keyword), 0, { dot: t.color })))));
+  }
 
   if (!state.accounts.length) {
     nodes.push(h('div', { class: 'side-empty' }, h('p', null, 'Noch kein Konto eingerichtet.'),
@@ -225,6 +240,8 @@ export function route() {
   else if (parts[0] === 'f' && parts[1]) { r.view = 'folder:' + Number(parts[1]); r.folderId = Number(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 'drafts' || parts[0] === 'approvals') { r.name = parts[0]; }
   else if (parts[0] === 'settings') { r.name = 'settings'; r.tab = parts[1] || 'accounts'; r.sub = parts[2] || null; }
+  else if (parts[0] === 's' && parts[1]) { r.view = 'search:' + Number(parts[1]); r.searchId = Number(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
+  else if (parts[0] === 't' && parts[1]) { r.view = 'tag:' + decodeURIComponent(parts[1]); r.tag = decodeURIComponent(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 'calendar') { r.name = 'calendar'; r.sub = parts[1] || null; }
 
   const prev = state.route;
@@ -250,6 +267,14 @@ export function route() {
   const listChanged = prev.view !== r.view || prev.name !== r.name || !ui.listPane.querySelector('.msg-list');
   if (listChanged) {
     state.query = '';
+    if (r.searchId) {
+      const s = state.searches.find((x) => x.id === r.searchId);
+      state.query = s ? s.query : '';
+      state.queryScope = 'all';
+    } else if (r.tag) {
+      state.query = 'tag:' + r.tag;
+      state.queryScope = 'all';
+    }
     renderList(ui.listPane);
     loadList(true);
     if (r.folderId) syncNow({ folder_id: r.folderId, quiet: true });
@@ -263,7 +288,7 @@ export function route() {
 
 export function viewHref(messageId) {
   const r = state.route;
-  const base = r.folderId ? '#/f/' + r.folderId : '#/v/' + r.view;
+  const base = r.folderId ? '#/f/' + r.folderId : r.searchId ? '#/s/' + r.searchId : r.tag ? '#/t/' + encodeURIComponent(r.tag) : '#/v/' + r.view;
   return messageId ? base + '/' + messageId : base;
 }
 
@@ -274,6 +299,8 @@ export function viewTitle() {
     const a = f ? accountById(f.account_id) : null;
     return { title: f ? f.label : 'Ordner', sub: a ? a.name : '' };
   }
+  if (r.searchId) return { title: state.searches.find((x) => x.id === r.searchId)?.name || 'Gespeicherte Suche', sub: 'Gespeicherte Suche' };
+  if (r.tag) return { title: state.tags.find((x) => x.keyword === r.tag)?.label || r.tag, sub: 'Schlagwort' };
   const titles = { inbox: 'Alle Posteingänge', unread: 'Ungelesen', flagged: 'Markiert', snoozed: 'Zurückgestellt', newsletters: 'Newsletter', sent: 'Gesendet', all: 'Alle Nachrichten' };
   return { title: titles[r.view] || 'Nachrichten', sub: '' };
 }
@@ -336,12 +363,20 @@ function startSyncLoop() {
 }
 
 // ---------------------------------------------------------------- Tastenkürzel
+let gPrefix = 0;
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.body.classList.contains('lb-open')) return;
   const t = e.target;
   if (t.closest && (t.closest('input, textarea, select, [contenteditable="true"], .ql-editor, .modal, .compose'))) return;
   const r = state.route;
+  // Zweitasten-Kürzel: g k = Kalender, g i = Posteingang
+  if (gPrefix && Date.now() - gPrefix < 1000) {
+    gPrefix = 0;
+    if (e.key === 'k') { e.preventDefault(); location.hash = '#/calendar'; return; }
+    if (e.key === 'i') { e.preventDefault(); location.hash = '#/v/inbox'; return; }
+  }
+  if (e.key === 'g') { gPrefix = Date.now(); return; }
   switch (e.key) {
     case 'c': e.preventDefault(); openCompose({}); break;
     case '/': e.preventDefault(); ui.listPane.querySelector('.search input')?.focus(); break;
@@ -356,6 +391,7 @@ function onKey(e) {
     case 'u': if (r.messageId) { e.preventDefault(); currentMessageAction('unread'); } break;
     case 'b': if (r.messageId) { e.preventDefault(); currentMessageAction('snooze'); } break;
     case 'p': if (r.messageId) { e.preventDefault(); currentMessageAction('print'); } break;
+    case 't': if (r.messageId) { e.preventDefault(); currentMessageAction('tag'); } break;
     case 'Escape': if (r.messageId) { location.hash = viewHref(null); } break;
     case 'd': e.preventDefault(); toggleDensity(); break;
     case '?': e.preventDefault(); showShortcuts(); break;
@@ -366,9 +402,9 @@ function onKey(e) {
 function showShortcuts() {
   import('./lib.js').then(({ modal }) => {
     const groups = [
-      ['Allgemein', [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['d', 'Kompakte Ansicht umschalten'], ['?', 'Diese Hilfe']]],
+      ['Allgemein', [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['g k', 'Kalender'], ['g i', 'Posteingang'], ['d', 'Kompakte Ansicht umschalten'], ['?', 'Diese Hilfe']]],
       ['Liste und Lesen', [['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'], ['f', 'Weiterleiten'],
-        ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['b', 'Zurückstellen'], ['p', 'Drucken / PDF'], ['Esc', 'Nachricht schließen'],
+        ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['b', 'Zurückstellen'], ['t', 'Schlagwort'], ['p', 'Drucken / PDF'], ['Esc', 'Nachricht schließen'],
         ['Umschalt + Klick', 'Mehrere auswählen']]],
       ['Beim Schreiben', [['Strg + Enter', 'Senden'], ['#kürzel + Tab', 'Textbaustein einfügen'], ['Esc', 'Schließen (Entwurf bleibt)']]],
     ];

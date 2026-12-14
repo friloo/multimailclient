@@ -293,7 +293,7 @@ export function popupMenu(anchor, items) {
   document.querySelectorAll('.popup-menu').forEach((m) => m.remove());
   const menu = h('div', { class: 'popup-menu', role: 'menu' }, items.filter(Boolean).map((it) => it === '-' ? h('hr') : it.note ? h('div', { class: 'popup-note' }, it.note) :
     h('button', { class: 'popup-item' + (it.danger ? ' danger' : ''), role: 'menuitem', onclick: () => { menu.remove(); it.onclick(); } },
-      it.icon ? icon(it.icon, 16) : null, h('span', null, it.label))));
+      it.color ? h('span', { class: 'acc-dot', style: { background: it.color } }) : it.icon ? icon(it.icon, 16) : null, h('span', null, it.label))));
   document.body.append(menu);
   const r = anchor.getBoundingClientRect();
   const mw = Math.max(200, menu.offsetWidth);

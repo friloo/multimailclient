@@ -855,3 +855,29 @@ body.lb-open { overflow: hidden; }
   .cal-form-times { grid-template-columns: 1fr; }
   .cal-hidden-toggle { margin-left: 0; }
 }
+
+/* ---------------------------------------------------------------- Schlagworte, Suchen, Warnungen */
+.tag-pills { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; margin-right: 4px; }
+.subject .tag-pills { margin-left: 8px; font-size: 13px; font-weight: 500; }
+.tag-pill { display: inline-flex; align-items: center; gap: 2px; font-size: .72em; font-weight: 600; line-height: 1.5; padding: 0 7px; border-radius: 999px;
+  color: var(--tag); background: color-mix(in srgb, var(--tag) 16%, transparent); border: 1px solid color-mix(in srgb, var(--tag) 35%, transparent); white-space: nowrap; }
+.tag-pill button { border: 0; background: none; color: inherit; cursor: pointer; padding: 0 0 0 2px; font: inherit; opacity: .7; }
+.tag-pill button:hover { opacity: 1; }
+.msg-item .row2 .tag-pills { flex: none; max-width: 45%; overflow: hidden; flex-wrap: nowrap; }
+.search .save-search { flex: none; }
+.side-section { margin-top: 6px; }
+.side-section-head { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; color: var(--muted); font: inherit; font-size: .78em; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 8px 12px 4px; cursor: pointer; text-align: left; }
+.banner.phish { align-items: flex-start; }
+.banner.phish > .icon { flex: none; margin-top: 2px; }
+.phish-body { flex: 1; min-width: 200px; }
+.phish-body ul { margin: 4px 0 0; padding-left: 18px; }
+.phish-body li { margin: 2px 0; }
+.banner-news.phish { color: var(--text); }
+.popup-item .acc-dot { margin: 0 3px; }
+.tag-admin { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.tag-admin-row { display: flex; align-items: center; gap: 8px; }
+.tag-admin-row input[type="text"] { flex: 1; min-width: 0; }
+.tag-admin-row input[type="color"] { width: 40px; height: 34px; flex: none; }
+.tag-admin-row code { flex: none; }
+.search-row > input:first-of-type { max-width: 220px; }
+@media (max-width: 600px) { .tag-admin-row code { display: none; } .search-row { flex-wrap: wrap; } .search-row > input:first-of-type { max-width: none; } }

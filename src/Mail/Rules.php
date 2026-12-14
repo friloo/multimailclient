@@ -318,4 +318,48 @@ final class Rules
         $sql .= ' ORDER BY m.received_at DESC LIMIT ' . max(1, $limit);
         return self::apply(array_map('intval', array_column($db->all($sql, $params), 'id')));
     }
+
+    /**
+     * Absender blockieren: Regel „Absender endet auf …“ → Spam (als gelesen), und vorhandene Post
+     * dieses Absenders aus allen Posteingängen gleich mit verschieben.
+     * @return array{rule_id: int, moved: int, created: bool}
+     */
+    public static function blockSender(string $email, string $scope): array
+    {
+        $email = strtolower(trim($email));
+        $at = strrpos($email, '@');
+        if ($at === false || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new \InvalidArgumentException('Ungültige Adresse.');
+        }
+        $domain = substr($email, $at + 1);
+        if ($scope === 'domain' && isset(array_flip(array_map(static fn ($a) => substr((string) strrchr($a, '@'), 1), array_keys(Sync::ownAddresses())))[$domain])) {
+            throw new \InvalidArgumentException('Die eigene Domain lässt sich nicht blockieren.');
+        }
+        $value = $scope === 'domain' ? '@' . $domain : $email;
+        $db = Database::get();
+        $existing = null;
+        foreach (self::all() as $r) {
+            $c = $r['conditions'];
+            if (count($c) === 1 && $c[0]['field'] === 'from' && $c[0]['op'] === 'ends_with' && strtolower($c[0]['value']) === $value && ($r['actions']['move'] ?? null) === 'role:junk') {
+                $existing = $r['id'];
+            }
+        }
+        $created = false;
+        if ($existing === null) {
+            $existing = self::save(null, [
+                'name' => 'Blockiert: ' . $value,
+                'conditions' => [['field' => 'from', 'op' => 'ends_with', 'value' => $value]],
+                'actions' => ['move' => 'role:junk', 'mark_read' => true],
+                'match_all' => true,
+            ]);
+            $created = true;
+        }
+        $where = $scope === 'domain' ? 'm.from_email LIKE :v' : 'm.from_email = :v';
+        $ids = array_map('intval', array_column($db->all(
+            "SELECT m.id FROM #__messages m JOIN #__folders f ON f.id = m.folder_id WHERE f.role = 'inbox' AND {$where} LIMIT 2000",
+            ['v' => $scope === 'domain' ? '%@' . $domain : $email]
+        ), 'id'));
+        $stats = $ids ? self::apply($ids) : ['moved' => 0];
+        return ['rule_id' => (int) $existing, 'moved' => (int) $stats['moved'], 'created' => $created];
+    }
 }

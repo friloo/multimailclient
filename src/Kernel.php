@@ -142,6 +142,15 @@ final class Kernel
         $r->post('/api/messages/action', [$mail, 'action']);
         $r->post('/api/messages/{id:\d+}/unsubscribe', [$mail, 'unsubscribe']);
         $r->post('/api/senders/allow-images', [$mail, 'allowImages']);
+        $r->post('/api/senders/block', [$mail, 'blockSender']);
+        $r->get('/api/tags', [$mail, 'tags']);
+        $r->post('/api/tags', [$mail, 'saveTag']);
+        $r->post('/api/tags/{id:\d+}', [$mail, 'saveTag']);
+        $r->post('/api/tags/{id:\d+}/delete', [$mail, 'deleteTag']);
+        $r->get('/api/searches', [$mail, 'searches']);
+        $r->post('/api/searches', [$mail, 'saveSearch']);
+        $r->post('/api/searches/{id:\d+}', [$mail, 'saveSearch']);
+        $r->post('/api/searches/{id:\d+}/delete', [$mail, 'deleteSearch']);
         $r->get('/api/addresses', [$mail, 'addresses']);
         $r->post('/api/folders', [$mail, 'createFolder']);
         $r->post('/api/folders/{id:\d+}/delete', [$mail, 'deleteFolder']);

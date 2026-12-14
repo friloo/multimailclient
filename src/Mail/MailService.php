@@ -71,6 +71,36 @@ final class MailService
     }
 
     /** Alle IDs einer Ansicht/Suche (für Massenaktionen), höchstens 5000. */
+    /** Anzahl Treffer einer Ansicht/Suche (für gespeicherte Suchen). */
+    public function countMatching(string $view, string $query): int
+    {
+        [$where, $params] = $this->viewFilter($view, null);
+        [$qw, $qp] = self::searchFilter($query);
+        return (int) $this->db->value("SELECT COUNT(*) FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE {$where} AND {$qw}", $params + $qp);
+    }
+
+    /** IMAP-Schlagwort setzen/entfernen. */
+    public function setKeyword(array $ids, string $keyword, bool $on): int
+    {
+        $n = 0;
+        foreach ($this->grouped($ids) as $g) {
+            $imap = $this->imap($g['folder']['account_id']);
+            $imap->select($g['folder']['path'], false);
+            $uids = array_map(static fn ($m) => (int) $m['uid'], $g['msgs']);
+            $imap->uidStore(ImapClient::uidSet($uids), ($on ? '+' : '-') . 'FLAGS.SILENT', [$keyword]);
+            foreach ($g['msgs'] as $m) {
+                $kw = array_filter(explode(' ', trim((string) ($m['keywords'] ?? ''))));
+                $kw = $on ? array_values(array_unique([...$kw, $keyword])) : array_values(array_diff($kw, [$keyword]));
+                $val = $kw ? ' ' . implode(' ', $kw) . ' ' : '';
+                if (strlen($val) <= 500) {
+                    $this->db->update('messages', ['keywords' => $val], 'id = :id', ['id' => (int) $m['id']]);
+                    $n++;
+                }
+            }
+        }
+        return $n;
+    }
+
     public function ids(string $view, string $query = '', ?int $accountId = null): array
     {
         [$where, $params] = $this->viewFilter($view, $accountId);
@@ -176,7 +206,12 @@ final class MailService
                     break;
                 case 'has':
                 case 'hat':
-                    $parts[] = 'm.has_attachments = 1';
+                    $parts[] = in_array(strtolower($term), ['termin', 'einladung', 'calendar', 'invite'], true) ? 'm.has_calendar = 1' : 'm.has_attachments = 1';
+                    break;
+                case 'tag':
+                case 'schlagwort':
+                    $parts[] = "m.keywords LIKE :{$k}";
+                    $params[$k] = '% ' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], Tags::keywordFor($term) ?: strtolower($term)) . ' %';
                     break;
                 default:
                     $parts[] = "(m.subject LIKE :{$k} OR m.from_name LIKE :{$k}b OR m.from_email LIKE :{$k}c OR m.snippet LIKE :{$k}d OR m.to_list LIKE :{$k}e)";
@@ -213,7 +248,19 @@ final class MailService
             'snoozed_until' => !empty($r['snoozed_until']) && $r['snoozed_until'] > gmdate('Y-m-d H:i:s') ? self::iso($r['snoozed_until']) : null,
             'resurfaced' => !empty($r['resurfaced_at']),
             'thread_count' => isset($r['thread_count']) ? (int) $r['thread_count'] : 0,
+            'keywords' => array_values(array_filter(explode(' ', trim((string) ($r['keywords'] ?? ''))))),
+            'has_calendar' => (bool) ($r['has_calendar'] ?? false),
         ];
+    }
+
+    private static function safely(callable $fn, mixed $fallback): mixed
+    {
+        try {
+            return $fn();
+        } catch (\Throwable $e) {
+            Log::warning($e->getMessage());
+            return $fallback;
+        }
     }
 
     public static function iso(?string $dt): ?string
@@ -332,6 +379,8 @@ final class MailService
             'snooze_no_reply' => (bool) ($msg['snooze_no_reply'] ?? false),
             'thread' => count($thread = Threads::messages($msg)) > 1 ? $thread : [],
             'calendar' => $calendar,
+            'keywords' => array_values(array_filter(explode(' ', trim((string) ($msg['keywords'] ?? ''))))),
+            'warnings' => self::safely(static fn () => Phishing::analyze($p, $msg), []),
         ];
     }
 
@@ -361,7 +410,7 @@ final class MailService
             return [];
         }
         [$in, $params] = $this->db->in($ids, 'id');
-        $rows = $this->db->all("SELECT m.id, m.uid, m.account_id, m.folder_id, f.path, f.role FROM #__messages m JOIN #__folders f ON f.id = m.folder_id WHERE m.id IN {$in}", $params);
+        $rows = $this->db->all("SELECT m.id, m.uid, m.account_id, m.folder_id, m.keywords, f.path, f.role FROM #__messages m JOIN #__folders f ON f.id = m.folder_id WHERE m.id IN {$in}", $params);
         $g = [];
         foreach ($rows as $r) {
             $g[(int) $r['folder_id']]['folder'] = ['id' => (int) $r['folder_id'], 'path' => $r['path'], 'role' => $r['role'], 'account_id' => (int) $r['account_id']];
@@ -440,6 +489,10 @@ final class MailService
             $target = Folders::byRole($accountId, $role);
             if ($target === null && $role === 'archive') {
                 $target = $this->createFolder($accountId, 'Archive', 'archive');
+            }
+            if ($target === null && $role === 'junk') {
+                // Manche Postfächer haben keinen Spam-Ordner – fürs Blockieren und „Als Spam“ einen anlegen
+                $target = $this->createFolder($accountId, 'Junk', 'junk');
             }
             if ($target === null) {
                 $labels = ['junk' => 'Spam', 'trash' => 'Papierkorb', 'inbox' => 'Posteingang'];

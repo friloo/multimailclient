@@ -16,7 +16,7 @@ let current = null;
 // ---------------------------------------------------------------- Liste
 export function renderList(pane) {
   const { title, sub } = viewTitle();
-  const search = h('input', { type: 'search', placeholder: 'Suchen …  (from:, is:unread, has:attachment)', value: state.query, 'aria-label': 'Suchen' });
+  const search = h('input', { type: 'search', placeholder: 'Suchen …  (von:, ist:ungelesen, hat:anhang, tag:)', value: state.query, 'aria-label': 'Suchen' });
   const onSearch = debounce(() => { state.query = search.value.trim(); loadList(true); }, 350);
   search.addEventListener('input', onSearch);
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; state.query = ''; loadList(true); search.blur(); } });
@@ -38,14 +38,46 @@ export function renderList(pane) {
       h('div', { class: 'pane-title' }, h('h1', null, title), sub ? h('small', null, sub) : null),
       (() => { const b = h('button', { class: 'icon-btn density-btn', onclick: () => toggleDensity() }); drawDensityBtn(b); return b; })(),
       h('button', { class: 'icon-btn sync-btn', title: 'Abrufen', onclick: () => syncNow(state.route.folderId ? { folder_id: state.route.folderId, force: true } : { force: true }) }, icon('refresh'))),
-    h('div', { class: 'search' }, icon('search', 16), search, scope),
+    h('div', { class: 'search' }, icon('search', 16), search, scope,
+      h('button', { class: 'icon-btn small save-search', title: 'Suche speichern (erscheint in der Seitenleiste)', onclick: (e) => saveSearchMenu(e.currentTarget, search.value.trim()) }, icon('bookmark', 16))),
     ui.bulkbar,
     ui.msgList);
 }
 
+/** Gespeicherte Suchen und Schlagworte durchsuchen alle Ordner. */
+const baseView = (v) => (/^(search|tag):/.test(v) ? 'all' : v);
+
+async function saveSearchMenu(anchor, q) {
+  const r = state.route;
+  const saved = r.searchId ? state.searches.find((x) => x.id === r.searchId) : null;
+  const save = async (id, body) => {
+    try {
+      const res = await post(id ? '/api/searches/' + id : '/api/searches', body);
+      applyCounts({ searches: res.items });
+      toast('Suche gespeichert.', 'success');
+      if (!id) location.hash = '#/s/' + res.item.id;
+    } catch (e) { errorToast(e); }
+  };
+  const create = async () => {
+    if (!q) { toast('Bitte zuerst einen Suchbegriff eingeben.', 'info'); return; }
+    const name = await promptDialog('Suche speichern', 'Name in der Seitenleiste', q.slice(0, 40));
+    if (name) save(null, { name, query: q });
+  };
+  if (!saved) { create(); return; }
+  popupMenu(anchor, [
+    { note: `Gespeicherte Suche „${saved.name}“` },
+    q && q !== saved.query ? { label: 'Mit aktueller Suche überschreiben', icon: 'check', onclick: () => save(saved.id, { name: saved.name, query: q }) } : null,
+    { label: 'Umbenennen …', icon: 'pen', onclick: async () => { const name = await promptDialog('Umbenennen', 'Name', saved.name); if (name) save(saved.id, { name, query: saved.query }); } },
+    { label: 'Als neue Suche speichern …', icon: 'plus', onclick: create },
+    { label: 'Löschen', icon: 'trash', danger: true, onclick: async () => {
+      try { applyCounts({ searches: (await post(`/api/searches/${saved.id}/delete`)).items }); location.hash = '#/v/inbox'; } catch (e) { errorToast(e); }
+    } },
+  ]);
+}
+
 export async function loadList(reset, silent = false) {
   const r = state.route;
-  let view = r.view;
+  let view = baseView(r.view);
   if (state.query && state.queryScope === 'all') view = 'all';
   const key = view + '|' + state.query;
   if (reset) {
@@ -78,7 +110,7 @@ async function loadMore() {
   if (list.loading || list.offset >= list.total) return;
   list.loading = true;
   try {
-    let view = state.route.view;
+    let view = baseView(state.route.view);
     if (state.query && state.queryScope === 'all') view = 'all';
     const params = new URLSearchParams({ view, q: state.query, limit: String(state.settings.page_size || 50), offset: String(list.offset) });
     const data = await api('/api/messages?' + params);
@@ -179,7 +211,9 @@ function itemEl(m) {
     h('div', { class: 'row2' },
       m.resurfaced ? h('span', { class: 'resurfaced', title: sentView || m.folder_role === 'sent' ? 'Erinnerung: bisher keine Antwort' : 'Wieder vorgelegt' }, icon('bell', 12), sentView || m.folder_role === 'sent' ? 'Keine Antwort' : 'Wieder da') : null,
       m.answered ? h('span', { class: 'answered', title: 'Beantwortet' }, icon('reply', 14)) : null,
+      tagPills(m.keywords),
       h('span', { class: 'subject' }, m.subject || '(kein Betreff)'),
+      m.has_calendar ? h('span', { class: 'clip', title: 'Termin' }, icon('calendar', 14)) : null,
       m.has_attachments ? h('span', { class: 'clip', title: 'Anhang' }, icon('paperclip', 14)) : null,
       star),
     h('div', { class: 'row3' }, m.snippet || ' ')));
@@ -224,8 +258,15 @@ function updateBulkbar() {
     snoozed ? btn('inbox', 'Zurückstellen aufheben', 'unsnooze')
       : h('button', { class: 'icon-btn', title: 'Zurückstellen', onclick: (e) => snoozeMenu(e.currentTarget, (until, noReply) => run('snooze', { until, no_reply: noReply })) }, icon('clock')),
     list.allMatching ? null : h('button', { class: 'icon-btn', title: 'Verschieben', onclick: () => moveDialog(ids) }, icon('folderMove')),
+    list.allMatching ? null : h('button', { class: 'icon-btn', title: 'Schlagwort', onclick: (e) => tagMenu(e.currentTarget, ids, commonKeywords(ids)) }, icon('tag')),
     btn('trash', 'Löschen', 'delete'),
     h('button', { class: 'icon-btn', title: 'Auswahl aufheben', onclick: () => { list.selected.clear(); list.allMatching = false; drawItems(); } }, icon('close')));
+}
+
+function commonKeywords(ids) {
+  const sel = list.items.filter((m) => ids.includes(m.id));
+  if (!sel.length) return [];
+  return (sel[0].keywords || []).filter((k) => sel.every((m) => (m.keywords || []).includes(k)));
 }
 
 /** Massenaktion über alle Treffer der Ansicht/Suche (auch nicht geladene). */
@@ -233,7 +274,7 @@ async function bulkAll(action, extra = {}) {
   const n = list.total;
   const verbs = { delete: 'in den Papierkorb legen', archive: 'archivieren', read: 'als gelesen markieren', unread: 'als ungelesen markieren', flag: 'markieren', snooze: 'zurückstellen', unsnooze: 'wieder in den Posteingang holen' };
   if (!(await confirmDialog(`Alle ${n} Nachrichten?`, `Wirklich alle ${n} ${state.query ? 'Treffer' : 'Nachrichten dieser Ansicht'} ${verbs[action] || 'bearbeiten'}?`, { okLabel: 'Ja, alle', danger: action === 'delete' }))) return;
-  let view = state.route.view;
+  let view = baseView(state.route.view);
   if (state.query && state.queryScope === 'all') view = 'all';
   try {
     const res = await post('/api/messages/action', { select: { view, q: state.query }, action, ...extra });
@@ -293,7 +334,9 @@ export async function doAction(ids, action, extra = {}) {
     if (openId && ids.includes(openId)) location.hash = viewHref(next && !isNarrow() ? next.id : null);
   } else {
     const patch = { read: { seen: true }, unread: { seen: false }, flag: { flagged: true }, unflag: { flagged: false } }[action] || {};
-    for (const m of list.items) if (ids.includes(m.id)) Object.assign(m, patch);
+    const kw = (arr) => (action === 'tag' ? [...new Set([...(arr || []), extra.tag])] : (arr || []).filter((k) => k !== extra.tag));
+    for (const m of list.items) if (ids.includes(m.id)) { Object.assign(m, patch); if (action === 'tag' || action === 'untag') m.keywords = kw(m.keywords); }
+    if ((action === 'tag' || action === 'untag') && current && ids.includes(current.id)) current.keywords = kw(current.keywords);
     ids.forEach((id) => {
       const el = ui.msgList?.querySelector(`.msg-item[data-id="${id}"]`);
       const m = list.items.find((x) => x.id === id);
@@ -323,6 +366,7 @@ export function currentMessageAction(action, anchor = null) {
   if (!current) return;
   if (action === 'snooze') return snoozeMenu(anchor || ui.reader.querySelector('.snooze-btn') || ui.reader, (until, noReply) => doAction([current.id], 'snooze', { until, no_reply: noReply }));
   if (action === 'print') return printMessage(current.id);
+  if (action === 'tag') return tagMenu(anchor || ui.reader.querySelector('.tag-btn') || ui.reader.querySelector('.reader-toolbar') || ui.reader, [current.id], current.keywords || []);
   if (action === 'toggleFlag') return doAction([current.id], current.flagged ? 'unflag' : 'flag');
   if (action === 'unread') { doAction([current.id], 'unread'); location.hash = viewHref(null); return; }
   return doAction([current.id], action);
@@ -399,6 +443,7 @@ function renderReader() {
     d.snoozed_until ? tb('inbox', 'Zurückstellen aufheben', () => doAction([d.id], 'unsnooze'), 'snooze-btn')
       : h('button', { class: 'icon-btn snooze-btn', title: 'Zurückstellen (b)', 'aria-label': 'Zurückstellen', onclick: (e) => currentMessageAction('snooze', e.currentTarget) }, icon('clock')),
     tb('star', d.flagged ? 'Markierung entfernen (s)' : 'Markieren (s)', () => doAction([d.id], d.flagged ? 'unflag' : 'flag'), d.flagged ? 'on star-btn' : 'star-btn'),
+    h('button', { class: 'icon-btn tag-btn hide-xs', title: 'Schlagwort (t)', 'aria-label': 'Schlagwort', onclick: (e) => tagMenu(e.currentTarget, [d.id], d.keywords || []) }, icon('tag')),
     h('div', { class: 'spacer' }),
     h('button', { class: 'icon-btn', title: 'Weitere Aktionen', onclick: (e) => popupMenu(e.currentTarget, [
       { label: 'Als ungelesen markieren', icon: 'mail', onclick: () => currentMessageAction('unread') },
@@ -409,6 +454,8 @@ function renderReader() {
         actions: { move: d.folder_role === 'inbox' ? null : 'folder:' + d.folder_id, mark_read: false, flag: false },
       }, () => toast('Die Regel gilt ab jetzt für neue Nachrichten. Unter Einstellungen → Regeln lässt sie sich auch auf vorhandene anwenden.', 'info', 6000)) } : null,
       isJunk ? { label: 'Kein Spam', icon: 'inbox', onclick: () => doAction([d.id], 'notspam') } : { label: 'Als Spam verschieben', icon: 'alert', onclick: () => doAction([d.id], 'spam') },
+      d.from.email && !isJunk ? { label: 'Absender blockieren …', icon: 'ban', onclick: () => blockSender(d) } : null,
+      { label: 'Schlagwort …', icon: 'tag', onclick: () => tagMenu(document.querySelector('.reader-toolbar .tag-btn') || document.querySelector('.reader-toolbar .spacer'), [d.id], d.keywords || []) },
       '-',
       { label: 'Drucken / als PDF speichern', icon: 'printer', onclick: () => printMessage(d.id) },
       { label: 'Quelltext anzeigen', icon: 'code', onclick: () => window.open(`${BASE}/message/${d.id}/source?view=1`, '_blank', 'noopener') },
@@ -434,6 +481,16 @@ function renderReader() {
   if (cached?.replies) aiBox.append(suggestCard(d, cached.replies, aiBox, cached.hint));
 
   const banners = [];
+  if (d.warnings?.length) {
+    const danger = d.warnings.some((w) => w.level === 'danger');
+    banners.push(h('div', { class: 'banner banner-column phish ' + (danger ? 'banner-error' : 'banner-news') }, icon('shield', 18),
+      h('div', { class: 'phish-body' },
+        h('strong', null, danger ? 'Vorsicht – möglicherweise Betrug (Phishing)' : 'Bitte genau prüfen'),
+        h('ul', null, d.warnings.map((w) => h('li', null, h('b', null, w.title + ': '), w.text)))),
+      !isJunk ? h('div', { class: 'banner-actions' },
+        h('button', { class: 'btn btn-small', onclick: () => doAction([d.id], 'spam') }, 'Als Spam verschieben'),
+        h('button', { class: 'btn btn-small', onclick: () => blockSender(d) }, 'Absender blockieren')) : null));
+  }
   if (d.snoozed_until) {
     banners.push(h('div', { class: 'banner' }, icon('clock', 18),
       h('span', null, `Zurückgestellt bis ${formatWhen(d.snoozed_until)}${d.snooze_no_reply ? ' – nur falls bis dahin keine Antwort kommt' : ''}.`),
@@ -468,7 +525,7 @@ function renderReader() {
   mount(ui.reader,
     toolbar,
     h('div', { class: 'reader-scroll' },
-      h('h1', { class: 'subject' }, d.subject || '(kein Betreff)'),
+      h('h1', { class: 'subject' }, d.subject || '(kein Betreff)', tagPills(d.keywords, (kw) => doAction([d.id], 'untag', { tag: kw }))),
       h('div', { class: 'meta' },
         avatarEl(d.from.email, d.from.name || d.from.email, d.from.email, 'big'),
         h('div', { class: 'meta-main' },
@@ -519,6 +576,60 @@ function inviteCards(d) {
         h('a', { class: 'btn btn-small', href: '#/calendar/' + day }, icon('calendar', 15), 'Im Kalender zeigen'),
         h('button', { class: 'btn btn-small', onclick: () => showEvent(occ(e), { onChange: () => openMessage(d.id) }) }, 'Details')));
     return card;
+  });
+}
+
+/** Farbige Schlagworte (nur die in den Einstellungen angelegten). */
+function tagPills(keywords, onRemove = null) {
+  if (!keywords?.length || !state.tags?.length) return null;
+  const tags = state.tags.filter((t) => keywords.includes(t.keyword));
+  if (!tags.length) return null;
+  return h('span', { class: 'tag-pills' }, tags.map((t) => h('span', { class: 'tag-pill', style: { '--tag': t.color }, title: t.label },
+    t.label, onRemove ? h('button', { title: 'Schlagwort entfernen', onclick: (e) => { e.stopPropagation(); onRemove(t.keyword); } }, '×') : null)));
+}
+
+/** Schlagworte setzen/entfernen – mit „Neues Schlagwort …“. */
+export function tagMenu(anchor, ids, current = []) {
+  const items = (state.tags || []).map((t) => {
+    const on = current.includes(t.keyword);
+    return { label: (on ? '✓ ' : '') + t.label, icon: 'tag', color: t.color, onclick: () => doAction(ids, on ? 'untag' : 'tag', { tag: t.keyword }) };
+  });
+  if (!items.length) items.push({ note: 'Noch keine Schlagworte.' });
+  items.push('-', { label: 'Neues Schlagwort …', icon: 'plus', onclick: async () => {
+    const label = await promptDialog('Neues Schlagwort', 'Name (z. B. „Rechnung“, „Wichtig“, „Projekt X“)');
+    if (!label) return;
+    try {
+      const r = await post('/api/tags', { label });
+      applyCounts({ tags: r.items });
+      await doAction(ids, 'tag', { tag: r.item.keyword });
+    } catch (e) { errorToast(e); }
+  } });
+  popupMenu(anchor, items);
+}
+
+/** Absender oder ganze Domain blockieren: künftig in den Spam-Ordner, vorhandene Post gleich mit. */
+function blockSender(d) {
+  const email = d.from.email.toLowerCase();
+  const domain = email.split('@')[1];
+  const scope = h('select', null,
+    h('option', { value: 'address' }, 'Nur diese Adresse: ' + email),
+    h('option', { value: 'domain' }, 'Alle Adressen von @' + domain));
+  modal('Absender blockieren', h('div', { class: 'form' },
+    h('p', null, 'Nachrichten dieses Absenders landen künftig automatisch im Spam-Ordner (als gelesen). Vorhandene Nachrichten in den Posteingängen werden gleich mit verschoben.'),
+    h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Blockieren'), scope),
+    h('p', { class: 'hint' }, 'Rückgängig machen: Einstellungen → Regeln, Regel „Blockiert: …“ löschen.')), {
+    actions: [
+      { label: 'Abbrechen' },
+      { label: 'Blockieren', danger: true, onclick: async () => {
+        try {
+          const r = await post('/api/senders/block', { email, scope: scope.value });
+          applyCounts(r);
+          toast(r.moved ? `Blockiert – ${r.moved} Nachricht(en) in den Spam verschoben.` : 'Absender blockiert.', 'success');
+          loadList(false, true);
+          if (r.moved && state.route.messageId === d.id) location.hash = viewHref(null);
+        } catch (e) { errorToast(e); return false; }
+      } },
+    ],
   });
 }
 
