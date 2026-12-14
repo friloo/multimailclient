@@ -6,6 +6,7 @@ namespace App\Mail;
 use App\Core\Database;
 use App\Core\Log;
 use App\Core\Paths;
+use App\Mail\Imap\BodyStructure;
 use App\Mail\Imap\ImapClient;
 use App\Mail\Mime\AddressParser;
 use App\Mail\Mime\HeaderDecoder;
@@ -229,6 +230,11 @@ final class Sync
             $count++;
             if ($newId > 0) {
                 $this->touchContacts($folder, $row);
+                try {
+                    $this->indexAttachments($newId, $f['BODYSTRUCTURE'] ?? null);
+                } catch (\Throwable $e) {
+                    Log::warning('Anhänge-Übersicht: ' . $e->getMessage());
+                }
             }
             // Filterregeln nur für wirklich neu eingegangene Post – nicht beim ersten Abgleich eines Kontos
             if ($newId > 0 && ($folder['role'] ?? null) === 'inbox' && (int) ($folder['last_uid'] ?? 0) > 0 && (int) $uid > (int) $folder['last_uid']) {
@@ -330,6 +336,8 @@ final class Sync
             'answered' => in_array('\\answered', $flags, true) ? 1 : 0,
             'is_draft' => in_array('\\draft', $flags, true) ? 1 : 0,
             'has_attachments' => self::hasAttachments($f['BODYSTRUCTURE'] ?? null) ? 1 : 0,
+            'has_calendar' => BodyStructure::hasCalendar($f['BODYSTRUCTURE'] ?? null) ? 1 : 0,
+            'keywords' => self::keywords($flags),
             'snippet' => mb_substr($snippet, 0, 400),
             'list_unsubscribe' => $listUnsub !== null ? mb_substr(mb_scrub($listUnsub, 'UTF-8'), 0, 5000) : null,
             'list_unsubscribe_post' => $get('list-unsubscribe-post') !== null ? mb_substr(mb_scrub((string) $get('list-unsubscribe-post'), 'UTF-8'), 0, 255) : null,
@@ -339,6 +347,37 @@ final class Sync
     }
 
     /** Adressliste als JSON – begrenzt (Massenmails) und UTF-8-sicher. */
+    /** IMAP-Schlagworte (ohne Systemmarken) als „ wort1 wort2 “ – die Leerzeichen erlauben LIKE '% wort %'. */
+    public static function keywords(array $flagsLower): string
+    {
+        $skip = ['$forwarded', '$mdnsent', '$junk', '$notjunk', 'junk', 'nonjunk', 'notjunk', '$phishing', '$submitpending', '$submitted', '$hasattachment', '$hasnoattachment', '$autojunk', '$autonotjunk', '$important'];
+        $kw = [];
+        foreach ($flagsLower as $f) {
+            $f = (string) $f;
+            if ($f === '' || $f[0] === '\\' || in_array($f, $skip, true) || !preg_match('/^[a-z0-9$_.\-]{1,60}$/', $f)) {
+                continue;
+            }
+            $kw[$f] = true;
+        }
+        if (!$kw) {
+            return '';
+        }
+        $out = ' ' . implode(' ', array_keys($kw)) . ' ';
+        return strlen($out) > 500 ? '' : $out;
+    }
+
+    /** Anhänge einer neuen Nachricht für die Übersicht vermerken. */
+    private function indexAttachments(int $messageId, mixed $bs): void
+    {
+        foreach (array_slice(BodyStructure::attachments($bs), 0, 50) as $a) {
+            $this->db->insert('attachments', [
+                'message_id' => $messageId, 'part' => $a['part'], 'filename' => $a['filename'],
+                'mime' => mb_substr($a['type'], 0, 255), 'size' => $a['size'],
+            ]);
+        }
+        $this->db->update('messages', ['att_indexed' => 1], 'id = :id', ['id' => $messageId]);
+    }
+
     private static function addrJson(string $header): string
     {
         $list = array_slice(AddressParser::parse($header), 0, 200);
@@ -389,7 +428,7 @@ final class Sync
         }
         $local = [];
         [$in, $params] = $this->db->in(array_keys($rows), 'u');
-        foreach ($this->db->all("SELECT id, uid, seen, flagged, answered FROM #__messages WHERE folder_id = :f AND uid IN {$in}", ['f' => $fid] + $params) as $r) {
+        foreach ($this->db->all("SELECT id, uid, seen, flagged, answered, keywords FROM #__messages WHERE folder_id = :f AND uid IN {$in}", ['f' => $fid] + $params) as $r) {
             $local[(int) $r['uid']] = $r;
         }
         foreach ($rows as $uid => $f) {
@@ -401,9 +440,10 @@ final class Sync
                 'seen' => in_array('\\seen', $flags, true) ? 1 : 0,
                 'flagged' => in_array('\\flagged', $flags, true) ? 1 : 0,
                 'answered' => in_array('\\answered', $flags, true) ? 1 : 0,
+                'keywords' => self::keywords($flags),
             ];
             $l = $local[$uid];
-            if ((int) $l['seen'] !== $new['seen'] || (int) $l['flagged'] !== $new['flagged'] || (int) $l['answered'] !== $new['answered']) {
+            if ((int) $l['seen'] !== $new['seen'] || (int) $l['flagged'] !== $new['flagged'] || (int) $l['answered'] !== $new['answered'] || (string) $l['keywords'] !== $new['keywords']) {
                 $this->db->update('messages', $new, 'id = :id', ['id' => (int) $l['id']]);
             }
         }

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Calendar\Calendar;
 use App\Ai\Claude;
 use App\App;
 use App\Core\Auth;
@@ -88,11 +89,19 @@ final class AppController
         $pending = (int) $db->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'pending_approval'");
         $drafts = (int) $db->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'draft'");
         $scheduled = (int) $db->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'scheduled'");
+        // Offene Einladungen, auf die noch nicht geantwortet wurde
+        $hiddenAcc = Calendar::hiddenAccounts();
+        $invites = (int) $db->value(
+            "SELECT COUNT(*) FROM #__events e JOIN #__accounts a ON a.id = e.account_id WHERE a.enabled = 1 AND e.source = 'invite' AND e.hidden = 0
+             AND e.status <> 'CANCELLED' AND e.my_partstat = 'NEEDS-ACTION' AND e.organizer_email <> '' AND (e.end_at > :now OR e.rrule <> '')"
+            . ($hiddenAcc ? ' AND e.account_id NOT IN (' . implode(',', array_map('intval', $hiddenAcc)) . ')' : ''),
+            ['now' => gmdate('Y-m-d H:i:s')]
+        );
         return [
             'accounts' => $accounts,
             'unified' => [
                 'inbox_unread' => $unifiedUnread, 'flagged' => $flagged, 'pending' => $pending, 'drafts' => $drafts,
-                'scheduled' => $scheduled, 'snoozed' => Snooze::count(),
+                'scheduled' => $scheduled, 'snoozed' => Snooze::count(), 'invites' => $invites,
             ],
         ];
     }
@@ -151,6 +160,11 @@ final class AppController
             'Verlauf nachtragen' => static function () use ($deadline) {
                 if (microtime(true) < $deadline) {
                     Threads::backfill(1000);
+                }
+            },
+            'Einladungen einlesen' => static function () use ($deadline) {
+                if (microtime(true) < $deadline) {
+                    Calendar::scan($deadline);
                 }
             },
             'Adressbuch füllen' => static function () use ($deadline) {

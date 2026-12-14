@@ -23,6 +23,8 @@ final class MessageBuilder
     public array $attachments = [];
     /** @var array<int, array{filename: string, mime: string, data: string, cid: string}> */
     public array $inline = [];
+    /** Kalenderteil für Einladungen/Antworten: ['method' => 'REQUEST'|'REPLY'|'CANCEL', 'ics' => string] */
+    public ?array $calendar = null;
     private ?string $messageId = null;
 
     public function messageId(): string
@@ -89,8 +91,20 @@ final class MessageBuilder
 
         $text = $this->text !== '' ? $this->text : ($this->html !== null ? HtmlToText::convert($this->html) : '');
         $body = $this->textPart('text/plain', $text);
-        if ($this->html !== null) {
-            $alt = $this->multipart('alternative', [$body, $this->textPart('text/html', $this->html)]);
+        $attachments = $this->attachments;
+        if ($this->html !== null || $this->calendar !== null) {
+            $altParts = [$body];
+            if ($this->html !== null) {
+                $altParts[] = $this->textPart('text/html', $this->html);
+            }
+            if ($this->calendar !== null) {
+                // Wie Outlook/Google: text/calendar als Alternative, zusätzlich invite.ics als Anhang
+                $method = preg_replace('/[^A-Z]/', '', strtoupper((string) $this->calendar['method'])) ?: 'REQUEST';
+                $altParts[] = "Content-Type: text/calendar; charset=UTF-8; method={$method}\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                    . rtrim(chunk_split(base64_encode((string) $this->calendar['ics']), 76, "\r\n"));
+                $attachments[] = ['filename' => $method === 'REPLY' ? 'antwort.ics' : 'invite.ics', 'mime' => 'application/ics', 'data' => (string) $this->calendar['ics']];
+            }
+            $alt = $this->multipart('alternative', $altParts);
             $body = $alt;
             if ($this->inline) {
                 $parts = [$alt];
@@ -100,9 +114,9 @@ final class MessageBuilder
                 $body = $this->multipart('related', $parts);
             }
         }
-        if ($this->attachments) {
+        if ($attachments) {
             $parts = [$body];
-            foreach ($this->attachments as $a) {
+            foreach ($attachments as $a) {
                 $parts[] = $this->binaryPart($a['mime'], $a['filename'], $a['data'], 'attachment', $a['cid'] ?? null);
             }
             $body = $this->multipart('mixed', $parts);

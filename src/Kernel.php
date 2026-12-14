@@ -12,6 +12,7 @@ use App\Core\Router;
 use App\Core\Session;
 use App\Core\View;
 use App\Http\AppController;
+use App\Http\CalendarController;
 use App\Http\AuthController;
 use App\Http\ComposeController;
 use App\Http\InstallController;
@@ -118,6 +119,7 @@ final class Kernel
         $settings = new SettingsController();
         $update = new UpdateController();
         $mcp = new McpController();
+        $cal = new CalendarController();
 
         $public = ['auth' => false];
         $stateless = ['auth' => false, 'csrf' => false, 'stateless' => true];
@@ -166,6 +168,16 @@ final class Kernel
         $r->post('/api/drafts/{id:\d+}/schedule', [$compose, 'schedule']);
         $r->post('/api/drafts/{id:\d+}/unschedule', [$compose, 'unschedule']);
         $r->post('/api/tick', [$app, 'tickApi']);
+
+        $r->get('/api/calendar', [$cal, 'range']);
+        $r->post('/api/calendar/accounts', [$cal, 'accounts']);
+        $r->post('/api/calendar/events', [$cal, 'save']);
+        $r->get('/api/calendar/events/{id:\d+}', [$cal, 'show']);
+        $r->post('/api/calendar/events/{id:\d+}', [$cal, 'save']);
+        $r->post('/api/calendar/events/{id:\d+}/rsvp', [$cal, 'rsvp']);
+        $r->post('/api/calendar/events/{id:\d+}/hide', [$cal, 'hide']);
+        $r->post('/api/calendar/events/{id:\d+}/delete', [$cal, 'delete']);
+        $r->get('/calendar/events/{id:\d+}/ics', [$cal, 'ics']);
 
         $r->get('/api/accounts', [$settings, 'accounts']);
         $r->post('/api/accounts', [$settings, 'createAccount']);

@@ -8,6 +8,7 @@ import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, acc
 import { openCompose } from './compose.js';
 import { openRuleEditor } from './settings.js';
 import { canPreview, openLightbox } from './lightbox.js';
+import { showEvent, rsvpButtons, whenText } from './calendar.js';
 
 const list = { items: [], total: 0, offset: 0, loading: false, selected: new Set(), key: '', abort: null, allMatching: false };
 let current = null;
@@ -483,12 +484,42 @@ function renderReader() {
       aiTools,
       aiBox,
       banners,
+      d.calendar?.events?.length ? inviteCards(d) : null,
       body,
       atts,
       h('div', { class: 'reader-actions' },
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply', refId: d.id }) }, icon('reply', 16), 'Antworten'),
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply_all', refId: d.id }) }, icon('replyAll', 16), 'Allen antworten'),
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'forward', refId: d.id }) }, icon('forward', 16), 'Weiterleiten'))));
+}
+
+/** Einladung, Absage oder Antwort aus der Mail – mit Zusagen/Absagen direkt im Lesebereich. */
+function inviteCards(d) {
+  const m = d.calendar.method;
+  const label = { REQUEST: 'Einladung', CANCEL: 'Termin abgesagt', REPLY: 'Antwort auf Ihre Einladung', PUBLISH: 'Termin', COUNTER: 'Gegenvorschlag' }[m] || 'Termin';
+  const replyText = (e) => {
+    const a = (e.attendees || []).find((x) => x.email === (d.from.email || '').toLowerCase());
+    const st = { ACCEPTED: 'hat zugesagt', DECLINED: 'hat abgesagt', TENTATIVE: 'hat mit Vorbehalt zugesagt' }[a?.partstat];
+    return st ? `${d.from.name || d.from.email} ${st}.` : null;
+  };
+  const occ = (e) => ({ ...e, occ_start: e.start, occ_end: e.end });
+  return d.calendar.events.map((e) => {
+    const cancelled = e.status === 'CANCELLED';
+    const day = e.all_day ? e.start : (() => { const x = new Date(e.start); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; })();
+    const card = h('div', { class: 'invite-card' + (cancelled ? ' cancelled' : '') },
+      h('div', { class: 'invite-head' }, icon('calendar', 18), h('span', { class: 'muted small' }, label),
+        h('span', { class: 'invite-title' }, e.summary)),
+      h('div', { class: 'invite-meta' },
+        h('span', null, whenText(occ(e)) + (e.rrule_text ? ' · ' + e.rrule_text : '')),
+        e.location ? h('span', null, e.location) : null,
+        m === 'REPLY' && replyText(e) ? h('strong', null, replyText(e)) : null,
+        cancelled && m !== 'CANCEL' ? h('strong', { style: { color: 'var(--danger)' } }, 'Dieser Termin wurde inzwischen abgesagt.') : null),
+      e.can_rsvp && m !== 'CANCEL' ? rsvpButtons(e, () => openMessage(d.id)) : null,
+      h('div', { class: 'invite-actions' },
+        h('a', { class: 'btn btn-small', href: '#/calendar/' + day }, icon('calendar', 15), 'Im Kalender zeigen'),
+        h('button', { class: 'btn btn-small', onclick: () => showEvent(occ(e), { onChange: () => openMessage(d.id) }) }, 'Details')));
+    return card;
+  });
 }
 
 function printMessage(id) {

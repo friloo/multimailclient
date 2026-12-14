@@ -76,7 +76,7 @@ const AI_PRESETS = [
 ];
 
 // ---------------------------------------------------------------- Empfängerfeld
-function recipientInput(initial = [], placeholder = '') {
+export function recipientInput(initial = [], placeholder = '') {
   let value = [...initial];
   const chips = h('div', { class: 'chips' });
   const input = h('input', { type: 'text', placeholder, autocomplete: 'off', spellcheck: 'false' });

@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace App\Mail;
 
+use App\Calendar\Calendar;
 use App\Core\Database;
+use App\Core\Log;
 use App\Core\Settings;
 use App\Mail\Imap\ImapClient;
 use App\Mail\Mime\ParsedMessage;
@@ -291,6 +293,15 @@ final class MailService
         }
 
         $allowImages = Settings::get('images_default') === 'allow' || $this->senderAllowsImages($msg['from_email']);
+        $calendar = null;
+        try {
+            $calendar = Calendar::processMessage($msg, $p);
+            if ($calendar !== null && (!(int) ($msg['has_calendar'] ?? 0) || !(int) ($msg['calendar_done'] ?? 0))) {
+                $this->db->update('messages', ['has_calendar' => 1, 'calendar_done' => 1], 'id = :id', ['id' => $id]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Kalender: ' . $e->getMessage());
+        }
         return [
             'id' => $id,
             'account_id' => (int) $msg['account_id'],
@@ -320,6 +331,7 @@ final class MailService
             'snoozed_until' => !empty($msg['snoozed_until']) && $msg['snoozed_until'] > gmdate('Y-m-d H:i:s') ? self::iso($msg['snoozed_until']) : null,
             'snooze_no_reply' => (bool) ($msg['snooze_no_reply'] ?? false),
             'thread' => count($thread = Threads::messages($msg)) > 1 ? $thread : [],
+            'calendar' => $calendar,
         ];
     }
 

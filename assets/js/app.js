@@ -3,6 +3,7 @@ import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, pop
 import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
+import { renderCalendar } from './calendar.js';
 import { checkNewMail, notifyEnabled } from './notify.js';
 
 export const state = {
@@ -135,6 +136,7 @@ export function renderSidebar() {
       navItem('Zurückgestellt', 'clock', '#/v/snoozed', u.snoozed, { muted: true }),
       navItem('Newsletter', 'newspaper', '#/v/newsletters', 0),
       navItem('Gesendet', 'send', '#/v/sent', 0),
+      navItem('Kalender', 'calendar', '#/calendar', u.invites || 0, { prefix: '#/calendar', highlight: true }),
       navItem(u.scheduled ? `Entwürfe · ${u.scheduled} geplant` : 'Entwürfe', 'file', '#/drafts', u.drafts + (u.scheduled || 0), { muted: true }),
       navItem('KI-Freigaben', 'bot', '#/approvals', u.pending, { highlight: true })),
   ];
@@ -223,15 +225,20 @@ export function route() {
   else if (parts[0] === 'f' && parts[1]) { r.view = 'folder:' + Number(parts[1]); r.folderId = Number(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 'drafts' || parts[0] === 'approvals') { r.name = parts[0]; }
   else if (parts[0] === 'settings') { r.name = 'settings'; r.tab = parts[1] || 'accounts'; r.sub = parts[2] || null; }
+  else if (parts[0] === 'calendar') { r.name = 'calendar'; r.sub = parts[1] || null; }
 
   const prev = state.route;
   state.route = r;
   renderSidebar();
-  app.classList.toggle('mode-page', r.name === 'settings');
+  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar');
   app.classList.toggle('show-reader', !!r.messageId);
 
   if (r.name === 'settings') {
     renderSettings(ui.page, r.tab, r.sub);
+    return;
+  }
+  if (r.name === 'calendar') {
+    if (prev.name !== 'calendar' || r.sub) renderCalendar(ui.page, r.sub);
     return;
   }
   if (r.name === 'drafts' || r.name === 'approvals') {
