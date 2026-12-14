@@ -85,6 +85,10 @@ final class Migrator
     {
         $count = 0;
         foreach ($this->pending() as $file) {
+            // Kann inzwischen ein anderer Prozess erledigt haben (Migrationen sind idempotent geschrieben).
+            if ($this->isApplied($file)) {
+                continue;
+            }
             $fn = require $this->dir . '/' . $file;
             if (!is_callable($fn)) {
                 throw new \RuntimeException("Migration {$file} liefert keine Funktion.");
@@ -94,9 +98,21 @@ final class Migrator
             } catch (\Throwable $e) {
                 throw new \RuntimeException("Migration {$file} fehlgeschlagen: " . $e->getMessage(), 0, $e);
             }
-            $this->db->insert('migrations', ['name' => $file, 'applied_at' => gmdate('Y-m-d H:i:s')]);
+            try {
+                $this->db->insert('migrations', ['name' => $file, 'applied_at' => gmdate('Y-m-d H:i:s')]);
+            } catch (\Throwable $e) {
+                // Gleichzeitig von einem anderen Prozess eingetragen: kein Fehler.
+                if (!$this->isApplied($file)) {
+                    throw $e;
+                }
+            }
             $count++;
         }
         return $count;
+    }
+
+    private function isApplied(string $file): bool
+    {
+        return (int) $this->db->value('SELECT COUNT(*) FROM #__migrations WHERE name = :n', ['n' => $file]) > 0;
     }
 }

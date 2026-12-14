@@ -43,8 +43,11 @@ final class Kernel
                 return (new InstallController())->handle($req);
             }
 
-            // 3) Nach einem Update: ausstehende Migrationen beim ersten Aufruf
-            AutoMigrator::run();
+            // 3) Nach einem Update: ausstehende Migrationen beim ersten Aufruf – nicht während der Wartung,
+            //    dann migriert der Updater selbst (sonst laufen zwei Migrationen gleichzeitig)
+            if (!$maintenance->isActive()) {
+                AutoMigrator::run();
+            }
 
             // 4) Routing
             [$route, $pathExists] = $this->router()->match($req);

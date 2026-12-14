@@ -32,9 +32,7 @@ final class Updater
         $this->baseUrl = rtrim($this->baseUrl, '/');
         $this->storageDir ??= Paths::storage();
         $this->migrate = $migrate ?? static function (): int {
-            $count = \App\Database\Migrator::default()->run();
-            AutoMigrator::rememberFingerprint();
-            return $count;
+            return AutoMigrator::runLocked();
         };
     }
 

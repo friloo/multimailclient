@@ -43,6 +43,30 @@ final class MigratorTest extends TestCase
         $this->assertSame([true, true, true], array_column($status, 'applied'));
     }
 
+    public function testParallelRunIsNoError(): void
+    {
+        // Während „c“ läuft, trägt ein anderer Prozess „c“ und „d“ als erledigt ein (Update + Seitenaufruf gleichzeitig).
+        file_put_contents("{$this->dir}/2026_01_03_000001_c.php", "<?php return function (App\\Core\\Database \$db): void {"
+            . " \$db->exec('CREATE TABLE #__c (id INTEGER)');"
+            . " \$db->insert('migrations', ['name' => '2026_01_03_000001_c.php', 'applied_at' => '2026-01-01 00:00:00']);"
+            . " \$db->insert('migrations', ['name' => '2026_01_04_000001_d.php', 'applied_at' => '2026-01-01 00:00:00']); };");
+        $this->addMigration('2026_01_04_000001_d.php', 'KAPUTT');
+        $db = $this->sqlite('p_');
+        $m = new Migrator($db, $this->dir);
+        $this->assertSame(3, $m->run(), '„d“ wird übersprungen, doppelter Eintrag von „c“ ist kein Fehler');
+        $this->assertSame([], $m->pending());
+    }
+
+    public function testRunLockedRemembersFingerprint(): void
+    {
+        $db = $this->sqlite('p_');
+        $storage = $this->tmp . '/storage';
+        @mkdir($storage);
+        $this->assertSame(2, AutoMigrator::runLocked(new Migrator($db, $this->dir), $this->dir, $storage));
+        $this->assertSame(Migrator::fingerprintOf($this->dir), trim((string) file_get_contents($storage . '/.migrations-fingerprint')));
+        $this->assertSame(0, AutoMigrator::runLocked(new Migrator($db, $this->dir), $this->dir, $storage));
+    }
+
     public function testFailingMigrationIsReported(): void
     {
         $this->addMigration('2026_01_03_000001_bad.php', 'KAPUTT');

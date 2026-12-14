@@ -71,6 +71,30 @@ final class AutoMigrator
         }
     }
 
+    /**
+     * Für den Updater: wartet auf die Sperre (statt aufzugeben), führt offene Migrationen aus und
+     * merkt sich den Fingerabdruck. Fehler werden geworfen.
+     */
+    public static function runLocked(?Migrator $migrator = null, ?string $migrationsDir = null, ?string $storageDir = null): int
+    {
+        $storageDir ??= Paths::storage();
+        $lock = @fopen($storageDir . '/.migrate.lock', 'c');
+        if ($lock !== false) {
+            flock($lock, LOCK_EX);
+        }
+        try {
+            $count = ($migrator ?? Migrator::default())->run();
+            self::rememberFingerprint($migrationsDir, $storageDir);
+            @unlink($storageDir . '/.migrations-failed');
+            return $count;
+        } finally {
+            if ($lock !== false) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
+        }
+    }
+
     public static function rememberFingerprint(?string $migrationsDir = null, ?string $storageDir = null): void
     {
         $fp = Migrator::fingerprintOf($migrationsDir ?? MMC_ROOT . '/migrations');
