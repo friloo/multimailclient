@@ -49,7 +49,7 @@ function range() {
   return [start, end];
 }
 
-async function load() {
+export async function load() {
   const [from, to] = range();
   try {
     const r = await api(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}${cal.showHidden ? '&hidden=1' : ''}`);

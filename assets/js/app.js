@@ -1,10 +1,10 @@
 // MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
-import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog } from './lib.js';
+import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh } from './lib.js';
 import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
-import { renderCalendar } from './calendar.js';
-import { renderAttachments } from './attachments.js';
+import { renderCalendar, load as reloadCalendar } from './calendar.js';
+import { renderAttachments, load as reloadAttachments } from './attachments.js';
 import { checkNewMail, notifyEnabled } from './notify.js';
 
 export const state = {
@@ -102,7 +102,13 @@ function buildShell() {
   ui.reader = h('section', { class: 'reader-pane', 'aria-live': 'polite' });
   ui.page = h('section', { class: 'page-pane' });
   ui.fab = h('button', { class: 'fab', title: 'Neue E-Mail (c)', onclick: () => openCompose({}) }, icon('pen', 22));
-  mount(app, ui.sidebar, ui.scrim, h('div', { class: 'main' }, ui.listPane, ui.reader, ui.page), ui.fab);
+  const main = h('div', { class: 'main' }, ui.listPane, ui.reader, ui.page);
+  mount(app, ui.sidebar, ui.scrim, main, ui.fab);
+  // Kalender und Anhänge: nach unten ziehen lädt neu (Einstellungen nicht)
+  pullToRefresh(ui.page, async () => {
+    if (state.route.name === 'attachments') await reloadAttachments();
+    else if (state.route.name === 'calendar') { await syncNow({ quiet: true }); await tick(); await reloadCalendar(); }
+  }, { host: main });
   renderSidebar();
 }
 

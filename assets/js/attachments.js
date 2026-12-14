@@ -18,7 +18,7 @@ function fileIcon(mime) {
   return 'paperclip';
 }
 
-async function load(append = false) {
+export async function load(append = false) {
   const seq = ++st.seq;
   const params = new URLSearchParams({ q: st.q, type: st.type, account_id: st.account, limit: PAGE, offset: append ? st.items.length : 0 });
   try {

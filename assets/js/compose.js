@@ -1,5 +1,5 @@
 // MultiMailClient – Verfassen, Entwürfe und KI-Freigaben.
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce, actionToast, formatWhen, timePresets, pickDateTime } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce, actionToast, formatWhen, timePresets, pickDateTime, pullToRefresh } from './lib.js';
 import { state, applyCounts, toggleDrawer, accountById } from './app.js';
 
 let open = null; // aktuell geöffnetes Fenster
@@ -762,6 +762,7 @@ export async function renderDraftList(pane, which) {
       h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
       h('div', { class: 'pane-title' }, h('h1', null, title), which === 'approvals' ? h('small', null, 'Wird erst nach Ihrer Freigabe gesendet') : null)),
     listEl);
+  pullToRefresh(listEl, () => renderDraftList(pane, which), { host: pane });
   try {
     const r = await api('/api/drafts?status=' + (which === 'approvals' ? 'pending' : 'drafts'));
     if (which !== 'approvals') {

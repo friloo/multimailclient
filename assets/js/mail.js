@@ -2,7 +2,7 @@
 import {
   h, icon, api, post, mount, clear, toast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
   formatListDate, formatFullDate, formatSize, addrText, addrShort, initials, colorFor, linkifyText, debounce,
-  formatWhen, timePresets, pickDateTime,
+  formatWhen, timePresets, pickDateTime, pullToRefresh,
 } from './lib.js';
 import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark, toggleDensity, drawDensityBtn } from './app.js';
 import { openCompose } from './compose.js';
@@ -31,6 +31,11 @@ export function renderList(pane) {
     if (ui.msgList.scrollTop + ui.msgList.clientHeight > ui.msgList.scrollHeight - 300) loadMore();
   });
   enableSwipe(ui.msgList);
+  // Nach unten ziehen: beim Server neu abrufen und die Liste neu laden
+  pullToRefresh(ui.msgList, async () => {
+    await syncNow(state.route.folderId ? { folder_id: state.route.folderId, force: true } : { force: true });
+    await loadList(false, true);
+  }, { host: pane });
 
   mount(pane,
     h('header', { class: 'pane-head' },

@@ -134,7 +134,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 <img src="docs/screenshots/handy-liste.webp" width="30%" alt="Smartphone: Nachrichtenliste">&nbsp;
 <img src="docs/screenshots/handy-nachricht.webp" width="30%" alt="Smartphone: geöffnete Nachricht">&nbsp;
 <img src="docs/screenshots/handy-menue.webp" width="30%" alt="Smartphone: Menü mit Konten und Ordnern">
-<br><sub><b>Smartphone-Modus</b> – eine Spalte, Wischgesten (nach links löschen, nach rechts markieren), Menü als Schublade.</sub>
+<br><sub><b>Smartphone-Modus</b> – eine Spalte, Wischgesten (nach links löschen, nach rechts markieren), zum Aktualisieren nach unten ziehen, Menü als Schublade.</sub>
 </p>
 
 <sub>Alle Namen, Adressen und Inhalte in den Bildern sind frei erfunden.</sub>

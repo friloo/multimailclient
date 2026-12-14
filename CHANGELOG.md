@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.2.3
+
+- Zum Aktualisieren nach unten ziehen (Smartphone/Tablet): in allen Mail-Listen wird beim Server neu abgerufen und die Liste neu geladen; ebenso in Entwürfen, KI-Freigaben, Anhängen und im Kalender. Greift nur ganz oben in der Liste und stört weder Scrollen noch Wischgesten
+
 ## 1.2.2
 
 - Verfassen-Fenster neu gestaltet: Formatierungsleiste als abgerundete Leiste, ruhigere Felder, Betreff als Fenstertitel

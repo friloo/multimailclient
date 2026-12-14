@@ -387,3 +387,60 @@ export function copyText(text) {
   toast('In die Zwischenablage kopiert.', 'success');
   return Promise.resolve();
 }
+
+/**
+ * „Zum Aktualisieren ziehen“ für Touch-Geräte: steht die Liste ganz oben und wird nach unten gezogen,
+ * erscheint ein Kreis; über der Schwelle losgelassen, läuft onRefresh (Promise) mit drehendem Symbol.
+ * Waagerechte Gesten (Wischen) und normales Scrollen bleiben unberührt.
+ */
+export function pullToRefresh(scrollEl, onRefresh, { host = scrollEl.parentElement } = {}) {
+  const TH = 70; const MAX = 110;
+  const ind = h('div', { class: 'ptr', 'aria-hidden': 'true' }, icon('refresh', 20));
+  let g = null; let busy = false;
+  const place = (d, armed) => {
+    ind.style.transform = `translate(-50%, ${Math.min(d, MAX) - 46}px) rotate(${d * 3}deg)`;
+    ind.style.opacity = String(Math.min(1, d / TH));
+    ind.classList.toggle('armed', armed);
+  };
+  const hide = () => { ind.classList.remove('spinning', 'armed', 'show'); ind.style.transform = ''; ind.style.opacity = ''; };
+  scrollEl.addEventListener('touchstart', (e) => {
+    if (busy || e.touches.length !== 1 || scrollEl.scrollTop > 0) { g = null; return; }
+    if (!ind.isConnected) host.appendChild(ind);
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    ind.style.top = (scrollEl.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop) + 'px';
+    g = { x0: e.touches[0].clientX, y0: e.touches[0].clientY, d: 0, dir: null };
+  }, { passive: true });
+  scrollEl.addEventListener('touchmove', (e) => {
+    if (!g) return;
+    const dx = e.touches[0].clientX - g.x0; const dy = e.touches[0].clientY - g.y0;
+    if (!g.dir) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      g.dir = dy > 0 && Math.abs(dy) > Math.abs(dx) * 1.2 && scrollEl.scrollTop <= 0 ? 'pull' : 'other';
+      if (g.dir !== 'pull') { g = null; return; }
+      ind.classList.add('show');
+      ind.style.transition = 'none';
+    }
+    e.preventDefault(); // kein Gummiband-Effekt des Browsers währenddessen
+    g.d = Math.max(0, dy) * 0.55; // gedämpft
+    const armed = g.d >= TH;
+    if (armed && !g.armed) navigator.vibrate?.(8);
+    g.armed = armed;
+    place(g.d, armed);
+  }, { passive: false });
+  const end = async () => {
+    if (!g || g.dir !== 'pull') { g = null; return; }
+    const armed = g.armed; g = null;
+    ind.style.transition = '';
+    if (!armed) { hide(); return; }
+    busy = true;
+    ind.classList.add('spinning');
+    ind.style.transform = `translate(-50%, ${TH - 46}px)`;
+    ind.style.opacity = '1';
+    try { await onRefresh(); } catch (err) { errorToast(err); } finally {
+      busy = false;
+      hide();
+    }
+  };
+  scrollEl.addEventListener('touchend', end);
+  scrollEl.addEventListener('touchcancel', () => { g = null; hide(); });
+}
