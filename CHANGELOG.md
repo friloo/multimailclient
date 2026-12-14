@@ -2,6 +2,22 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.2.0
+
+- Kalender: Termine aus allen Postfächern in Monats- und Listenansicht, jedes Konto einzeln ausblendbar
+- Termineinladungen (Outlook, Google, Apple …) werden erkannt und im Lesebereich als Karte gezeigt; Zusagen, Absagen und „Vielleicht“ gehen als Antwort an den Organisator
+- Eigene Termine anlegen und Einladungen verschicken – auch wiederkehrend; Änderungen und Absagen gehen automatisch an die Teilnehmer, Antworten werden eingetragen
+- Phishing-Warnung: gefälschte Absender (DMARC/SPF), irreführende Namen, Doppelgänger-Domains und Links, die woanders hinführen als angezeigt
+- Absender blockieren: Nachrichten landen künftig direkt im Spam-Ordner (wird bei Bedarf angelegt)
+- Schlagworte mit Farben (Taste „t“), werden auf dem Mailserver gespeichert und sind in anderen Programmen sichtbar
+- Gespeicherte Suchen in der Seitenleiste, mit Zähler für Ungelesenes
+- Anhänge-Übersicht: alle Dateien aus allen Postfächern, durchsuchbar und nach Art gefiltert
+- Mail-Vorlagen: Textbausteine mit Betreff und Empfängern
+- Speicherplatz des Postfachs (falls vom Server gemeldet), mit Warnung ab 90 %
+- Claude: Tagesüberblick über ungelesene Post und anstehende Termine, Mails übersetzen, Antwortvorschläge kennen den Verlauf
+- KI-Schnittstelle (MCP): zurückstellen, Schlagworte vergeben, Kontakte suchen, Textbausteine und Termine lesen; einen Versandzeitpunkt darf die KI nur vorschlagen
+- Tastenkürzel „g k“ (Kalender) und „g i“ (Posteingang)
+
 ## 1.1.0
 
 - Senden rückgängig: einstellbare Wartezeit (Standard 10 Sekunden), in der sich eine gesendete Nachricht zurückholen lässt

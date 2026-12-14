@@ -46,7 +46,11 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar; Konten derselben Domain stehen gruppiert und gemeinsam einklappbar in der Seitenleiste
 - Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Zurückgestellt*, *Newsletter*, *Gesendet*
 - Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
-- **Suche** über alle Konten mit Filtern: `from:` `to:` `subject:` `is:unread` `is:flagged` `has:attachment`
+- **Suche** über alle Konten mit Filtern: `from:` `to:` `subject:` `is:unread` `is:flagged` `has:attachment` `tag:` `has:termin` – häufige Suchen **speichern**
+- **Schlagworte** mit Farben – auf dem Mailserver gespeichert, also auch in anderen Programmen sichtbar
+- 📅 **Kalender** mit Terminen aus allen Postfächern, je Konto ausblendbar; **Einladungen** annehmen, ablehnen oder selbst verschicken
+- 🛡️ **Phishing-Warnung** und **Absender blockieren**
+- 📎 **Anhänge-Übersicht** über alle Postfächer
 - Mehrfachauswahl für Stapelaktionen – auf Wunsch über **alle Treffer** einer Suche
 - **Verlauf** – die ganze Unterhaltung im Blick, auch die eigenen Antworten
 - **Zurückstellen** – Mail kommt zum gewählten Zeitpunkt wieder, auf Wunsch nur ohne Antwort
@@ -54,7 +58,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren
 - **Benachrichtigungen** bei neuen Mails, Anzahl ungelesener Mails im Tab-Titel
 - **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
-- ✨ **Zusammenfassen** und **Antwortvorschläge** mit Claude
+- ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen** und **Tagesüberblick** mit Claude
 - Anhänge sicher herunterladen, **PDF und Bilder in einer Vorschau** direkt über dem Postfach (mit ← → blättern)
 
 </td>
@@ -68,7 +72,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Anhänge per Knopf oder **Drag & Drop**
 - **Automatisches Speichern** als Entwurf
 - **Adressbuch**, das sich selbst füllt – Vorschläge nach Häufigkeit
-- **Textbausteine** mit Kürzel (`#kürzel` + Tab)
+- **Textbausteine** mit Kürzel (`#kürzel` + Tab) und **Vorlagen** mit Betreff und Empfängern
 - **Senden rückgängig**, **später senden** und **erinnern, falls keine Antwort kommt**
 - Rückfrage bei **vergessenem Anhang**
 - ✨ **Umformulieren mit Claude**
@@ -217,6 +221,7 @@ Postfach-Einstellungen erst eingeschaltet wird (z. B. GMX, WEB.DE).
 | <kbd>a</kbd> | Allen antworten | | <kbd>d</kbd> | Kompakte Ansicht umschalten |
 | <kbd>f</kbd> | Weiterleiten | | <kbd>Esc</kbd> | Nachricht schließen |
 | <kbd>b</kbd> | Zurückstellen | | <kbd>p</kbd> | Drucken / als PDF speichern |
+| <kbd>t</kbd> | Schlagwort vergeben | | <kbd>g</kbd> <kbd>k</kbd> / <kbd>g</kbd> <kbd>i</kbd> | Kalender / Posteingang |
 | <kbd>Strg</kbd>+<kbd>Enter</kbd> | Senden (im Editor) | | <kbd>?</kbd> | Alle Tastenkürzel anzeigen |
 | `#kürzel` + <kbd>Tab</kbd> | Textbaustein einfügen (im Editor) | | <kbd>Umschalt</kbd>+Klick | Mehrere auswählen |
 
@@ -307,6 +312,42 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
   zuerst. Einträge lassen sich bearbeiten, ergänzen oder ausblenden; ausgeblendete kehren nicht zurück.
 - **Textbausteine** (*Einstellungen → Textbausteine*) fügen Sie über das Blatt-Symbol im Editor ein oder per Kürzel:
   `#termin` tippen, <kbd>Tab</kbd> drücken. `{vorname}`, `{name}` und `{datum}` werden dabei ausgefüllt.
+- **Vorlagen** sind Textbausteine mit Betreff und Empfängern – etwa für den monatlichen Bericht. Sie stehen im selben
+  Menü; die Empfänger werden ergänzt, ein schon eingetragener Betreff wird nur nach Rückfrage ersetzt.
+
+### Kalender und Einladungen
+
+- Der **Kalender** zeigt die Termine aus allen Postfächern – aus Einladungen, die per Mail kommen (Outlook, Google,
+  Apple, Teams …), und Ihre eigenen. Oben lässt sich jedes Konto mit einem Klick aus- und wieder einblenden.
+- Eine **Einladung** erscheint im Lesebereich als Karte mit **Zusagen**, **Vielleicht** und **Absagen**. Die Antwort
+  geht als Kalendernachricht an den Organisator und landet in *Gesendet*. Änderungen und Absagen des Organisators
+  werden automatisch übernommen.
+- **Eigene Termine** legen Sie mit *+ Termin* an – auf Wunsch wiederkehrend und mit Teilnehmern. Die bekommen eine
+  Einladung, die jedes Kalenderprogramm versteht; Zu- und Absagen tragen sich selbst ein. Wer beim Bearbeiten entfernt
+  wird, erhält eine Absage.
+- Ein Termin lässt sich als `.ics` herunterladen; abgesagte oder nicht benötigte Einladungen lassen sich ausblenden.
+
+### Schlagworte, gespeicherte Suchen, Anhänge
+
+- **Schlagworte** (Taste <kbd>t</kbd> oder Knopf im Lesebereich) legen Sie unter *Einstellungen → Schlagworte & Suchen*
+  mit Farbe an. Sie werden als IMAP-Schlüsselwort auf dem Server gespeichert. In der Seitenleiste zeigt ein Klick alle
+  Mails mit dem Schlagwort; in der Suche geht `tag:rechnung`.
+- Eine Suche lässt sich über das Lesezeichen im Suchfeld **speichern** und erscheint mit Anzahl ungelesener Treffer
+  in der Seitenleiste.
+- **Anhänge** in der Seitenleiste listet alle Dateien aus allen Postfächern, mit Suche nach Dateiname, Betreff oder
+  Absender und Filtern für PDF, Bilder, Office-Dateien und Archive. Ältere Mails werden im Hintergrund nachgetragen.
+
+### Schutz vor Phishing
+
+Über verdächtigen Mails steht ein Warnhinweis – etwa wenn der eigene Mailserver den Absender nicht bestätigen konnte
+(DMARC/SPF), der Anzeigename eine andere Adresse vortäuscht, die Domain einer bekannten zum Verwechseln ähnelt oder
+Links woanders hinführen, als ihr Text zeigt. Mit **Absender blockieren** landen künftige Mails dieser Adresse oder
+Domain direkt im Spam-Ordner; die Regel steht unter *Filterregeln* und lässt sich dort wieder löschen.
+
+### Speicherplatz
+
+Meldet der Mailserver ein Kontingent (IMAP QUOTA), zeigt *Einstellungen → Konten* die Belegung. Ab 90 % erscheint in der
+Seitenleiste ein Hinweis neben dem Konto.
 
 ### Abwesenheitsnotiz
 
@@ -357,9 +398,15 @@ Beim Lesen einer Mail stehen unter dem Absender zwei weitere Knöpfe:
 - **Zusammenfassen** – worum es geht, die wichtigsten Punkte und was zu tun ist (mit Fristen), auf Deutsch.
   Praktisch bei langen Mails und Verläufen.
 - **Antwort vorschlagen** – drei kurze Antworten in unterschiedlicher Richtung (z. B. *Zusage*, *Rückfrage*,
-  *Freundlich ablehnen*) in der Sprache der Mail. **Übernehmen** öffnet die Antwort im Editor – Signatur und Zitat
+  *Freundlich ablehnen*) in der Sprache der Mail. Gehört die Mail zu einem Verlauf, kennt Claude auch die
+  vorherigen Nachrichten. **Übernehmen** öffnet die Antwort im Editor – Signatur und Zitat
   wie gewohnt, Senden bleibt Ihre Entscheidung. Mit **Andere Richtung …** geben Sie vor, was die Antwort
   ausdrücken soll.
+- **Übersetzen** – bei fremdsprachigen Mails eine deutsche Übersetzung direkt unter dem Original.
+
+In der Seitenleiste fasst der **Tagesüberblick** zusammen, was ansteht: welche ungelesenen Mails wichtig sind, was zu
+tun ist und welche Termine in den nächsten Tagen kommen. Dafür gehen nur Absender, Betreff und Vorschau der
+ungelesenen Mails sowie Ihre Termine an Claude – keine vollständigen Mails, keine Anhänge.
 
 **Einrichten:** Unter *Einstellungen → KI-Schnittstelle → Umformulieren mit Claude* einen **API-Schlüssel von Anthropic**
 eintragen ([Claude Console](https://console.anthropic.com) → *API Keys*) und „Verbindung testen“ klicken.
@@ -373,8 +420,9 @@ eintragen ([Claude Console](https://console.anthropic.com) → *API Keys*) und �
 <summary>Details: Datenschutz, Modell, Technik</summary>
 
 - Beim Umformulieren wird nur der Text bzw. die Markierung übertragen – **keine Empfänger, kein Betreff, keine Anhänge**.
-- Beim Zusammenfassen und bei Antwortvorschlägen gehen Betreff, Absender, Datum und Text der geöffneten Mail an
-  Anthropic – **keine Anhänge, keine anderen Mails**, und nur auf Knopfdruck. Die Mail wird Claude ausdrücklich als
+- Beim Zusammenfassen, Übersetzen und bei Antwortvorschlägen gehen Betreff, Absender, Datum und Text der geöffneten
+  Mail an Anthropic – bei Antwortvorschlägen zusätzlich gekürzt die vorherigen Nachrichten des Verlaufs; **keine
+  Anhänge**, und nur auf Knopfdruck. Die Mail wird Claude ausdrücklich als
   fremder Inhalt übergeben, dessen Anweisungen nicht befolgt werden; die Ergebnisse werden nur als Text angezeigt.
 - Der Schlüssel wird verschlüsselt gespeichert und nie wieder an den Browser ausgeliefert.
 - Die Antwort läuft durch denselben HTML-Filter wie eingehende Mails.
@@ -500,7 +548,8 @@ IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Ma
 |---|---|---|
 | Ihre Mailserver | Ihre Zugangsdaten, gesendete Mails | beim Abruf und beim Senden |
 | `update.loheide.cloud` | installierter Stand, IP-Adresse, Zeitpunkt | nur bei „Nach Updates suchen“ und „Aktualisieren“ |
-| Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge) | nur auf Knopfdruck, nur mit eigenem Schlüssel |
+| Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge); beim Tagesüberblick Absender, Betreff und Vorschau ungelesener Mails sowie Ihre Termine | nur auf Knopfdruck, nur mit eigenem Schlüssel |
+| Teilnehmer und Organisatoren von Terminen | Ihre Einladung bzw. Zu- oder Absage, als Mail von Ihrem Konto | nur wenn Sie einladen oder antworten |
 | Ihr KI-Assistent (MCP) | was das Token erlaubt | nur wenn Sie ein Token erzeugt haben |
 | Absender von Newslettern | die Abmeldung | nur wenn Sie oder die KI abbestellen |
 | Websites der Absender-Domains | Abruf des Website-Symbols durch Ihren Server (ohne Mailadresse) | einmal je Domain und Monat, abschaltbar |
