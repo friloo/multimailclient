@@ -881,3 +881,11 @@ body.lb-open { overflow: hidden; }
 .tag-admin-row code { flex: none; }
 .search-row > input:first-of-type { max-width: 220px; }
 @media (max-width: 600px) { .tag-admin-row code { display: none; } .search-row { flex-wrap: wrap; } .search-row > input:first-of-type { max-width: none; } }
+.ai-translation { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.briefing h3 { font-size: .85em; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; }
+.briefing-overview { font-size: 1.02em; line-height: 1.55; margin: 0; }
+.briefing-list { display: flex; flex-direction: column; gap: 4px; }
+.briefing-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
+.briefing-item:hover { background: var(--hover); text-decoration: none; }
+.briefing-main { display: flex; flex-direction: column; min-width: 0; }
+.briefing-main small { color: var(--muted); }

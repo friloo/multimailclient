@@ -105,4 +105,9 @@ return static function (Database $db): void {
     if (!$has('snippets', 'kind')) {
         $db->exec("ALTER TABLE #__snippets ADD COLUMN kind VARCHAR(10) NOT NULL DEFAULT 'snippet', ADD COLUMN subject VARCHAR(1000) NOT NULL DEFAULT '', ADD COLUMN to_list TEXT NULL, ADD COLUMN cc_list TEXT NULL");
     }
+
+    // ---- Versandzeitpunkt, den die KI vorschlägt (wird nie automatisch übernommen)
+    if (!$has('drafts', 'suggested_send_at')) {
+        $db->exec('ALTER TABLE #__drafts ADD COLUMN suggested_send_at DATETIME NULL');
+    }
 };

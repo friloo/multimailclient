@@ -363,7 +363,10 @@ function buildCompose(shell, draft) {
 
   const aiBanner = isAi ? h('div', { class: 'banner banner-ai' }, icon('bot', 18),
     h('div', null, h('strong', null, pending ? 'Von der KI vorbereitet – wartet auf Ihre Freigabe' : 'Von der KI vorbereitet'),
-      draft.ai_note ? h('div', { class: 'small' }, draft.ai_note) : null)) : null;
+      draft.ai_note ? h('div', { class: 'small' }, draft.ai_note) : null,
+      pending && draft.suggested_send_at && new Date(draft.suggested_send_at) > new Date() ? h('div', { class: 'small ai-suggest-when' },
+        `Claude schlägt als Versandzeitpunkt ${formatWhen(draft.suggested_send_at)} vor. `,
+        h('button', { class: 'btn btn-sm', onclick: () => scheduleAt(new Date(draft.suggested_send_at)) }, icon('clock', 14), 'Freigeben & so planen')) : null)) : null;
   const errBanner = draft.error ? h('div', { class: 'banner banner-error' }, icon('alert', 18), h('span', null, 'Letzter Sendeversuch fehlgeschlagen: ' + draft.error)) : null;
 
   const aiBtn = h('button', { class: 'btn btn-ghost ai-rewrite-btn', title: 'Mit Claude umformulieren', onmousedown: (e) => e.preventDefault(), onclick: (e) => aiMenu(e.currentTarget) }, icon('sparkles', 16), h('span', { class: 'hide-narrow' }, 'Umformulieren'));

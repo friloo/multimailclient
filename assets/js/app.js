@@ -1,6 +1,6 @@
 // MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
 import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog } from './lib.js';
-import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction } from './mail.js';
+import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
 import { renderCalendar } from './calendar.js';
@@ -142,7 +142,8 @@ export function renderSidebar() {
       navItem('Gesendet', 'send', '#/v/sent', 0),
       navItem('Kalender', 'calendar', '#/calendar', u.invites || 0, { prefix: '#/calendar', highlight: true }),
       navItem(u.scheduled ? `Entwürfe · ${u.scheduled} geplant` : 'Entwürfe', 'file', '#/drafts', u.drafts + (u.scheduled || 0), { muted: true }),
-      navItem('KI-Freigaben', 'bot', '#/approvals', u.pending, { highlight: true })),
+      navItem('KI-Freigaben', 'bot', '#/approvals', u.pending, { highlight: true }),
+      state.settings.ai_rewrite_configured ? h('button', { class: 'nav-item', onclick: () => { toggleDrawer(false); openBriefing(); } }, icon('sun', 18), h('span', { class: 'nav-label' }, 'Tagesüberblick')) : null),
   ];
 
   if (state.searches.length || state.tags.length) {

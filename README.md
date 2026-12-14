@@ -395,9 +395,9 @@ Unter *Einstellungen → KI-Schnittstelle* ein Zugangstoken erzeugen und die Rec
 
 | Recht | erlaubt |
 |---|---|
-| `read` | Konten, Ordner und Nachrichten lesen und durchsuchen |
-| `organize` | markieren, verschieben, in den Papierkorb legen, Ordner anlegen |
-| `draft` | Entwürfe anlegen – sie warten unter *KI-Freigaben* auf Ihre Freigabe |
+| `read` | Konten, Ordner und Nachrichten lesen und durchsuchen; Kontakte, Textbausteine, Schlagworte und Termine lesen |
+| `organize` | markieren, verschieben, in den Papierkorb legen, Ordner anlegen, zurückstellen, Schlagworte vergeben |
+| `draft` | Entwürfe anlegen – sie warten unter *KI-Freigaben* auf Ihre Freigabe. Schlägt die KI einen Versandzeitpunkt vor, sehen Sie ihn im Entwurf und planen mit einem Klick – automatisch geplant wird nichts. |
 | `unsubscribe` | Newsletter abbestellen |
 
 Nach dem Erzeugen zeigt die Einstellungsseite fertige Schnipsel zum Kopieren, zum Beispiel für Claude Code:

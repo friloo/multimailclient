@@ -475,10 +475,12 @@ function renderReader() {
   const aiBox = h('div', { class: 'ai-box' });
   const aiTools = h('div', { class: 'ai-tools' },
     h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude zusammenfassen', onclick: () => aiSummarize(d, aiBox) }, icon('sparkles', 15), 'Zusammenfassen'),
-    h('button', { class: 'btn btn-ghost btn-small', title: 'Antwortvorschläge von Claude', onclick: () => aiSuggest(d, aiBox) }, icon('reply', 15), 'Antwort vorschlagen'));
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Antwortvorschläge von Claude (berücksichtigt den Verlauf)', onclick: () => aiSuggest(d, aiBox) }, icon('reply', 15), 'Antwort vorschlagen'),
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude ins Deutsche übersetzen', onclick: () => aiTranslate(d, aiBox) }, icon('translate', 15), 'Übersetzen'));
   const cached = aiCache.get(d.id);
   if (cached?.summary) aiBox.append(summaryCard(d, cached.summary, aiBox));
   if (cached?.replies) aiBox.append(suggestCard(d, cached.replies, aiBox, cached.hint));
+  if (cached?.translation) aiBox.append(translationCard(d, cached.translation, aiBox));
 
   const banners = [];
   if (d.warnings?.length) {
@@ -713,6 +715,43 @@ async function aiSuggest(d, box, hint = '') {
   if (!r) return;
   aiCache.set(d.id, { ...(aiCache.get(d.id) || {}), replies: r.replies, hint });
   if (current?.id === d.id) box.querySelector('.ai-card[data-kind="replies"]')?.replaceWith(suggestCard(d, r.replies, box, hint));
+}
+
+/** Tagesüberblick mit Claude: was ist wichtig, was ist zu tun? */
+export async function openBriefing() {
+  const body = h('div', { class: 'briefing' }, h('div', { class: 'ai-loading' }, h('div', { class: 'spinner tiny' }), 'Claude liest Ihre ungelesene Post und die Termine der nächsten Tage …'));
+  const dlg = modal('Tagesüberblick', body, { wide: true });
+  try {
+    const r = await post('/api/ai/briefing');
+    if (!dlg.el.isConnected) return;
+    mount(body,
+      h('p', { class: 'briefing-overview' }, r.overview),
+      r.important.length ? h('section', null, h('h3', null, 'Wichtig'),
+        h('div', { class: 'briefing-list' }, r.important.map((i) => h('a', { class: 'briefing-item', href: '#/v/unread/' + i.id, onclick: () => dlg.close() },
+          h('span', { class: 'acc-dot', style: { background: i.account_color || 'var(--primary)' } }),
+          h('span', { class: 'briefing-main' }, h('strong', null, i.subject || '(kein Betreff)'), h('small', null, i.from + ' – ' + i.why)))))) : null,
+      r.todos.length ? h('section', null, h('h3', null, 'Zu tun'), h('ul', { class: 'ai-points ai-todos' }, r.todos.map((t) => h('li', null, t)))) : null,
+      r.events.length ? h('section', null, h('h3', null, 'Termine'), h('ul', { class: 'ai-points' }, r.events.map((e) => h('li', null, `${e.when}: ${e.summary}${e.location ? ' (' + e.location + ')' : ''}${e.status ? ' – ' + e.status : ''}`))),
+        h('a', { class: 'link-btn small', href: '#/calendar', onclick: () => dlg.close() }, 'Zum Kalender')) : null,
+      h('p', { class: 'ai-note muted small' }, `Grundlage: ${r.unread} ungelesene Nachricht(en) (nur Absender, Betreff und Vorschau) und Ihre Termine. Von Claude erstellt – bitte im Zweifel prüfen.`));
+  } catch (e) {
+    if (e.data?.not_configured) mount(body, h('p', null, 'Für den Tagesüberblick braucht es einen Claude-API-Schlüssel. ', h('a', { href: '#/settings/ai', onclick: () => dlg.close() }, 'Jetzt einrichten')));
+    else mount(body, h('p', { class: 'error' }, e.message));
+  }
+}
+
+async function aiTranslate(d, box) {
+  const r = await aiCall(d, box, 'translation', 'Übersetzung', '/api/ai/translate', { target: 'Deutsch' });
+  if (!r) return;
+  aiCache.set(d.id, { ...(aiCache.get(d.id) || {}), translation: r });
+  if (current?.id === d.id) box.querySelector('.ai-card[data-kind="translation"]')?.replaceWith(translationCard(d, r, box));
+}
+
+function translationCard(d, r, box) {
+  const card = aiCardShell('translation', r.language ? `Übersetzung aus dem ${r.language.replace(/^(\w+)$/, '$1en')}` : 'Übersetzung', box, () => { const c = aiCache.get(d.id); if (c) delete c.translation; });
+  card.append(h('div', { class: 'ai-translation' }, r.text));
+  card.append(h('p', { class: 'ai-note muted small' }, 'Von Claude übersetzt – maßgeblich ist das Original.'));
+  return card;
 }
 
 function summaryCard(d, r, box) {

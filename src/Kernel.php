@@ -223,6 +223,8 @@ final class Kernel
         $r->post('/api/ai/rewrite', [$ai, 'rewrite']);
         $r->post('/api/ai/summarize', [$ai, 'summarize']);
         $r->post('/api/ai/suggest', [$ai, 'suggest']);
+        $r->post('/api/ai/translate', [$ai, 'translate']);
+        $r->post('/api/ai/briefing', [$ai, 'briefing']);
         $r->post('/api/ai/test', [$ai, 'test']);
         $r->post('/api/security/password', [$settings, 'changePassword']);
         $r->post('/api/security/totp/setup', [$settings, 'totpSetup']);
