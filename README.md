@@ -61,6 +61,10 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
 - ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen**, **Termin aus Mail** und **Tagesüberblick** mit Claude
 - Anhänge sicher herunterladen, **PDF und Bilder in einer Vorschau** direkt über dem Postfach (mit ← → blättern)
+- 📂 **„Wohin damit?“** – Ordnervorschlag aus Ihren bisherigen Ablagen oder von Claude, verschoben wird erst auf Klick
+- 🧠 **Lernender Spamfilter** – merkt sich „Spam“ und „Kein Spam“ und sortiert ähnliche Post selbst aus
+- 🔏 **Signierte und verschlüsselte Mails** (S/MIME, PGP) werden erkannt, S/MIME-Signaturen geprüft
+- 🪟 Mails und Editor auf Wunsch **in eigenem Fenster** (Doppelklick)
 
 </td>
 <td width="50%" valign="top">
@@ -99,7 +103,10 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Installationsassistent** – ohne SSH, ohne Composer
 - **Selbst-Aktualisierung** mit den Kanälen *stable* und *development*
 - Automatische Datenbank-Migrationen
-- Zwei-Faktor-Anmeldung (TOTP), Protokoll aller Änderungen
+- Anmeldung mit **Passkey** (Fingerabdruck, Gesicht, Geräte-PIN) oder Passwort mit Zwei-Faktor-Code (TOTP), Protokoll aller Änderungen
+- ☀️ **Morgen-Mail** – Tagesüberblick mit Terminen und wichtiger Post jeden Morgen im Postfach
+- 🌍 Oberfläche auf **Deutsch** oder **Englisch**; mit Tastatur und Screenreader bedienbar
+- Auch mit **100 000 Mails** im Postfach flott
 - Abruf im Hintergrund per Cronjob oder Webcron
 - **Automatische Antworten** je Postfach – verschickt per Cronjob, funktioniert mit jedem Anbieter
 - **Abwesenheitsnotiz** direkt auf dem Mailserver (Sieve)
@@ -134,8 +141,16 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 <td><img src="docs/screenshots/aktualisierung.webp" alt="Einstellungsseite Aktualisierung mit Kanalwahl und Datenschutzhinweis"><br><sub><b>Aktualisierung</b> – Kanal wählen, nach Updates suchen, installieren.</sub></td>
 </tr>
 <tr>
+<td><img src="docs/screenshots/ordnervorschlag.webp" alt="Geöffnete Mail mit der Karte Wohin damit? und dem Vorschlag, sie nach Kunden zu verschieben"><br><sub><b>Wohin damit?</b> – Ordnervorschlag aus den bisherigen Ablagen oder von Claude. Verschoben wird erst nach Ihrem Klick.</sub></td>
+<td><img src="docs/screenshots/englisch.webp" alt="Die Oberfläche auf Englisch"><br><sub><b>English, please</b> – die Oberfläche gibt es auch auf Englisch (Einstellungen → Allgemein).</sub></td>
+</tr>
+<tr>
 <td><img src="docs/screenshots/suche.webp" alt="Suche mit geöffneter Übersicht der Suchfilter"><br><sub><b>Volltextsuche</b> – im ganzen Text, mit Filtern für Datum, Größe, Absender und mehr.</sub></td>
 <td><img src="docs/screenshots/aufraeumen.webp" alt="Seite Aufräumen mit älteren Nachrichten und den größten Absendern"><br><sub><b>Aufräumen</b> – wer belegt am meisten Platz? Archivieren oder löschen mit einem Klick.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/eigenes-fenster.webp" alt="Eine Mail in einem eigenen Browserfenster ohne Seitenleiste und Liste"><br><sub><b>Eigenes Fenster</b> – Doppelklick öffnet eine Mail für sich, der Editor lässt sich ebenso herauslösen.</sub></td>
+<td></td>
 </tr>
 </table>
 
@@ -239,6 +254,9 @@ Postfach-Einstellungen erst eingeschaltet wird (z. B. GMX, WEB.DE).
 
 Unter *Einstellungen → Allgemein*:
 
+- **Sprache / Language** – Deutsch (Standard) oder Englisch. Datums- und Zahlenformate folgen der Sprache.
+  Inhalte, die Sie selbst angelegt haben (Ordner, Regeln, Signaturen), und die Texte von Claude bleiben, wie sie sind;
+  einzelne Meldungen des Servers erscheinen noch auf Deutsch.
 - **Farbschema** – hell, dunkel oder wie das Betriebssystem.
 - **Darstellungsdichte** – *Normal* mit Vorschauzeile oder *Kompakt* mit kleineren Abständen, schmalerer Seitenleiste
   und mehr Nachrichten pro Bildschirm. Schneller geht's mit dem Knopf oben in der Nachrichtenliste oder der Taste
@@ -414,6 +432,40 @@ Nachrichten und der Kalender für unterwegs gespeichert werden. Ohne Netz zeigt 
 lesen. Was Sie offline schreiben und senden, wartet im **Ausgang** (Seitenleiste) und geht automatisch raus, sobald
 die Verbindung zurück ist; scheitert der Versand, bleibt die Mail als Entwurf erhalten. Beim Abmelden werden die
 gespeicherten Daten vom Gerät gelöscht.
+
+### In eigenem Fenster
+
+Ein **Doppelklick** auf eine Mail in der Liste (oder der Knopf mit dem Pfeil-Symbol oben) öffnet sie in einem eigenen
+Browserfenster – praktisch, um eine Mail neben einer anderen offen zu halten. Antworten, Archivieren und Löschen gehen
+dort genauso; was Sie im Fenster erledigen, sieht das Hauptfenster sofort. Auch der Editor lässt sich über
+*In eigenem Fenster öffnen* herauslösen; der Entwurf wird vorher gespeichert. <kbd>Esc</kbd> schließt das Fenster.
+
+### Wohin damit? – Ordnervorschlag
+
+Der Knopf **Ablegen** im Lesebereich schlägt einen Ordner vor: zuerst aus Ihren bisherigen Ablagen (gleicher Verlauf,
+gleicher Absender, gleiche Domain), mit Claude-Schlüssel auch von Claude – auf Wunsch mit einem neuen Ordner. Claude
+bekommt dafür die Ordnernamen, die Liste bisheriger Ablagen und die geöffnete Mail. Verschoben wird erst nach Ihrem Klick.
+
+### Lernender Spamfilter
+
+*Als Spam verschieben* und *Kein Spam* im Mail-Menü bringen dem Filter bei, was Sie wollen (*Einstellungen → Sicherheit → Lernender
+Spamfilter*). Neue Post landet danach im Spam-Ordner, wenn der Absender schon Spam geschickt hat oder die Nachricht
+gelerntem Spam sehr ähnlich ist; Absender, denen Sie geschrieben oder die Sie als *Kein Spam* markiert haben, nie.
+Gelernt wird nur auf Ihrem Server. *Gelerntes vergessen …* setzt den Filter zurück.
+
+### Signierte und verschlüsselte Mails
+
+Mit S/MIME oder PGP signierte bzw. verschlüsselte Mails tragen in der Liste ein Schild- oder Schloss-Symbol und im
+Lesebereich einen Hinweis. S/MIME-Signaturen werden geprüft: gültig, Aussteller unbekannt, abgelaufen oder verändert –
+und ob die Signatur zum Absender passt. Entschlüsseln kann MultiMailClient nicht; dafür braucht es Ihren privaten
+Schlüssel in einem anderen Programm.
+
+### Morgen-Mail
+
+Unter *Einstellungen → Allgemein → Morgen-Mail* schickt Ihnen MultiMailClient jeden Morgen zur gewählten Uhrzeit einen
+Tagesüberblick an Ihr eigenes Postfach: Termine von heute und morgen, wichtige ungelesene Post und offene KI-Freigaben.
+Mit Claude-Schlüssel schreibt Claude eine kurze Einleitung und wählt das Wichtigste aus (übertragen werden nur Absender,
+Betreff und Vorschau ungelesener Mails sowie die Termine), sonst kommt eine schlichte Liste. Braucht den Cronjob.
 
 ### Schlagworte, gespeicherte Suchen, Anhänge
 
@@ -611,7 +663,9 @@ Eine E-Mail ist fremder Inhalt – MultiMailClient behandelt sie auch so. HTML-M
 Dazu:
 
 - 🔐 Passwörter der Mailkonten und der Claude-Schlüssel werden **verschlüsselt** gespeichert (libsodium bzw. AES-256-GCM).
-- 🔑 **Zwei-Faktor-Anmeldung** (TOTP) mit jeder Authenticator-App.
+- 🔑 **Passkeys** (WebAuthn) – Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN, nicht abfischbar; sonst
+  **Zwei-Faktor-Anmeldung** (TOTP) mit jeder Authenticator-App.
+- ♿ Bedienbar mit Tastatur und Screenreader (Sprunglink, Fokusführung in Dialogen und Menüs, Ansagen), Kontraste nach WCAG AA.
 - 🧱 CSRF-Schutz, Ratenbegrenzung bei der Anmeldung, sichere Sitzungs-Cookies.
 - 📎 Anhänge werden heruntergeladen statt im Browser geöffnet (außer unbedenkliche Bilder und PDF).
 - 🌐 **SSRF-Schutz** bei Abmelde-Links: nur HTTPS, nur öffentliche Adressen, Weiterleitungen einzeln geprüft.
@@ -667,7 +721,7 @@ IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Ma
 |---|---|---|
 | Ihre Mailserver | Ihre Zugangsdaten, gesendete Mails | beim Abruf und beim Senden |
 | `update.loheide.cloud` | installierter Stand, IP-Adresse, Zeitpunkt | nur bei „Nach Updates suchen“ und „Aktualisieren“ |
-| Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge, auch für „Termin aus Mail“); beim Tagesüberblick Absender, Betreff und Vorschau ungelesener Mails sowie Ihre Termine | nur auf Knopfdruck, nur mit eigenem Schlüssel |
+| Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge, auch für „Termin aus Mail“ und „Wohin damit?“ – dort zusätzlich Ordnernamen und bisherige Ablagen); beim Tagesüberblick und in der Morgen-Mail Absender, Betreff und Vorschau ungelesener Mails sowie Ihre Termine | nur auf Knopfdruck, nur mit eigenem Schlüssel |
 | Teilnehmer und Organisatoren von Terminen | Ihre Einladung bzw. Zu- oder Absage, als Mail von Ihrem Konto | nur wenn Sie einladen oder antworten |
 | Push-Dienst Ihres Browsers (Google, Mozilla, Apple, Microsoft) | Ende-zu-Ende verschlüsselte Meldung (Absender und Betreff neuer Mails, Terminerinnerungen) | nur auf Geräten, für die Sie Push eingeschaltet haben |
 | Anbieter abonnierter Kalender | Abruf der `.ics`-Datei durch Ihren Server | alle sechs Stunden, nur für eingetragene Abos |
@@ -698,7 +752,7 @@ Die Oberfläche ist reines JavaScript (ES-Module) ohne Build-Schritt.
 ├── cron.php               Abruf im Hintergrund
 ├── assets/
 │   ├── css/app.css        gesamtes Design (hell/dunkel, normal/kompakt, mobil)
-│   ├── js/                ES-Module: main, app, mail, compose, settings, notify, lib (+ sw.js für Benachrichtigungen)
+│   ├── js/                ES-Module: main, app, mail, compose, settings, notify, lib, i18n (+ sw.js für Offline und Push)
 │   └── vendor/            Quill (Editor), qrcode-generator
 ├── config/channels.php    Update-Kanäle
 ├── docs/screenshots/      Bilder für diese Anleitung

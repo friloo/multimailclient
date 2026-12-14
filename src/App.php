@@ -12,5 +12,5 @@ namespace App;
 final class App
 {
     public const NAME = 'MultiMailClient';
-    public const VERSION = '1.5.0';
+    public const VERSION = '1.6.0';
 }

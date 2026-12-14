@@ -2,6 +2,19 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.6.0
+
+- Passkeys: Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN (WebAuthn), einrichten unter Einstellungen → Sicherheit; das Passwort mit Zwei-Faktor-Code bleibt als Weg erhalten
+- Lernender Spamfilter: „Als Spam verschieben“ und „Kein Spam“ trainieren ihn; neue Post von bekannten Spam-Absendern oder mit sehr spamähnlichem Inhalt landet im Spam-Ordner, eigene Kontakte nie
+- Morgen-Mail: jeden Morgen ein Tagesüberblick mit Terminen, wichtiger Post und offenen KI-Freigaben im eigenen Postfach (Cronjob), auf Wunsch mit Einleitung von Claude
+- „Wohin damit?“: Ordnervorschlag im Lesebereich aus den bisherigen Ablagen oder von Claude, auch mit neuem Ordner – verschoben wird erst nach dem Klick
+- Mails und Editor in eigenem Fenster (Doppelklick in der Liste bzw. Knopf im Editor); das Hauptfenster bleibt auf dem Laufenden
+- Signierte und verschlüsselte Mails (S/MIME, PGP) werden erkannt; S/MIME-Signaturen werden geprüft und der Signaturanhang ausgeblendet
+- Große Postfächer: mit 100 000 Mails getestet – Listen öffnen sich in Millisekunden statt in einer halben Sekunde, der erste Abgleich bricht nicht mehr ab
+- Barrierefreiheit: Sprunglink zum Inhalt, Fokus bleibt in Dialogen, Menüs per Pfeiltasten, Ansagen für Screenreader, beschriftete Felder und Editoren, stärkere Kontraste (hell und dunkel)
+- Englische Oberfläche: Einstellungen → Allgemein → Sprache / Language; Deutsch bleibt Standard. Datums- und Zahlenformate folgen der Sprache; einzelne Meldungen des Servers sind noch deutsch
+- Neue Bilder im README
+
 ## 1.5.0
 
 - Volltextsuche: findet jetzt auch Wörter im Nachrichtentext (MySQL-Volltextindex, Zitate ausgenommen), wird im Hintergrund aufgebaut; bei einer Suche Sortierung nach Relevanz wählbar; Ein- und Ausschalten sowie Neuaufbau unter Einstellungen → Allgemein → Suche
