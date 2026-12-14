@@ -87,4 +87,21 @@ final class AssistantTest extends TestCase
         self::assertStringContainsString('[… gekürzt]', $msg);
         self::assertLessThan(Assistant::MAX_INPUT + 200, mb_strlen($msg));
     }
+
+    public function testSuggestFolderOnlyReturnsKnownFolders(): void
+    {
+        $folders = [5 => ['id' => 5, 'path' => 'Kunden'], 7 => ['id' => 7, 'path' => 'Rechnungen'], 9 => ['id' => 9, 'path' => 'Archiv']];
+        [$a, $calls] = $this->fake(json_encode(['folder_id' => 7, 'reason' => 'Es ist eine Rechnung.', 'alternatives' => [7, 99, 5, 9], 'new_folder' => 'Egal']));
+        $r = $a->suggestFolder(self::MAIL, $folders, '(keine)');
+        self::assertSame(7, $r['folder_id']);
+        self::assertSame([5, 9], $r['alternatives']);
+        self::assertSame('', $r['new_folder']);
+        $body = json_decode($calls[0]['body'], true);
+        self::assertStringContainsString('- id 7: Rechnungen', $body['messages'][0]['content']);
+
+        [$a] = $this->fake(json_encode(['folder_id' => 42, 'reason' => 'x', 'alternatives' => [], 'new_folder' => '../Vereine/<b>']));
+        $r = $a->suggestFolder(self::MAIL, $folders, '');
+        self::assertNull($r['folder_id']);
+        self::assertSame('Vereineb', $r['new_folder']);
+    }
 }

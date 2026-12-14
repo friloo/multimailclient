@@ -1,6 +1,6 @@
 // Signatur-Editor: Baukasten (Formular → Tabellen-Layout), visuell (Quill) mit Logo-Upload oder als HTML-Quelltext mit Vorschau.
 import { h, icon, toast, confirmDialog } from './lib.js';
-import { registerQuillFormats, SIG_FONTS, SIG_SIZES } from './compose.js';
+import { registerQuillFormats, SIG_FONTS, SIG_SIZES, labelQuill } from './compose.js';
 
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/svg+xml'];
 const LOGO_MAX_INPUT = 5 * 1024 * 1024;   // Datei vom Rechner
@@ -230,6 +230,7 @@ export function signatureEditor(initialHtml = '', initialBuilder = null) {
         },
       },
     });
+    labelQuill(quill, 'Signatur');
     quill.root.addEventListener('click', (e) => {
       const img = e.target.closest('img');
       selectImg(img && quill.root.contains(img) ? img : null);

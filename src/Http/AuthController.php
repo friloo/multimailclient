@@ -7,6 +7,7 @@ use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\Crypto;
 use App\Core\Database;
+use App\Core\Passkeys;
 use App\Core\RateLimiter;
 use App\Core\Request;
 use App\Core\Response;
@@ -81,6 +82,35 @@ final class AuthController
         Auth::login($user);
         Audit::log('auth.login', ['totp' => true], $user['username'], $req->ip());
         return Response::redirect($req->url('/'));
+    }
+
+    /** Optionen für die Passkey-Anmeldung (öffentlich, mit CSRF-Token der Anmeldeseite). */
+    public function passkeyOptions(Request $req): Response
+    {
+        if (RateLimiter::tooManyAttempts($req->ip())) {
+            return Response::error('Zu viele fehlgeschlagene Versuche. Bitte in 15 Minuten erneut versuchen.', 429);
+        }
+        return Response::json(Passkeys::loginOptions($req));
+    }
+
+    /** Anmeldung mit Passkey. Passkeys bestätigen Besitz und Person (PIN/Biometrie) – daher ohne zusätzlichen Code. */
+    public function passkeyLogin(Request $req): Response
+    {
+        $ip = $req->ip();
+        if (RateLimiter::tooManyAttempts($ip)) {
+            return Response::error('Zu viele fehlgeschlagene Versuche. Bitte in 15 Minuten erneut versuchen.', 429);
+        }
+        try {
+            $user = Passkeys::login($req, $req->all());
+        } catch (\InvalidArgumentException $e) {
+            RateLimiter::hit($ip, false);
+            Audit::log('auth.failed', ['passkey' => true], 'anonym', $ip);
+            return Response::error($e->getMessage(), 401);
+        }
+        RateLimiter::hit($ip, true);
+        Auth::login($user);
+        Audit::log('auth.login', ['passkey' => $user['_passkey']], $user['username'], $ip);
+        return Response::json(['ok' => true, 'redirect' => $req->url('/')]);
     }
 
     public function logout(Request $req): Response

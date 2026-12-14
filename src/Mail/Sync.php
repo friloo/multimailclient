@@ -365,6 +365,7 @@ final class Sync
             'reply_to' => self::addrJson((string) $get('reply-to')),
             'sent_at' => $sent,
             'received_at' => $internal ?? $sent ?? gmdate('Y-m-d H:i:s'),
+            'sort_at' => $internal ?? $sent ?? gmdate('Y-m-d H:i:s'),
             'size' => (int) ($f['RFC822.SIZE'] ?? 0),
             'seen' => in_array('\\seen', $flags, true) ? 1 : 0,
             'flagged' => in_array('\\flagged', $flags, true) ? 1 : 0,
@@ -372,6 +373,7 @@ final class Sync
             'is_draft' => in_array('\\draft', $flags, true) ? 1 : 0,
             'has_attachments' => self::hasAttachments($f['BODYSTRUCTURE'] ?? null) ? 1 : 0,
             'has_calendar' => BodyStructure::hasCalendar($f['BODYSTRUCTURE'] ?? null) ? 1 : 0,
+            'crypto' => BodyStructure::crypto($f['BODYSTRUCTURE'] ?? null),
             'keywords' => self::keywords($flags),
             'snippet' => mb_substr($snippet, 0, 400),
             'list_unsubscribe' => $listUnsub !== null ? mb_substr(mb_scrub($listUnsub, 'UTF-8'), 0, 5000) : null,
@@ -429,7 +431,10 @@ final class Sync
         if (isset($bs[0]) && is_string($bs[0]) && isset($bs[1]) && is_string($bs[1])) {
             $type = strtolower($bs[0]);
             $sub = strtolower($bs[1]);
-            if ($type === 'application' && !in_array($sub, ['pgp-signature', 'pkcs7-signature', 'x-pkcs7-signature', 'pgp-encrypted', 'ms-tnef'], true)) {
+            if ($type === 'application' && in_array($sub, ['pgp-signature', 'pkcs7-signature', 'x-pkcs7-signature', 'pgp-encrypted'], true)) {
+                return false; // Signaturdatei – kein Anhang, auch wenn als „attachment“ markiert
+            }
+            if ($type === 'application' && $sub !== 'ms-tnef') {
                 return true;
             }
         }
@@ -463,9 +468,12 @@ final class Sync
             return;
         }
         $local = [];
-        [$in, $params] = $this->db->in(array_keys($rows), 'u');
-        foreach ($this->db->all("SELECT id, uid, seen, flagged, answered, keywords FROM #__messages WHERE folder_id = :f AND uid IN {$in}", ['f' => $fid] + $params) as $r) {
-            $local[(int) $r['uid']] = $r;
+        // In Stücken: große Ordner (100 000 Mails) sprengen sonst die Platzhalter-Grenze von MySQL
+        foreach (array_chunk(array_keys($rows), 1000) as $chunk) {
+            [$in, $params] = $this->db->in($chunk, 'u');
+            foreach ($this->db->all("SELECT id, uid, seen, flagged, answered, keywords FROM #__messages WHERE folder_id = :f AND uid IN {$in}", ['f' => $fid] + $params) as $r) {
+                $local[(int) $r['uid']] = $r;
+            }
         }
         foreach ($rows as $uid => $f) {
             if (!isset($local[$uid])) {
@@ -506,6 +514,12 @@ final class Sync
             Rules::apply($ids);
         } catch (\Throwable $e) {
             Log::warning('Filterregeln: ' . $e->getMessage());
+        }
+        // Danach der lernende Spamfilter – nur für Post, die noch im Posteingang liegt
+        try {
+            SpamFilter::apply($ids);
+        } catch (\Throwable $e) {
+            Log::warning('Spamfilter: ' . $e->getMessage());
         }
     }
 

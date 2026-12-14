@@ -75,6 +75,8 @@ const ICONS = {
   download: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4|M7 10l5 5 5-5|M12 15V3',
   code: 'M16 18l6-6-6-6|M8 6l-6 6 6 6',
   shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
+  shieldCheck: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z|m9 12 2 2 4-4',
+  lock: 'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z|M7 11V7a5 5 0 0 1 10 0v4',
   key: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4',
   cloud: 'M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z',
   list: 'M8 6h13|M8 12h13|M8 18h13|M3 6h.01|M3 12h.01|M3 18h.01',
@@ -243,13 +245,41 @@ export function errorToast(e) {
   toast(e?.message || String(e), 'error', 7000);
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
+/** Fokus innerhalb eines Bereichs halten (Tab / Umschalt+Tab). */
+export function trapFocus(e, container) {
+  const items = [...container.querySelectorAll(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (!container.contains(document.activeElement)) { e.preventDefault(); first.focus(); return; }
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+}
+
+/** Kurze Ansage für Bildschirmleser (unsichtbar), z. B. die gerade geöffnete Nachricht. */
+let announcer = null;
+export function announce(text) {
+  if (!announcer) {
+    announcer = h('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
+    document.body.append(announcer);
+  }
+  announcer.textContent = '';
+  setTimeout(() => { announcer.textContent = text; }, 50);
+}
+
 /** Modaler Dialog. Liefert {close, el}. */
 export function modal(title, content, { actions = [], wide = false, onClose } = {}) {
   const prev = document.activeElement;
   const close = () => { backdrop.remove(); document.removeEventListener('keydown', onKey); onClose?.(); prev?.focus?.(); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { close(); return; }
+    // Tab bleibt im Dialog (Tastatur und Bildschirmleser)
+    if (e.key === 'Tab' && backdrop === document.querySelector('.modal-backdrop:last-of-type')) trapFocus(e, box);
+  };
   const box = h('div', { class: 'modal' + (wide ? ' modal-wide' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-    h('div', { class: 'modal-head' }, h('h2', null, title), h('button', { class: 'icon-btn', title: 'Schließen', onclick: close }, icon('close'))),
+    h('div', { class: 'modal-head' }, h('h2', null, title), h('button', { class: 'icon-btn', title: 'Schließen', 'aria-label': 'Schließen', onclick: close }, icon('close'))),
     h('div', { class: 'modal-body' }, content),
     actions.length ? h('div', { class: 'modal-foot' }, actions.map((a) => h('button', {
       class: 'btn ' + (a.primary ? 'btn-primary' : a.danger ? 'btn-danger' : ''),
@@ -304,6 +334,20 @@ export function popupMenu(anchor, items) {
   if (top + menu.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - menu.offsetHeight - 4);
   menu.style.left = Math.max(8, left) + 'px';
   menu.style.top = top + 'px';
+  // Tastatur: Pfeile wandern, Esc schließt und kehrt zum Knopf zurück
+  const entries = () => [...menu.querySelectorAll('.popup-item')];
+  menu.addEventListener('keydown', (e) => {
+    const list = entries();
+    const i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length]?.focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length]?.focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); list[0]?.focus(); }
+    else if (e.key === 'End') { e.preventDefault(); list[list.length - 1]?.focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); menu.remove(); anchor.focus?.(); }
+  });
+  anchor.setAttribute?.('aria-expanded', 'true');
+  new MutationObserver((_, obs) => { if (!menu.isConnected) { anchor.setAttribute?.('aria-expanded', 'false'); obs.disconnect(); } }).observe(document.body, { childList: true });
+  if (document.activeElement === anchor || anchor.contains?.(document.activeElement)) setTimeout(() => entries()[0]?.focus(), 0);
   setTimeout(() => document.addEventListener('click', function off(e) {
     if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener('click', off); }
   }), 0);
@@ -340,7 +384,7 @@ export function initials(name) {
 }
 export function colorFor(str) {
   let h = 0; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return `hsl(${h % 360} 55% 45%)`;
+  return `hsl(${h % 360} 45% 33%)`; // weiße Schrift: Kontrast ≥ 4,5 : 1 (WCAG AA)
 }
 
 /** Klartext mit klickbaren Links (sicher, nur http/https/mailto). */

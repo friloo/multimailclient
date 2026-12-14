@@ -21,12 +21,19 @@ final class Cleanup
             $params['acc'] = $accountId;
         }
         $from = '#__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id';
-        $totals = $db->one("SELECT COUNT(*) AS n, COALESCE(SUM(m.size), 0) AS bytes FROM {$from} WHERE {$where}", $params);
+        // Gesamt und Altersstufen in einem Durchgang (große Postfächer)
+        $cut = static fn (int $days) => gmdate('Y-m-d H:i:s', time() - $days * 86400);
+        $totals = $db->one(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(m.size), 0) AS bytes,
+                    SUM(m.received_at < :d1) AS n1y, COALESCE(SUM(CASE WHEN m.received_at < :d1b THEN m.size END), 0) AS b1y,
+                    SUM(m.received_at < :d2) AS n2y, COALESCE(SUM(CASE WHEN m.received_at < :d2b THEN m.size END), 0) AS b2y,
+                    SUM(m.received_at < :d5) AS n5y, COALESCE(SUM(CASE WHEN m.received_at < :d5b THEN m.size END), 0) AS b5y
+             FROM {$from} WHERE {$where}",
+            $params + ['d1' => $cut(365), 'd1b' => $cut(365), 'd2' => $cut(730), 'd2b' => $cut(730), 'd5' => $cut(1825), 'd5b' => $cut(1825)]
+        );
         $age = [];
-        foreach ([['1y', 365], ['2y', 730], ['5y', 1825]] as [$key, $days]) {
-            $row = $db->one("SELECT COUNT(*) AS n, COALESCE(SUM(m.size), 0) AS bytes FROM {$from} WHERE {$where} AND m.received_at < :d",
-                $params + ['d' => gmdate('Y-m-d H:i:s', time() - $days * 86400)]);
-            $age[$key] = ['count' => (int) $row['n'], 'bytes' => (int) $row['bytes']];
+        foreach (['1y', '2y', '5y'] as $key) {
+            $age[$key] = ['count' => (int) $totals['n' . $key], 'bytes' => (int) $totals['b' . $key]];
         }
         $order = $sort === 'count' ? 'n DESC, bytes DESC' : 'bytes DESC, n DESC';
         $senders = array_map(static fn ($r) => [

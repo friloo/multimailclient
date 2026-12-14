@@ -8,6 +8,7 @@ import { renderAttachments, load as reloadAttachments } from './attachments.js';
 import { renderCleanup, load as reloadCleanup } from './cleanup.js';
 import { checkNewMail, notifyEnabled, showReminders } from './notify.js';
 import { initOffline, clearOfflineData, outbox, flushOutbox, dropFromOutbox } from './offline.js';
+import { POPOUT, onBroadcast, closeWindow } from './popout.js';
 
 export const state = {
   user: null,
@@ -45,6 +46,16 @@ export async function boot() {
   window.addEventListener('hashchange', route);
   route();
   document.addEventListener('keydown', onKey);
+  if (POPOUT) {
+    initPopout();
+    return;
+  }
+  // Änderungen aus einem eigenen Mail- oder Editorfenster übernehmen
+  onBroadcast(() => {
+    api('/api/counts').then(applyCounts).catch(() => {});
+    if (state.route.name === 'view') loadList(false, true);
+    else if (state.route.name === 'drafts' || state.route.name === 'approvals') route();
+  });
   startSyncLoop();
   initOffline(applyCounts);
   window.addEventListener('mmc-outbox', () => renderSidebar());
@@ -88,7 +99,7 @@ export function applyCounts(data) {
   if (data.tags) state.tags = data.tags;
   if (ui.sidebar) renderSidebar();
   const n = state.unified.inbox_unread;
-  document.title = (n > 0 ? `(${n}) ` : '') + 'MultiMailClient';
+  if (!POPOUT) document.title = (n > 0 ? `(${n}) ` : '') + 'MultiMailClient';
 }
 
 export function folderById(id) {
@@ -97,18 +108,40 @@ export function folderById(id) {
 }
 export function accountById(id) { return state.accounts.find((a) => a.id === id) || null; }
 
+/** Eigenes Fenster: nur Lesebereich bzw. Editor; schließt sich, wenn die Arbeit erledigt ist. */
+function initPopout() {
+  window.addEventListener('mmc-compose-closed', (e) => {
+    if (state.route.name !== 'compose') return;
+    if (e.detail?.sending) {
+      mount(ui.reader, h('div', { class: 'reader-empty' }, icon('send', 40), h('p', null, 'Die Nachricht wird gesendet …')));
+      return;
+    }
+    closeWindow();
+  });
+  window.addEventListener('mmc-send-done', (e) => {
+    if (state.route.name === 'compose' && !document.querySelector('.compose')) setTimeout(closeWindow, e.detail?.ok === false ? 8000 : 1500);
+  });
+}
+
 // ---------------------------------------------------------------- Layout
 function buildShell() {
   const app = document.getElementById('app');
-  app.className = 'shell';
+  app.className = 'shell' + (POPOUT ? ' popout' : '');
   ui.sidebar = h('aside', { class: 'sidebar', 'aria-label': 'Ordner' });
   ui.scrim = h('div', { class: 'scrim', onclick: () => toggleDrawer(false) });
-  ui.listPane = h('section', { class: 'list-pane' });
-  ui.reader = h('section', { class: 'reader-pane', 'aria-live': 'polite' });
+  ui.listPane = h('section', { class: 'list-pane', 'aria-label': 'Nachrichtenliste' });
+  ui.reader = h('section', { class: 'reader-pane', 'aria-label': 'Nachricht' });
   ui.page = h('section', { class: 'page-pane' });
-  ui.fab = h('button', { class: 'fab', title: 'Neue E-Mail (c)', onclick: () => openCompose({}) }, icon('pen', 22));
-  const main = h('div', { class: 'main' }, ui.listPane, ui.reader, ui.page);
-  mount(app, ui.sidebar, ui.scrim, main, ui.fab);
+  ui.fab = h('button', { class: 'fab', title: 'Neue E-Mail (c)', 'aria-label': 'Neue E-Mail', onclick: () => openCompose({}) }, icon('pen', 22));
+  const main = h('main', { class: 'main', id: 'main' }, ui.listPane, ui.reader, ui.page);
+  // Sprunglink für Tastatur und Bildschirmleser: direkt zur Liste bzw. zum Inhalt
+  const skip = h('a', { class: 'skip-link', href: '#main', onclick: (e) => {
+    e.preventDefault();
+    const target = document.querySelector('.shell.mode-page .page-pane h1, .msg-item.active, .msg-item, .reader-pane h1') || main;
+    if (!target.hasAttribute('tabindex') && !target.matches('a, button')) target.setAttribute('tabindex', '-1');
+    target.focus();
+  } }, 'Zum Inhalt springen');
+  mount(app, skip, ui.sidebar, ui.scrim, main, ui.fab);
   // Kalender und Anhänge: nach unten ziehen lädt neu (Einstellungen nicht)
   pullToRefresh(ui.page, async () => {
     if (state.route.name === 'attachments') await reloadAttachments();
@@ -287,10 +320,16 @@ export function route() {
   else if (parts[0] === 'calendar') { r.name = 'calendar'; r.sub = parts[1] || null; }
   else if (parts[0] === 'attachments') { r.name = 'attachments'; }
   else if (parts[0] === 'cleanup') { r.name = 'cleanup'; }
+  else if (POPOUT && parts[0] === 'm') { r.name = 'message'; r.messageId = parts[1] ? Number(parts[1]) : null; }
+  else if (POPOUT && parts[0] === 'compose') { r.name = 'compose'; r.sub = parts[1] || null; r.refId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 'q' && parts[1]) { r.view = 'all'; r.q = decodeURIComponent(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
 
   const prev = state.route;
   state.route = r;
+  if (POPOUT) {
+    routePopout(r, prev);
+    return;
+  }
   renderSidebar();
   app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar' || r.name === 'attachments' || r.name === 'cleanup');
   app.classList.toggle('show-reader', !!r.messageId);
@@ -342,7 +381,28 @@ export function route() {
   else renderReaderEmpty(ui.reader);
 }
 
+/** Eigenes Fenster: Nachricht (#/m/ID) oder Editor (#/compose/ENTWURF bzw. #/compose/reply|reply_all|forward/ID). Alles andere öffnet die normale Ansicht. */
+function routePopout(r, prev) {
+  const app = document.getElementById('app');
+  app.classList.add('show-reader');
+  if (r.name === 'message') {
+    if (r.messageId) openMessage(r.messageId);
+    else mount(ui.reader, h('div', { class: 'reader-empty' }, icon('check', 40), h('p', null, 'Erledigt – dieses Fenster kann geschlossen werden.')));
+    return;
+  }
+  if (r.name === 'compose') {
+    if (prev.name === 'compose') return;
+    mount(ui.reader, h('div', { class: 'reader-empty' }));
+    const mode = ['reply', 'reply_all', 'forward'].includes(r.sub) ? r.sub : null;
+    openCompose(mode ? { mode, refId: r.refId } : (/^\d+$/.test(r.sub || '') ? { draftId: Number(r.sub) } : {}));
+    return;
+  }
+  // z. B. „Im Kalender zeigen“: dieses Fenster wird zur normalen Anwendung
+  location.href = `${BASE}/${location.hash}`;
+}
+
 export function viewHref(messageId) {
+  if (POPOUT) return '#/m/' + (messageId || '');
   const r = state.route;
   const base = r.folderId ? '#/f/' + r.folderId : r.searchId ? '#/s/' + r.searchId : r.tag ? '#/t/' + encodeURIComponent(r.tag) : r.q ? '#/q/' + encodeURIComponent(r.q) : '#/v/' + r.view;
   return messageId ? base + '/' + messageId : base;
@@ -449,7 +509,7 @@ function onKey(e) {
     case 'b': if (r.messageId) { e.preventDefault(); currentMessageAction('snooze'); } break;
     case 'p': if (r.messageId) { e.preventDefault(); currentMessageAction('print'); } break;
     case 't': if (r.messageId) { e.preventDefault(); currentMessageAction('tag'); } break;
-    case 'Escape': if (r.messageId) { location.hash = viewHref(null); } break;
+    case 'Escape': if (document.querySelector('.compose, .modal-backdrop')) break; if (POPOUT) closeWindow(); else if (r.messageId) { location.hash = viewHref(null); } break;
     case 'd': e.preventDefault(); toggleDensity(); break;
     case '?': e.preventDefault(); showShortcuts(); break;
     default:

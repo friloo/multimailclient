@@ -103,6 +103,17 @@ final class SearchIndex
     /** Fehlende Nachrichten nachtragen, neueste zuerst. Liefert die Anzahl. */
     public static function backfill(float $deadline): int
     {
+        // Mehrere Durchgänge bis zur Zeitgrenze – bei 100 000 Mails sonst viele Stunden bis zum vollständigen Index
+        $total = 0;
+        do {
+            $n = self::backfillBatch($deadline);
+            $total += $n;
+        } while ($n > 0 && microtime(true) + 1 < $deadline);
+        return $total;
+    }
+
+    private static function backfillBatch(float $deadline): int
+    {
         if (!self::enabled() || microtime(true) > $deadline) {
             return 0;
         }

@@ -10,6 +10,7 @@ use App\Core\Response;
 use App\Core\Session;
 use App\Core\Settings;
 use App\Mail\Cleanup;
+use App\Mail\SpamFilter;
 use App\Mail\Accounts;
 use App\Mail\Contacts;
 use App\Mail\Favicons;
@@ -305,8 +306,17 @@ final class MailController
             'unflag' => $svc->setFlag($ids, 'flagged', false),
             'move' => $svc->move($ids, (int) $req->input('folder_id')),
             'archive' => $svc->moveToRole($ids, 'archive'),
-            'spam' => $svc->moveToRole($ids, 'junk'),
-            'notspam' => $svc->moveToRole($ids, 'inbox'),
+            'spam' => (static function () use ($svc, $ids) { SpamFilter::train($ids, true); return $svc->moveToRole($ids, 'junk'); })(),
+            'notspam' => (static function () use ($svc, $ids) {
+                SpamFilter::train($ids, false);
+                try {
+                    $svc->setKeyword($ids, '$Junk', false);
+                    $svc->setKeyword($ids, '$NotJunk', true);
+                } catch (\Throwable) {
+                    // Server ohne Schlüsselwörter
+                }
+                return $svc->moveToRole($ids, 'inbox');
+            })(),
             'delete' => $svc->delete($ids, false),
             'delete_forever' => $svc->delete($ids, true),
             'snooze' => Snooze::set($ids, (string) $req->input('until', ''), (bool) $req->input('no_reply', false)),

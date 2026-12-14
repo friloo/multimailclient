@@ -2,6 +2,7 @@
 import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, modal, promptDialog, popupMenu, formatSize, formatListDate, addrText, addrShort, debounce, actionToast, formatWhen, timePresets, pickDateTime, pullToRefresh } from './lib.js';
 import { state, applyCounts, toggleDrawer, accountById } from './app.js';
 import { queueSend } from './offline.js';
+import { POPOUT, broadcast, openWindow } from './popout.js';
 
 let open = null; // aktuell geöffnetes Fenster
 const sigCache = new Map(); // Konto-ID → { items, sig_new_id, sig_reply_id }
@@ -58,9 +59,11 @@ function undoSendToast(draftId, seconds) {
       if (!mine) { await new Promise((res) => setTimeout(res, 2500)); r = await post('/api/tick'); mine = r.sent.find((x) => x.id === draftId); }
       applyCounts(r.counts);
       t.close();
+      window.dispatchEvent(new CustomEvent('mmc-send-done', { detail: { ok: !(mine && !mine.ok) } }));
+      broadcast();
       if (mine && !mine.ok) toast('Senden fehlgeschlagen: ' + (mine.error || 'unbekannter Fehler') + ' – die Nachricht liegt unter „Entwürfe“.', 'error', 9000);
       else toast('Nachricht gesendet.', 'success', 2500);
-    } catch (e) { t.close(); errorToast(e); }
+    } catch (e) { t.close(); errorToast(e); window.dispatchEvent(new CustomEvent('mmc-send-done', { detail: { ok: false } })); }
   }, 1000);
 }
 
@@ -187,11 +190,37 @@ export function registerQuillFormats() {
 export const SIG_FONTS = ['Arial', 'Georgia', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Times New Roman', 'Courier New'];
 export const SIG_SIZES = ['11px', '12px', '13px', '16px', '18px', '22px'];
 
+/** Bedienelemente der Quill-Leiste für Bildschirmleser und Tooltips beschriften. */
+const QL_LABELS = {
+  'ql-header': 'Überschrift', 'ql-font': 'Schriftart', 'ql-size': 'Schriftgröße', 'ql-bold': 'Fett', 'ql-italic': 'Kursiv',
+  'ql-underline': 'Unterstrichen', 'ql-strike': 'Durchgestrichen', 'ql-color': 'Textfarbe', 'ql-background': 'Hervorhebung',
+  'ql-list:ordered': 'Nummerierte Liste', 'ql-list:bullet': 'Aufzählung', 'ql-indent:-1': 'Einzug verringern', 'ql-indent:+1': 'Einzug vergrößern',
+  'ql-align': 'Ausrichtung', 'ql-blockquote': 'Zitat', 'ql-code-block': 'Code', 'ql-link': 'Link', 'ql-image': 'Bild', 'ql-clean': 'Formatierung entfernen',
+};
+export function labelQuill(quill, editorLabel = 'Nachrichtentext') {
+  if (!quill) return quill;
+  const tb = quill.getModule('toolbar')?.container;
+  tb?.setAttribute('role', 'toolbar');
+  tb?.setAttribute('aria-label', 'Formatierung');
+  tb?.querySelectorAll('button, .ql-picker').forEach((el) => {
+    const cls = [...el.classList].find((c) => c.startsWith('ql-') && c !== 'ql-picker' && c !== 'ql-color-picker' && c !== 'ql-icon-picker');
+    const label = QL_LABELS[cls + ':' + (el.value || '')] || QL_LABELS[cls];
+    if (!label) return;
+    const target = el.classList.contains('ql-picker') ? el.querySelector('.ql-picker-label') : el;
+    target?.setAttribute('aria-label', label);
+    target?.setAttribute('title', label);
+  });
+  quill.root.setAttribute('aria-label', editorLabel);
+  quill.root.setAttribute('role', 'textbox');
+  quill.root.setAttribute('aria-multiline', 'true');
+  return quill;
+}
+
 function setupQuill(container) {
   const Quill = window.Quill;
   if (!Quill) return null;
   registerQuillFormats();
-  return new Quill(container, {
+  return labelQuill(new Quill(container, {
     theme: 'snow',
     placeholder: 'Ihre Nachricht …',
     modules: {
@@ -205,7 +234,7 @@ function setupQuill(container) {
         ['clean'],
       ],
     },
-  });
+  }));
 }
 
 function editorHtml(quill) {
@@ -285,7 +314,7 @@ function buildCompose(shell, draft) {
     (a.aliases || []).forEach((al) => fromOptions.push(h('option', { value: `${a.id}|${al.email}`, selected: a.id === draft.account_id && curFrom === al.email.toLowerCase() },
       `${al.name || a.display_name || a.name} <${al.email}>`)));
   });
-  const from = h('select', { class: 'from-select' }, fromOptions);
+  const from = h('select', { class: 'from-select', 'aria-label': 'Absender' }, fromOptions);
   const fromValue = () => { const [id, email] = from.value.split('|'); return { account_id: Number(id), from_email: email || null }; };
   const to = recipientInput(draft.to, 'Empfänger');
   const cc = recipientInput(draft.cc, 'Cc');
@@ -415,6 +444,15 @@ function buildCompose(shell, draft) {
     mount(sizeBtn, icon(big ? 'minimize' : 'maximize', 16));
   };
   if (localStorage.getItem('mmc.compose.big') === '1') shell.classList.add('maximized');
+  if (POPOUT) shell.classList.add('popout');
+  // In eigenem Fenster weiterschreiben: speichern, hier schließen, dort öffnen
+  const popBtn = !POPOUT && !draft.local ? h('button', { class: 'icon-btn hide-narrow', title: 'In eigenem Fenster öffnen', 'aria-label': 'In eigenem Fenster öffnen', onclick: async () => {
+    if (saving) await saving.catch(() => {});
+    if (dirty) await save(true);
+    closed = true;
+    teardown();
+    openWindow('#/compose/' + draft.id, 'mmc-compose-' + draft.id);
+  } }, icon('external', 16)) : null;
   drawSize();
   // Formatierungsleiste auf dem Handy nur bei Bedarf
   const formatBtn = h('button', { class: 'icon-btn format-toggle', title: 'Formatierung', onmousedown: (e) => e.preventDefault(), onclick: () => {
@@ -423,7 +461,8 @@ function buildCompose(shell, draft) {
   const header = h('div', { class: 'compose-head' },
     titleEl,
     h('div', { class: 'spacer' }),
-    sizeBtn,
+    POPOUT ? null : sizeBtn,
+    popBtn,
     h('button', { class: 'icon-btn head-discard', title: 'Entwurf verwerfen', onclick: () => discard() }, icon('trash')),
     h('button', { class: 'icon-btn', title: 'Schließen (Entwurf bleibt erhalten)', onclick: () => close() }, icon('close')));
 
@@ -603,11 +642,14 @@ function buildCompose(shell, draft) {
     teardown();
     api('/api/counts').then(applyCounts).catch(() => {});
   }
-  function teardown() {
+  function teardown(sending = false) {
     shell.remove();
     document.body.classList.remove('composing');
     document.removeEventListener('keydown', onKey);
+    window.removeEventListener('beforeunload', onLeave);
     if (open?.shell === shell) open = null;
+    broadcast();
+    window.dispatchEvent(new CustomEvent('mmc-compose-closed', { detail: { sending } }));
     if (location.hash.startsWith('#/drafts') || location.hash.startsWith('#/approvals')) {
       import('./app.js').then((m) => m.route());
     }
@@ -654,7 +696,7 @@ function buildCompose(shell, draft) {
         closed = true;
         dirty = false;
         applyCounts(r);
-        teardown();
+        teardown(true);
         undoSendToast(draft.id, undoSec);
       } catch (e) {
         if (e.status === 0) { toOutbox(data); return; }
@@ -670,7 +712,8 @@ function buildCompose(shell, draft) {
       dirty = false; // ausstehendes Autospeichern verwerfen – der Entwurf existiert nicht mehr
       applyCounts(r);
       toast(r.warning || 'Nachricht gesendet.', r.warning ? 'info' : 'success', r.warning ? 8000 : 3000);
-      teardown();
+      teardown(true);
+      window.dispatchEvent(new CustomEvent('mmc-send-done', { detail: { ok: !r.warning } }));
     } catch (e) {
       if (e.status === 0) { toOutbox(data); return; }
       sendBtn.disabled = false;
@@ -817,6 +860,9 @@ function buildCompose(shell, draft) {
     if (e.key === 'Escape' && !document.querySelector('.modal-backdrop')) { e.preventDefault(); close(); }
   };
   document.addEventListener('keydown', onKey);
+  // Fenster/Tab schließen, während noch Ungespeichertes da ist: nachfragen (Autospeichern läuft nach 2 s)
+  function onLeave(e) { if (dirty && !closed) { e.preventDefault(); e.returnValue = ''; } }
+  window.addEventListener('beforeunload', onLeave);
 
   open = { shell, close };
   if (!draft.to.length) setTimeout(() => to.focus(), 50);

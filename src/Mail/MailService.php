@@ -55,29 +55,41 @@ final class MailService
             $params['snow'] = $this->db->now();
         }
         $match = null;
-        $order = $view === 'snoozed' ? 'm.snoozed_until ASC' : 'GREATEST(m.received_at, COALESCE(m.resurfaced_at, m.received_at)) DESC';
+        $order = $view === 'snoozed' ? 'm.snoozed_until ASC' : 'm.sort_at DESC';
         if (trim($query) !== '') {
             [$qw, $qp, $match] = self::searchParts($query);
             $where .= ' AND ' . $qw;
             $params += $qp;
             if ($sort === 'relevance' && $match !== null) {
                 // Treffer im Volltext nach Relevanz, nicht indexierte danach nach Datum
-                $order = '(SELECT MATCH(rt.content) AGAINST(:ftr IN BOOLEAN MODE) FROM #__message_text rt WHERE rt.message_id = m.id) IS NULL, '
-                    . '(SELECT MATCH(rt2.content) AGAINST(:ftr2 IN BOOLEAN MODE) FROM #__message_text rt2 WHERE rt2.message_id = m.id) DESC, ' . $order;
+                $order = 'rt.message_id IS NULL, MATCH(rt.content) AGAINST(:ftr IN BOOLEAN MODE) DESC, ' . $order;
             }
         }
-        $total = (int) $this->db->value("SELECT COUNT(*) FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE {$where}", $params);
+        // Ohne Joins zählen und sortieren (große Postfächer: der Index auf sort_at trägt), erst danach die Zeilen laden
+        $total = (int) $this->db->value("SELECT COUNT(*) FROM #__messages m WHERE {$where}", $params);
         $listParams = $params;
         if (str_contains($order, ':ftr')) {
-            $listParams['ftr'] = $listParams['ftr2'] = $match;
+            $listParams['ftr'] = $match;
         }
-        $rows = $this->db->all(
-            "SELECT m.*, f.role AS folder_role, f.name AS folder_name, a.color AS account_color, a.name AS account_name,
-                    (SELECT COUNT(*) FROM #__messages t WHERE m.thread_key <> '' AND t.thread_key = m.thread_key) AS thread_count
-             FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id
-             WHERE {$where} ORDER BY {$order}, m.id DESC LIMIT " . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
+        $join = str_contains($order, 'rt.') ? ' LEFT JOIN #__message_text rt ON rt.message_id = m.id' : '';
+        $ids = array_map('intval', array_column($this->db->all(
+            "SELECT m.id FROM #__messages m{$join} WHERE {$where} ORDER BY {$order}, m.id DESC LIMIT " . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
             $listParams
-        );
+        ), 'id'));
+        $rows = [];
+        if ($ids) {
+            [$in, $ip] = $this->db->in($ids, 'li');
+            foreach ($this->db->all(
+                "SELECT m.*, f.role AS folder_role, f.name AS folder_name, a.color AS account_color, a.name AS account_name,
+                        (SELECT COUNT(*) FROM #__messages t WHERE m.thread_key <> '' AND t.thread_key = m.thread_key) AS thread_count
+                 FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id
+                 WHERE m.id IN {$in}",
+                $ip
+            ) as $r) {
+                $rows[(int) $r['id']] = $r;
+            }
+            $rows = array_values(array_filter(array_map(static fn ($id) => $rows[$id] ?? null, $ids)));
+        }
         return ['items' => array_map([self::class, 'toListItem'], $rows), 'total' => $total, 'fulltext' => ($match ?? null) !== null];
     }
 
@@ -87,7 +99,7 @@ final class MailService
     {
         [$where, $params] = $this->viewFilter($view, null);
         [$qw, $qp] = self::searchFilter($query);
-        return (int) $this->db->value("SELECT COUNT(*) FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE {$where} AND {$qw}", $params + $qp);
+        return (int) $this->db->value("SELECT COUNT(*) FROM #__messages m WHERE {$where} AND {$qw}", $params + $qp);
     }
 
     /** IMAP-Schlagwort setzen/entfernen. */
@@ -124,52 +136,78 @@ final class MailService
             $params['snow'] = $this->db->now();
         }
         return array_map('intval', array_column($this->db->all(
-            "SELECT m.id FROM #__messages m JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts a ON a.id = m.account_id WHERE {$where} LIMIT 5000",
+            "SELECT m.id FROM #__messages m WHERE {$where} LIMIT 5000",
             $params
         ), 'id'));
     }
 
+    /**
+     * Bedingung für eine Ansicht – nur über Spalten der Nachrichtentabelle (Ordner-IDs statt Join),
+     * damit auch bei 100 000 Nachrichten der Index auf sort_at genutzt wird.
+     */
     private function viewFilter(string $view, ?int $accountId): array
     {
+        $folders = $this->viewFolders($accountId);
+        $ids = static function (callable $keep) use ($folders): array {
+            return array_keys(array_filter($folders, $keep));
+        };
         $params = [];
-        $where = 'a.enabled = 1';
-        if ($accountId !== null) {
-            $where .= ' AND m.account_id = :acc';
-            $params['acc'] = $accountId;
-        }
-        $exclude = "(f.role IS NULL OR f.role NOT IN ('trash', 'junk', 'sent', 'drafts'))";
+        $n = 0;
+        $inList = function (array $list) use (&$params, &$n): string {
+            [$in, $p] = $this->db->in($list, 'vf' . $n++ . '_');
+            $params += $p;
+            return $in;
+        };
+        $role = static fn (string ...$roles) => static fn (?string $r) => in_array($r, $roles, true);
+        $notRole = static fn (string ...$roles) => static fn (?string $r) => !in_array($r, $roles, true);
         switch (true) {
             case $view === 'inbox':
                 // dazu: fällige Erinnerungen an eigene Nachrichten („falls keine Antwort kommt“), bis sie gelesen sind
-                $where .= " AND (f.role = 'inbox' OR (f.role = 'sent' AND m.resurfaced_at IS NOT NULL AND m.seen = 0))";
+                $where = '(m.folder_id IN ' . $inList($ids($role('inbox'))) . ' OR (m.folder_id IN ' . $inList($ids($role('sent'))) . ' AND m.resurfaced_at IS NOT NULL AND m.seen = 0))';
                 break;
             case $view === 'unread':
-                $where .= " AND m.seen = 0 AND {$exclude}";
+                $where = 'm.seen = 0 AND m.folder_id IN ' . $inList($ids($notRole('trash', 'junk', 'sent', 'drafts')));
                 break;
             case $view === 'flagged':
-                $where .= " AND m.flagged = 1 AND (f.role IS NULL OR f.role <> 'trash')";
+                $where = 'm.flagged = 1 AND m.folder_id IN ' . $inList($ids($notRole('trash')));
                 break;
             case $view === 'newsletters':
-                $where .= " AND m.is_newsletter = 1 AND f.role = 'inbox'";
+                $where = 'm.is_newsletter = 1 AND m.folder_id IN ' . $inList($ids($role('inbox')));
                 break;
             case $view === 'sent':
-                $where .= " AND f.role = 'sent'";
+                $where = 'm.folder_id IN ' . $inList($ids($role('sent')));
                 break;
             case $view === 'snoozed':
-                $where .= ' AND m.snoozed_until > :snz';
+                $where = 'm.snoozed_until > :snz AND m.folder_id IN ' . $inList(array_keys($folders));
                 $params['snz'] = $this->db->now();
                 break;
             case $view === 'all':
-                $where .= " AND (f.role IS NULL OR f.role NOT IN ('trash', 'junk'))";
+                $where = 'm.folder_id IN ' . $inList($ids($notRole('trash', 'junk')));
                 break;
             case str_starts_with($view, 'folder:'):
-                $where .= ' AND m.folder_id = :fid';
-                $params['fid'] = (int) substr($view, 7);
+                $fid = (int) substr($view, 7);
+                $where = 'm.folder_id IN ' . $inList(isset($folders[$fid]) ? [$fid] : []);
                 break;
             default:
                 throw new \InvalidArgumentException('Unbekannte Ansicht.');
         }
         return [$where, $params];
+    }
+
+    /** @return array<int, ?string> Ordner-ID → Rolle, nur aktive Konten */
+    private function viewFolders(?int $accountId): array
+    {
+        $sql = 'SELECT f.id, f.role FROM #__folders f JOIN #__accounts a ON a.id = f.account_id WHERE a.enabled = 1';
+        $p = [];
+        if ($accountId !== null) {
+            $sql .= ' AND f.account_id = :acc';
+            $p['acc'] = $accountId;
+        }
+        $out = [];
+        foreach ($this->db->all($sql, $p) as $r) {
+            $out[(int) $r['id']] = $r['role'] !== null && $r['role'] !== '' ? (string) $r['role'] : null;
+        }
+        return $out;
     }
 
     /**
@@ -378,6 +416,7 @@ final class MailService
             'thread_count' => isset($r['thread_count']) ? (int) $r['thread_count'] : 0,
             'keywords' => array_values(array_filter(explode(' ', trim((string) ($r['keywords'] ?? ''))))),
             'has_calendar' => (bool) ($r['has_calendar'] ?? false),
+            'crypto' => (int) ($r['crypto'] ?? 0),
         ];
     }
 
@@ -444,7 +483,9 @@ final class MailService
     public function detail(int $id, bool $markRead): array
     {
         $msg = $this->findOrFail($id);
-        $p = $this->parsed($msg);
+        $raw = $this->raw($msg);
+        $p = ParsedMessage::fromRaw($raw);
+        $crypto = self::safely(static fn () => Crypto::analyze($raw, $p), null);
         try {
             SearchIndex::store($msg, $p);
         } catch (\Throwable $e) {
@@ -456,7 +497,11 @@ final class MailService
         if ($msg['snippet'] === '' && $snippet !== '') {
             $upd['snippet'] = $snippet;
         }
-        $visible = array_values(array_filter($p->attachments, static fn ($a) => !$a['inline']));
+        // Signaturdateien (smime.p7s, signature.asc) sind keine Anhänge für den Nutzer
+        $visible = array_values(array_filter($p->attachments, static fn ($a) => !$a['inline'] && !in_array($a['mime'], Crypto::SIGNATURE_TYPES, true)));
+        if ((int) ($msg['crypto'] ?? 0) !== Crypto::level($crypto)) {
+            $upd['crypto'] = Crypto::level($crypto);
+        }
         if ((bool) $msg['has_attachments'] !== (count($visible) > 0)) {
             $upd['has_attachments'] = count($visible) > 0 ? 1 : 0;
         }
@@ -514,6 +559,7 @@ final class MailService
             'calendar' => $calendar,
             'keywords' => array_values(array_filter(explode(' ', trim((string) ($msg['keywords'] ?? ''))))),
             'warnings' => self::safely(static fn () => Phishing::analyze($p, $msg), []),
+            'crypto' => $crypto,
         ];
     }
 

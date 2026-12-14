@@ -128,6 +128,8 @@ final class Kernel
         $r->get('/login', [$auth, 'form'], $public);
         $r->post('/login', [$auth, 'login'], $public);
         $r->post('/login/totp', [$auth, 'totp'], $public);
+        $r->post('/login/passkey/options', [$auth, 'passkeyOptions'], $public);
+        $r->post('/login/passkey', [$auth, 'passkeyLogin'], $public);
         $r->post('/logout', [$auth, 'logout']);
 
         $r->get('/', [$app, 'shell']);
@@ -255,12 +257,23 @@ final class Kernel
         $r->post('/api/ai/suggest', [$ai, 'suggest']);
         $r->post('/api/ai/translate', [$ai, 'translate']);
         $r->post('/api/ai/event', [$ai, 'event']);
+        $r->post('/api/ai/folder', [$ai, 'folder']);
         $r->post('/api/ai/briefing', [$ai, 'briefing']);
         $r->post('/api/ai/test', [$ai, 'test']);
         $r->post('/api/security/password', [$settings, 'changePassword']);
         $r->post('/api/security/totp/setup', [$settings, 'totpSetup']);
         $r->post('/api/security/totp/enable', [$settings, 'totpEnable']);
         $r->post('/api/security/totp/disable', [$settings, 'totpDisable']);
+        $r->get('/api/security/passkeys', [$settings, 'passkeys']);
+        $r->get('/api/spam', [$settings, 'spamStats']);
+        $r->get('/api/morning-mail', [$settings, 'morningMail']);
+        $r->post('/api/morning-mail', [$settings, 'saveMorningMail']);
+        $r->post('/api/morning-mail/test', [$settings, 'testMorningMail']);
+        $r->post('/api/spam/reset', [$settings, 'spamReset']);
+        $r->post('/api/security/passkeys/options', [$settings, 'passkeyOptions']);
+        $r->post('/api/security/passkeys', [$settings, 'passkeyAdd']);
+        $r->post('/api/security/passkeys/{id}/rename', [$settings, 'passkeyRename']);
+        $r->post('/api/security/passkeys/{id}/delete', [$settings, 'passkeyDelete']);
         $r->get('/api/audit', [$settings, 'audit'], ['admin' => true]);
 
         // Self-Updater (nur Administratoren, CSRF-geschützt)

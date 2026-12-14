@@ -95,6 +95,36 @@ final class BodyStructure
         return false;
     }
 
+    /**
+     * Signiert oder verschlüsselt? Nur die äußerste Hülle zählt (eine weitergeleitete signierte Mail nicht).
+     * @return int 0 = nein, 1 = signiert, 2 = verschlüsselt
+     */
+    public static function crypto(mixed $bs): int
+    {
+        if (!is_array($bs) || !$bs) {
+            return 0;
+        }
+        if (!is_array($bs[0])) {
+            $type = strtolower((string) ($bs[0] ?? '')) . '/' . strtolower((string) ($bs[1] ?? ''));
+            if ($type === 'application/pkcs7-mime' || $type === 'application/x-pkcs7-mime') {
+                return str_contains(strtolower(self::pairs($bs[2] ?? null)['smime-type'] ?? ''), 'signed') ? 1 : 2;
+            }
+            return 0;
+        }
+        $i = 0;
+        while (isset($bs[$i]) && is_array($bs[$i])) {
+            $i++;
+        }
+        $sub = strtolower((string) ($bs[$i] ?? ''));
+        if ($sub === 'encrypted') {
+            return 2;
+        }
+        if ($sub === 'signed') {
+            return max(1, self::crypto($bs[0]));
+        }
+        return 0;
+    }
+
     /** ["NAME", "wert", …] → ['name' => 'wert'] */
     private static function pairs(mixed $list): array
     {

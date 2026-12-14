@@ -26,6 +26,7 @@ use App\Mail\MailboxMove;
 use App\Mail\SearchIndex;
 use App\Mail\Rules;
 use App\Support\Push;
+use App\Support\MorningMail;
 use App\Mail\Contacts;
 use App\Mail\Drafts;
 use App\Mail\Folders;
@@ -147,6 +148,7 @@ final class AppController
             'timezone' => (string) $s['timezone'],
             'mail_cache_mb' => (int) $s['mail_cache_mb'],
             'search_fulltext' => (bool) ($s['search_fulltext'] ?? true),
+            'spam_learning' => (bool) ($s['spam_learning'] ?? true),
             'cron_last_run' => $s['cron_last_run'],
             'ai_rewrite_configured' => (string) ($s['anthropic_api_key'] ?? '') !== '',
             'ai_model' => (string) ($s['ai_model'] ?? '') ?: Claude::DEFAULT_MODEL,
@@ -275,6 +277,12 @@ final class AppController
             Push::notifyNewMail();
         } catch (\Throwable $e) {
             Log::exception($e, 'Push bei neuen Mails');
+        }
+        // Morgen-Mail nach dem Abruf, damit die frische Post mit drin ist
+        try {
+            MorningMail::run();
+        } catch (\Throwable $e) {
+            Log::exception($e, 'Morgen-Mail');
         }
         try {
             Drafts::cleanup();

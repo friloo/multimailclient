@@ -9,12 +9,15 @@ use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\Crypto;
 use App\Core\Database;
+use App\Core\Passkeys;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
 use App\Core\Settings;
 use App\Core\Totp;
 use App\Mail\SearchIndex;
+use App\Mail\SpamFilter;
+use App\Support\MorningMail;
 use App\Mail\Accounts;
 use App\Mail\Contacts;
 use App\Mail\Signatures;
@@ -292,9 +295,14 @@ final class SettingsController
             'timezone' => static fn ($v) => in_array($v, \DateTimeZone::listIdentifiers(), true) ? $v : 'Europe/Berlin',
             'mail_cache_mb' => static fn ($v) => max(20, min(10000, (int) $v)),
             'search_fulltext' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
+            'spam_learning' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'calendar_reminder_default' => static fn ($v) => (int) $v < 0 ? -1 : min((int) $v, 7 * 1440),
             'calendar_reminder_mail' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'push_mail' => static fn ($v) => in_array($v, ['off', 'all', 'known'], true) ? $v : 'all',
+            'morning_mail' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
+            'morning_mail_time' => static fn ($v) => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : '07:00',
+            'morning_mail_weekend' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
+            'morning_mail_ai' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
         ];
     }
 
@@ -339,6 +347,38 @@ final class SettingsController
     public function searchIndex(Request $req): Response
     {
         return Response::json(SearchIndex::stats());
+    }
+
+    public function morningMail(Request $req): Response
+    {
+        return Response::json(MorningMail::config());
+    }
+
+    public function saveMorningMail(Request $req): Response
+    {
+        $cfg = MorningMail::save($req->all());
+        Audit::log('morning_mail.settings', ['enabled' => $cfg['enabled'], 'time' => $cfg['time']]);
+        return Response::json($cfg);
+    }
+
+    /** Probe: sofort verschicken (zählt nicht als heutige Morgen-Mail). */
+    public function testMorningMail(Request $req): Response
+    {
+        Session::release();
+        @set_time_limit(130);
+        return Response::json(MorningMail::send());
+    }
+
+    public function spamStats(Request $req): Response
+    {
+        return Response::json(SpamFilter::stats());
+    }
+
+    public function spamReset(Request $req): Response
+    {
+        SpamFilter::reset();
+        Audit::log('spam.reset');
+        return Response::json(SpamFilter::stats());
     }
 
     /** Index leeren – der Hintergrundlauf baut ihn neu auf. */
@@ -427,6 +467,44 @@ final class SettingsController
         }
         Database::get()->update('users', ['totp_secret' => null, 'totp_enabled' => 0], 'id = :id', ['id' => (int) $user['id']]);
         Audit::log('auth.totp_disabled');
+        return Response::json(['ok' => true]);
+    }
+
+    public function passkeys(Request $req): Response
+    {
+        return Response::json(['items' => Passkeys::list((int) Auth::user()['id'])]);
+    }
+
+    /** Neuen Passkey vorbereiten – nur mit dem aktuellen Passwort. */
+    public function passkeyOptions(Request $req): Response
+    {
+        $user = Auth::user();
+        $row = Database::get()->one('SELECT * FROM #__users WHERE id = :id', ['id' => (int) $user['id']]);
+        if (!password_verify((string) $req->input('password', ''), (string) $row['password_hash'])) {
+            return Response::error('Das Passwort ist falsch.', 422);
+        }
+        return Response::json(Passkeys::registrationOptions($req, $row));
+    }
+
+    public function passkeyAdd(Request $req): Response
+    {
+        return Response::json(Passkeys::register($req, Auth::user(), $req->all()));
+    }
+
+    public function passkeyRename(Request $req): Response
+    {
+        Passkeys::rename((int) Auth::user()['id'], (int) $req->param('id'), (string) $req->input('name', ''));
+        return Response::json(['ok' => true]);
+    }
+
+    public function passkeyDelete(Request $req): Response
+    {
+        $user = Auth::user();
+        $row = Database::get()->one('SELECT * FROM #__users WHERE id = :id', ['id' => (int) $user['id']]);
+        if (!password_verify((string) $req->input('password', ''), (string) $row['password_hash'])) {
+            return Response::error('Das Passwort ist falsch.', 422);
+        }
+        Passkeys::delete((int) $user['id'], (int) $req->param('id'));
         return Response::json(['ok' => true]);
     }
 

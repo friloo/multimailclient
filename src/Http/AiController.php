@@ -8,10 +8,12 @@ use App\Ai\Assistant;
 use App\Ai\Claude;
 use App\Ai\Rewriter;
 use App\Core\Audit;
+use App\Support\MorningMail;
 use App\Core\Database;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Session;
+use App\Mail\FolderSuggest;
 use App\Mail\HtmlToText;
 use App\Mail\MailService;
 use App\Mail\Threads;
@@ -96,30 +98,11 @@ final class AiController
             if ($this->tooMany()) {
                 return Response::error('Stundenlimit für KI-Anfragen erreicht. Bitte später erneut versuchen.', 429);
             }
-            $svc = new MailService();
-            $list = $svc->list('unread', '', 80, 0);
-            $mails = array_map(static fn ($m) => [
-                'id' => $m['id'],
-                'from' => $m['from_name'] !== '' ? $m['from_name'] . ' <' . $m['from_email'] . '>' : $m['from_email'],
-                'subject' => (string) $m['subject'],
-                'snippet' => (string) $m['snippet'],
-                'date' => (string) $m['date'],
-                'account' => (string) ($m['account_name'] ?? ''),
-            ], array_values(array_filter($list['items'], static fn ($m) => !$m['is_newsletter'] || count($list['items']) < 30)));
-            $tz = Calendar::timezone();
-            $events = [];
-            foreach (Calendar::upcoming(3, 30) as $e) {
-                $row = ['all_day' => $e['all_day'] ? 1 : 0,
-                    'start_at' => $e['all_day'] ? $e['occ_start'] . ' 00:00:00' : str_replace(['T', 'Z'], [' ', ''], $e['occ_start']),
-                    'end_at' => $e['all_day'] ? $e['occ_end'] . ' 00:00:00' : str_replace(['T', 'Z'], [' ', ''], $e['occ_end'])];
-                $events[] = [
-                    'when' => Calendar::when($row, true),
-                    'summary' => $e['summary'],
-                    'location' => $e['location'],
-                    'status' => $e['my_partstat'] === 'NEEDS-ACTION' ? 'Einladung noch nicht beantwortet' : '',
-                ];
-            }
-            $now = new \DateTimeImmutable('now', Ics::zone($tz) ?? new \DateTimeZone('UTC'));
+            $data = MorningMail::collect(3);
+            $list = $data['list'];
+            $mails = $data['mails'];
+            $events = array_map(static fn ($e) => array_diff_key($e, ['start' => 1]), $data['events']);
+            $now = new \DateTimeImmutable('now', Ics::zone(Calendar::timezone()) ?? new \DateTimeZone('UTC'));
             $days = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
             $res = (new Assistant($claude))->briefing($mails, $events, $days[(int) $now->format('N') - 1] . ', ' . $now->format('d.m.Y H:i'));
             $byId = [];
@@ -136,6 +119,61 @@ final class AiController
         } catch (AiException $e) {
             return Response::error($e->getMessage(), 422);
         }
+    }
+
+    /**
+     * „Wohin damit?“ – Ordnervorschlag. Ohne Claude (oder bei einem Fehler) aus den bisherigen Ablagen.
+     * Verschoben wird erst, wenn der Nutzer den Vorschlag anklickt.
+     */
+    public function folder(Request $req): Response
+    {
+        Session::release();
+        @set_time_limit(60);
+        $svc = new MailService();
+        $msg = $svc->findOrFail((int) $req->input('message_id', 0));
+        $cands = FolderSuggest::candidates((int) $msg['account_id']);
+        $history = FolderSuggest::history($msg, $cands);
+        $pick = static fn (?int $id): ?array => $id !== null && isset($cands[$id]) ? ['id' => $id, 'path' => $cands[$id]['path']] : null;
+        $out = ['source' => 'history', 'folder' => $pick(FolderSuggest::fromHistory($history)), 'reason' => '', 'alternatives' => [], 'new_folder' => '', 'note' => ''];
+        if ($out['folder'] !== null) {
+            $h = $history[$out['folder']['id']];
+            $out['reason'] = $h['thread'] ? 'Dort liegt bereits ein Teil dieser Unterhaltung.' : ($h['sender'] ? 'Dort liegen schon ' . $h['sender'] . ' Mail(s) dieses Absenders.' : 'Dort liegen schon Mails von dieser Domain.');
+        }
+        $claude = Claude::fromSettings();
+        if ($claude !== null && $cands) {
+            if ($this->tooMany()) {
+                $out['note'] = 'Stundenlimit für KI-Anfragen erreicht – Vorschlag aus bisherigen Ablagen.';
+            } else {
+                try {
+                    $p = $svc->parsed($msg);
+                    $text = trim((string) $p->text);
+                    if ($text === '' && $p->html !== null) {
+                        $text = HtmlToText::convert($p->html, false);
+                    }
+                    $from = $p->from['name'] !== '' ? $p->from['name'] . ' <' . $p->from['email'] . '>' : $p->from['email'];
+                    $mail = ['subject' => $p->subject !== '' ? $p->subject : (string) $msg['subject'], 'from' => $from, 'date' => (string) ($p->date ?? $msg['received_at']), 'text' => $text !== '' ? $text : '(kein Text)'];
+                    $r = (new Assistant($claude))->suggestFolder($mail, $cands, FolderSuggest::historyText($history, $cands));
+                    $out = ['source' => 'ai', 'folder' => $pick($r['folder_id']), 'reason' => $r['reason'],
+                        'alternatives' => array_values(array_filter(array_map($pick, $r['alternatives']))), 'new_folder' => $r['new_folder'], 'note' => ''];
+                    Audit::log('ai.folder', ['message_id' => (int) $msg['id'], 'chars' => mb_strlen($text), 'model' => $claude->model()]);
+                } catch (AiException $e) {
+                    $out['note'] = $e->getMessage() . ' Vorschlag aus bisherigen Ablagen.';
+                }
+            }
+        }
+        if ($out['source'] === 'history' && $out['folder'] !== null) {
+            // weitere Ordner aus der Geschichte als Alternativen
+            uasort($history, static fn ($a, $b) => ($b['thread'] * 5 + $b['sender'] * 3 + $b['domain']) <=> ($a['thread'] * 5 + $a['sender'] * 3 + $a['domain']));
+            foreach (array_keys($history) as $fid) {
+                if ($fid !== $out['folder']['id'] && count($out['alternatives']) < 2 && ($f = $pick($fid))) {
+                    $out['alternatives'][] = $f;
+                }
+            }
+        }
+        if ($out['source'] === 'history' && $out['folder'] === null && $out['note'] === '') {
+            $out['source'] = 'none';
+        }
+        return Response::json(['ok' => true, 'account_id' => (int) $msg['account_id'], 'ai_configured' => $claude !== null] + $out);
     }
 
     private function withMail(Request $req, string $action, callable $fn, bool $withThread = false): Response
@@ -235,7 +273,7 @@ final class AiController
     {
         $db = Database::get();
         $n = (int) $db->value(
-            'SELECT COUNT(*) FROM #__audit_log WHERE action IN (\'ai.rewrite\', \'ai.summarize\', \'ai.suggest\', \'ai.translate\', \'ai.briefing\') AND created_at > :s',
+            'SELECT COUNT(*) FROM #__audit_log WHERE action IN (\'ai.rewrite\', \'ai.summarize\', \'ai.suggest\', \'ai.translate\', \'ai.briefing\', \'ai.folder\') AND created_at > :s',
             ['s' => gmdate('Y-m-d H:i:s', time() - 3600)]
         );
         return $n >= self::PER_HOUR;

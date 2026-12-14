@@ -2,13 +2,14 @@
 import {
   h, icon, api, post, mount, clear, toast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
   formatListDate, formatFullDate, formatSize, addrText, addrShort, initials, colorFor, linkifyText, debounce,
-  formatWhen, timePresets, pickDateTime, pullToRefresh,
+  formatWhen, timePresets, pickDateTime, pullToRefresh, announce,
 } from './lib.js';
 import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark, toggleDensity, drawDensityBtn } from './app.js';
 import { openCompose } from './compose.js';
 import { openRuleEditor } from './settings.js';
 import { canPreview, openLightbox } from './lightbox.js';
 import { showEvent, rsvpButtons, whenText, editEvent } from './calendar.js';
+import { POPOUT, broadcast, openWindow, closeWindow } from './popout.js';
 
 const list = { items: [], total: 0, offset: 0, loading: false, selected: new Set(), key: '', abort: null, allMatching: false };
 let current = null;
@@ -202,7 +203,7 @@ function iconDomain(email) {
 
 /** Runder Avatar: Initialen, darüber – sobald geladen – das Logo der Absender-Domain. */
 function avatarEl(email, name, colorKey, extra = '') {
-  const el = h('div', { class: 'avatar' + (extra ? ' ' + extra : ''), style: { background: colorFor(colorKey || email || name) } }, initials(name));
+  const el = h('div', { class: 'avatar' + (extra ? ' ' + extra : ''), 'aria-hidden': 'true', style: { background: colorFor(colorKey || email || name) } }, initials(name));
   const domain = iconDomain(email);
   if (domain) {
     const img = h('img', { alt: '', decoding: 'async', referrerpolicy: 'no-referrer' });
@@ -231,6 +232,8 @@ function itemEl(m) {
   const el = h('a', {
     class: 'msg-item' + (m.seen ? '' : ' unread') + (state.route.messageId === m.id ? ' active' : '') + (list.selected.has(m.id) ? ' selected' : ''),
     href: viewHref(m.id), 'data-id': m.id, role: 'listitem',
+    title: 'Doppelklick: in eigenem Fenster öffnen',
+    ondblclick: (e) => { if (!isNarrow()) { e.preventDefault(); openWindow('#/m/' + m.id, 'mmc-mail-' + m.id); } },
   },
   unified && m.account_color ? h('span', { class: 'acc-bar', style: { background: m.account_color }, title: m.account_name }) : null,
   h('label', { class: 'sel', onclick: (e) => e.stopPropagation() }, cb),
@@ -246,6 +249,7 @@ function itemEl(m) {
       tagPills(m.keywords),
       h('span', { class: 'subject' }, m.subject || '(kein Betreff)'),
       m.has_calendar ? h('span', { class: 'clip', title: 'Termin' }, icon('calendar', 14)) : null,
+      m.crypto ? h('span', { class: 'clip', title: m.crypto === 2 ? 'Verschlüsselt' : 'Digital signiert', 'aria-label': m.crypto === 2 ? 'Verschlüsselt' : 'Digital signiert' }, icon(m.crypto === 2 ? 'lock' : 'shieldCheck', 14)) : null,
       m.has_attachments ? h('span', { class: 'clip', title: 'Anhang' }, icon('paperclip', 14)) : null,
       star),
     h('div', { class: 'row3' }, m.snippet || ' ')));
@@ -361,9 +365,11 @@ export async function doAction(ids, action, extra = {}) {
     list.items = list.items.filter((m) => !ids.includes(m.id));
     list.total = Math.max(0, list.total - ids.length);
     ids.forEach((id) => { ui.msgList?.querySelector(`.msg-item[data-id="${id}"]`)?.remove(); list.selected.delete(id); });
-    if (!list.items.length) drawItems();
-    updateBulkbar();
-    if (openId && ids.includes(openId)) location.hash = viewHref(next && !isNarrow() ? next.id : null);
+    if (ui.msgList) {
+      if (!list.items.length) drawItems();
+      updateBulkbar();
+    }
+    if (openId && ids.includes(openId) && !POPOUT) location.hash = viewHref(next && !isNarrow() ? next.id : null);
   } else {
     const patch = { read: { seen: true }, unread: { seen: false }, flag: { flagged: true }, unflag: { flagged: false } }[action] || {};
     const kw = (arr) => (action === 'tag' ? [...new Set([...(arr || []), extra.tag])] : (arr || []).filter((k) => k !== extra.tag));
@@ -379,6 +385,9 @@ export async function doAction(ids, action, extra = {}) {
   try {
     const res = await post('/api/messages/action', { ids, action, ...extra });
     applyCounts(res);
+    broadcast();
+    // Eigenes Fenster: ist die Nachricht hier weg (archiviert, verschoben …), schließt es sich
+    if (POPOUT && removing && openId && ids.includes(openId)) { setTimeout(closeWindow, 900); }
     if ((action === 'snooze' || action === 'unsnooze') && !removing) {
       if (current && ids.includes(current.id)) openMessage(current.id);
       loadList(false, true);
@@ -400,7 +409,11 @@ export function currentMessageAction(action, anchor = null) {
   if (action === 'print') return printMessage(current.id);
   if (action === 'tag') return tagMenu(anchor || ui.reader.querySelector('.tag-btn') || ui.reader.querySelector('.reader-toolbar') || ui.reader, [current.id], current.keywords || []);
   if (action === 'toggleFlag') return doAction([current.id], current.flagged ? 'unflag' : 'flag');
-  if (action === 'unread') { doAction([current.id], 'unread'); location.hash = viewHref(null); return; }
+  if (action === 'unread') {
+    const p = doAction([current.id], 'unread');
+    if (POPOUT) p.then(closeWindow); else location.hash = viewHref(null);
+    return;
+  }
   return doAction([current.id], action);
 }
 
@@ -442,6 +455,8 @@ export async function openMessage(id) {
     if (my !== openToken) return;
     current = d;
     renderReader();
+    if (POPOUT) { document.title = (d.subject || '(kein Betreff)') + ' – MultiMailClient'; broadcast(); }
+    announce(`${d.subject || 'Kein Betreff'}, von ${d.from.name || d.from.email}`);
     const m = list.items.find((x) => x.id === id);
     if (m && !m.seen && d.seen) {
       m.seen = true;
@@ -472,6 +487,7 @@ function renderReader() {
     tb('archive', 'Archivieren (e)', () => doAction([d.id], 'archive')),
     tb('trash', isTrash ? 'Endgültig löschen' : 'Löschen (#)', () => doAction([d.id], isTrash ? 'delete_forever' : 'delete')),
     tb('folderMove', 'Verschieben', () => moveDialog([d.id]), 'hide-xs'),
+    POPOUT ? null : tb('external', 'In eigenem Fenster öffnen', () => openWindow('#/m/' + d.id, 'mmc-mail-' + d.id), 'hide-narrow'),
     d.snoozed_until ? tb('inbox', 'Zurückstellen aufheben', () => doAction([d.id], 'unsnooze'), 'snooze-btn')
       : h('button', { class: 'icon-btn snooze-btn', title: 'Zurückstellen (b)', 'aria-label': 'Zurückstellen', onclick: (e) => currentMessageAction('snooze', e.currentTarget) }, icon('clock')),
     tb('star', d.flagged ? 'Markierung entfernen (s)' : 'Markieren (s)', () => doAction([d.id], d.flagged ? 'unflag' : 'flag'), d.flagged ? 'on star-btn' : 'star-btn'),
@@ -506,7 +522,8 @@ function renderReader() {
     h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude zusammenfassen', onclick: () => aiSummarize(d, aiBox) }, icon('sparkles', 15), 'Zusammenfassen'),
     h('button', { class: 'btn btn-ghost btn-small', title: 'Antwortvorschläge von Claude (berücksichtigt den Verlauf)', onclick: () => aiSuggest(d, aiBox) }, icon('reply', 15), 'Antwort vorschlagen'),
     h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude ins Deutsche übersetzen', onclick: () => aiTranslate(d, aiBox) }, icon('translate', 15), 'Übersetzen'),
-    h('button', { class: 'btn btn-ghost btn-small', title: 'Termin aus dieser Mail anlegen – Claude schlägt Datum, Uhrzeit und Ort vor, Sie prüfen und speichern', onclick: () => aiEvent(d, aiBox) }, icon('calendar', 15), 'Termin'));
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Termin aus dieser Mail anlegen – Claude schlägt Datum, Uhrzeit und Ort vor, Sie prüfen und speichern', onclick: () => aiEvent(d, aiBox) }, icon('calendar', 15), 'Termin'),
+    !['trash', 'junk', 'drafts'].includes(d.folder_role) ? h('button', { class: 'btn btn-ghost btn-small', title: 'Wohin damit? Ordnervorschlag aus bisherigen Ablagen bzw. von Claude – verschoben wird erst nach Ihrem Klick', onclick: () => aiFolder(d, aiBox) }, icon('folderMove', 15), 'Ablegen') : null);
   const cached = aiCache.get(d.id);
   if (cached?.summary) aiBox.append(summaryCard(d, cached.summary, aiBox));
   if (cached?.replies) aiBox.append(suggestCard(d, cached.replies, aiBox, cached.hint));
@@ -522,6 +539,12 @@ function renderReader() {
       !isJunk ? h('div', { class: 'banner-actions' },
         h('button', { class: 'btn btn-small', onclick: () => doAction([d.id], 'spam') }, 'Als Spam verschieben'),
         h('button', { class: 'btn btn-small', onclick: () => blockSender(d) }, 'Absender blockieren')) : null));
+  }
+  if (d.crypto) {
+    const c = d.crypto;
+    const cls = c.encrypted ? 'banner-info' : c.status === 'valid' ? 'banner-ok' : c.status === 'invalid' || c.from_match === false ? 'banner-error' : 'banner-news';
+    banners.push(h('div', { class: 'banner crypto-banner ' + cls, role: 'note' }, icon(c.encrypted ? 'lock' : c.status === 'valid' ? 'shieldCheck' : 'shield', 18),
+      h('span', null, h('strong', null, c.title), ' – ', c.text)));
   }
   if (d.snoozed_until) {
     banners.push(h('div', { class: 'banner' }, icon('clock', 18),
@@ -861,6 +884,57 @@ export async function openBriefing() {
     if (e.data?.not_configured) mount(body, h('p', null, 'Für den Tagesüberblick braucht es einen Claude-API-Schlüssel. ', h('a', { href: '#/settings/ai', onclick: () => dlg.close() }, 'Jetzt einrichten')));
     else mount(body, h('p', { class: 'error' }, e.message));
   }
+}
+
+/** „Wohin damit?“ – Ordnervorschlag. Funktioniert auch ohne Claude (aus bisherigen Ablagen). */
+let folderBusy = false;
+async function aiFolder(d, box) {
+  if (folderBusy) return;
+  folderBusy = true;
+  const card = aiCardShell('folder', 'Wohin damit?', box);
+  card.append(h('div', { class: 'ai-loading', role: 'status' }, h('div', { class: 'spinner tiny' }), 'Suche passenden Ordner …'));
+  let r;
+  try {
+    r = await post('/api/ai/folder', { message_id: d.id });
+  } catch (e) {
+    card.remove();
+    errorToast(e);
+    return;
+  } finally {
+    folderBusy = false;
+  }
+  if (current?.id !== d.id) return;
+  const fresh = aiCardShell('folder', 'Wohin damit?', box);
+  const move = async (folderId) => {
+    if (folderId === d.folder_id) { toast('Die Nachricht liegt bereits dort.', 'info'); return; }
+    fresh.remove();
+    await doAction([d.id], 'move', { folder_id: folderId });
+  };
+  const btn = (f, primary) => h('button', { class: 'btn btn-small' + (primary ? ' btn-primary' : ''), onclick: () => move(f.id) }, icon('folderMove', 15), primary ? `Nach „${f.path}“ verschieben` : f.path);
+  if (r.folder) {
+    fresh.append(h('p', { class: 'ai-folder-main' }, 'Vorschlag: ', h('strong', null, r.folder.path)));
+    if (r.reason) fresh.append(h('p', { class: 'muted small' }, r.reason));
+  } else if (!r.new_folder) {
+    fresh.append(h('p', null, r.source === 'ai' ? 'Claude hat keinen passenden Ordner gefunden.' : 'Noch kein passender Ordner bekannt – legen Sie ähnliche Mails ein paarmal ab, dann lernt der Vorschlag mit.'));
+    if (r.reason) fresh.append(h('p', { class: 'muted small' }, r.reason));
+  }
+  const actions = h('div', { class: 'ai-sugg-actions' });
+  if (r.folder) actions.append(btn(r.folder, true));
+  (r.alternatives || []).forEach((f) => actions.append(btn(f, false)));
+  if (r.new_folder) {
+    if (!r.folder && r.reason) fresh.append(h('p', { class: 'muted small' }, r.reason));
+    actions.append(h('button', { class: 'btn btn-small' + (r.folder ? '' : ' btn-primary'), onclick: async () => {
+      try {
+        const res = await post('/api/folders', { account_id: r.account_id, name: r.new_folder });
+        applyCounts(res);
+        await move(res.folder.id);
+      } catch (e) { errorToast(e); }
+    } }, icon('plus', 15), `Ordner „${r.new_folder}“ anlegen und verschieben`));
+  }
+  actions.append(h('button', { class: 'btn btn-small btn-ghost', onclick: () => { fresh.remove(); moveDialog([d.id]); } }, 'Anderer Ordner …'));
+  fresh.append(actions);
+  const note = [r.source === 'ai' ? 'Von Claude vorgeschlagen.' : (r.folder ? 'Aus Ihren bisherigen Ablagen.' : ''), r.note].filter(Boolean).join(' ');
+  if (note) fresh.append(h('p', { class: 'ai-note muted small' }, note));
 }
 
 async function aiTranslate(d, box) {

@@ -37,7 +37,7 @@ function draw() {
   const reload = debounce(() => { st.q = search.value.trim(); load(); }, 300);
   search.addEventListener('input', reload);
   const accounts = state.accounts.filter((a) => a.enabled);
-  const accSel = accounts.length > 1 ? h('select', { onchange: (e) => { st.account = e.target.value; load(); } },
+  const accSel = accounts.length > 1 ? h('select', { 'aria-label': 'Konto', onchange: (e) => { st.account = e.target.value; load(); } },
     h('option', { value: '' }, 'Alle Konten'), accounts.map((a) => h('option', { value: a.id, selected: String(a.id) === st.account }, a.name))) : null;
   const head = h('header', { class: 'pane-head cal-head att-page-head' },
     h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),

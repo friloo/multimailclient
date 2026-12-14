@@ -1,8 +1,8 @@
 // MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
 import { signatureEditor } from './sigeditor.js';
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, copyText, modal, formatFullDate, debounce, formatSize } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, copyText, modal, formatFullDate, debounce, formatSize } from './lib.js';
 import { offlineSupported, offlineEnabled, setOffline, offlineUsage } from './offline.js';
-import { registerQuillFormats, resetComposeCaches } from './compose.js';
+import { registerQuillFormats, resetComposeCaches, labelQuill } from './compose.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route, accountById } from './app.js';
 import { notifyState, setNotify, pushSupported, pushSubscription, enablePush, disablePush, deviceLabel } from './notify.js';
 
@@ -530,6 +530,7 @@ async function generalTab(el) {
       check('Logos der Absender anzeigen', senderIcons, 'Zeigt das Website-Symbol (Favicon) der Absender-Domain statt der Initialen – nicht bei Gmail, GMX & Co. Der Server holt es einmal ab und speichert es; Ihr Browser kontaktiert keine fremden Seiten.'),
       field('Nachrichten pro Seite', pageSize)),
     notifyCard(),
+    morningCard(),
     card('Senden',
       field('Senden rückgängig machen', undo, 'So lange wartet MultiMailClient nach „Senden“ – in dieser Zeit lässt sich die Nachricht zurückholen und weiter bearbeiten.')),
     card('Abruf',
@@ -551,6 +552,41 @@ async function generalTab(el) {
         state.settings = r.settings; applyTheme(); toast('Gespeichert.', 'success');
       } catch (e) { errorToast(e); }
     } }, 'Speichern')));
+}
+
+// Morgen-Mail: Tagesüberblick jeden Morgen per E-Mail (Cronjob)
+function morningCard() {
+  const box = h('div');
+  const draw = async () => {
+    let c;
+    try { c = await api('/api/morning-mail'); } catch (e) { errorToast(e); return; }
+    const save = async (patch) => {
+      try { c = await post('/api/morning-mail', patch); toast('Gespeichert.', 'success'); draw(); } catch (e) { errorToast(e); draw(); }
+    };
+    const on = h('input', { type: 'checkbox', checked: c.enabled, onchange: (e) => save({ enabled: e.target.checked }) });
+    const time = h('input', { type: 'time', value: c.time, step: 300, onchange: (e) => save({ time: e.target.value }) });
+    const weekend = h('input', { type: 'checkbox', checked: c.weekend, onchange: (e) => save({ weekend: e.target.checked }) });
+    const ai = h('input', { type: 'checkbox', checked: c.ai, disabled: !state.settings.ai_rewrite_configured, onchange: (e) => save({ ai: e.target.checked }) });
+    const acc = h('select', { onchange: (e) => save({ account_id: Number(e.target.value) }) },
+      h('option', { value: 0 }, 'erstes Konto'),
+      state.accounts.map((a) => h('option', { value: a.id, selected: a.id === c.account_id }, `${a.name} – ${a.email}`)));
+    const test = h('button', { class: 'btn btn-small', onclick: async () => {
+      test.disabled = true; test.textContent = 'Wird verschickt …';
+      try { const r = await post('/api/morning-mail/test'); toast(`Probe an ${r.to} verschickt.`, 'success'); } catch (e) { errorToast(e); }
+      test.disabled = false; test.textContent = 'Probe jetzt senden';
+    } }, 'Probe jetzt senden');
+    mount(box,
+      check('Jeden Morgen einen Tagesüberblick per E-Mail', on, 'Termine von heute und morgen, wichtige ungelesene Post und offene KI-Freigaben – als Mail an Sie selbst. Verschickt vom Cronjob (siehe README), auch wenn MultiMailClient geschlossen ist.'),
+      c.enabled ? h('div', { class: 'grid2' }, field('Uhrzeit', time), field('Von und an', acc)) : null,
+      c.enabled ? check('Auch am Wochenende', weekend) : null,
+      c.enabled ? check('Mit Zusammenfassung von Claude', ai, state.settings.ai_rewrite_configured
+        ? 'Claude wählt die wichtigsten Mails aus und schreibt eine kurze Einleitung. Übertragen werden nur Absender, Betreff und Vorschau ungelesener Mails sowie die Termine.'
+        : 'Dafür unter „KI-Schnittstelle“ einen Claude-Schlüssel hinterlegen. Ohne Claude enthält die Mail eine schlichte Liste.') : null,
+      c.enabled && !state.settings.cron_last_run ? h('p', { class: 'muted small warn-text' }, 'Der Cronjob ist noch nie gelaufen – ohne ihn kommt keine Morgen-Mail.') : null,
+      h('div', { class: 'row-actions' }, test, c.last ? h('small', { class: 'muted' }, 'Zuletzt verschickt am ' + new Date(c.last + 'T12:00:00').toLocaleDateString('de-DE')) : null));
+  };
+  draw();
+  return card('Morgen-Mail', box);
 }
 
 function offlineCard() {
@@ -827,6 +863,8 @@ async function securityTab(el) {
         try { await post('/api/security/password', { current: cur.value, new: nw.value }); cur.value = nw.value = nw2.value = ''; toast('Passwort geändert.', 'success'); } catch (e) { errorToast(e); }
       } }, 'Passwort ändern')),
     card('Zwei-Faktor-Anmeldung', totpBox),
+    passkeyCard(),
+    spamCard(),
     card('Schutz vor schädlichen E-Mails',
       h('ul', { class: 'bullets' },
         h('li', null, 'HTML-Mails werden serverseitig bereinigt (Skripte, Formulare, Ereignis-Attribute und gefährliche Links werden entfernt).'),
@@ -834,6 +872,107 @@ async function securityTab(el) {
         h('li', null, 'Externe Bilder werden standardmäßig blockiert (kein Tracking).'),
         h('li', null, 'Anhänge werden immer heruntergeladen statt im Browser ausgeführt.'))));
   drawTotp();
+}
+
+// Lernender Spamfilter
+function spamCard() {
+  const box = h('div');
+  const draw = async () => {
+    let st;
+    try { st = await api('/api/spam'); } catch (e) { errorToast(e); return; }
+    const on = state.settings.spam_learning !== false;
+    const cb = h('input', { type: 'checkbox', checked: on, onchange: async (e) => {
+      try { const r = await post('/api/settings', { spam_learning: e.target.checked }); state.settings = r.settings; toast(e.target.checked ? 'Spamfilter eingeschaltet.' : 'Spamfilter ausgeschaltet.', 'success'); draw(); } catch (err) { errorToast(err); }
+    } });
+    const need = Math.max(0, 10 - st.spam) + Math.max(0, 10 - st.ham);
+    mount(box,
+      check('Aus „Als Spam verschieben“ und „Kein Spam“ lernen', cb, 'Neue Post im Posteingang landet automatisch im Spam-Ordner, wenn der Absender schon einmal Spam geschickt hat oder die Nachricht typischem Spam sehr ähnlich ist. Absender, die Sie als „Kein Spam“ markiert oder selbst angeschrieben haben, landen nie im Spam. Die Filterregeln laufen vorher.'),
+      on ? h('p', { class: 'muted small' },
+        `Gelernt: ${st.spam} Spam, ${st.ham} erwünscht · ${st.senders_spam} Absender als Spam bekannt, ${st.senders_ham} als erwünscht.`,
+        h('br'),
+        st.active ? 'Inhaltsprüfung ist aktiv.' : `Inhaltsprüfung startet nach je 10 Beispielen (noch ${need}). Bekannte Spam-Absender werden schon jetzt aussortiert.`,
+        st.auto ? h('span', null, h('br'), `Bisher automatisch aussortiert: ${st.auto}` + (st.last ? ', zuletzt ' + formatFullDate(st.last) : '') + '.') : null) : null,
+      on && (st.spam || st.ham) ? h('button', { class: 'link-btn', onclick: async () => {
+        if (!(await confirmDialog('Gelerntes vergessen?', 'Der Spamfilter fängt danach von vorn an. Nachrichten bleiben, wo sie sind.', { okLabel: 'Vergessen', danger: true }))) return;
+        try { await post('/api/spam/reset'); toast('Gelerntes gelöscht.', 'success'); draw(); } catch (e) { errorToast(e); }
+      } }, 'Gelerntes vergessen …') : null);
+  };
+  draw();
+  return card('Lernender Spamfilter', box);
+}
+
+// Passkeys: Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN
+const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+
+function passkeyCard() {
+  const box = h('div');
+  const supported = !!(window.PublicKeyCredential && window.isSecureContext);
+  const askPassword = (title, text, okLabel) => new Promise((resolve) => {
+    let done = false;
+    const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const m = modal(title, h('div', null, h('p', null, text), field('Ihr Passwort', pw)), {
+      actions: [
+        { label: 'Abbrechen', onclick: () => finish(null) },
+        { label: okLabel, primary: true, onclick: () => finish(pw.value) },
+      ],
+      onClose: () => finish(null),
+    });
+    pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') { finish(pw.value); m.close(); } });
+  });
+  const add = async () => {
+    const pw = await askPassword('Passkey hinzufügen', 'Zur Sicherheit bitte Ihr Passwort eingeben. Danach fragt Ihr Gerät nach Fingerabdruck, Gesicht oder PIN.', 'Weiter');
+    if (pw === null) return;
+    try {
+      const o = await post('/api/security/passkeys/options', { password: pw });
+      const cred = await navigator.credentials.create({ publicKey: {
+        ...o,
+        challenge: fromB64u(o.challenge),
+        user: { ...o.user, id: fromB64u(o.user.id) },
+        excludeCredentials: o.excludeCredentials.map((c) => ({ ...c, id: fromB64u(c.id) })),
+      } });
+      const guess = /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone/iPad' : /Android/.test(navigator.userAgent) ? 'Android' : /Mac/.test(navigator.userAgent) ? 'Mac' : /Windows/.test(navigator.userAgent) ? 'Windows' : 'Passkey';
+      await post('/api/security/passkeys', {
+        name: guess,
+        clientDataJSON: b64u(cred.response.clientDataJSON),
+        attestationObject: b64u(cred.response.attestationObject),
+      });
+      toast('Passkey eingerichtet.', 'success');
+      draw();
+    } catch (e) {
+      if (e && e.name === 'NotAllowedError') toast('Abgebrochen.', 'info');
+      else if (e && e.name === 'InvalidStateError') toast('Dieser Passkey ist schon eingerichtet.', 'error');
+      else errorToast(e);
+    }
+  };
+  const remove = async (k) => {
+    const pw = await askPassword('Passkey entfernen', `„${k.name}“ wird entfernt. Damit ist keine Anmeldung mehr möglich. Den Eintrag auf dem Gerät können Sie danach dort löschen.`, 'Entfernen');
+    if (pw === null) return;
+    try { await post(`/api/security/passkeys/${k.id}/delete`, { password: pw }); toast('Passkey entfernt.', 'success'); draw(); } catch (e) { errorToast(e); }
+  };
+  const rename = async (k) => {
+    const name = await promptDialog('Passkey umbenennen', 'Name', k.name);
+    if (!name) return;
+    try { await post(`/api/security/passkeys/${k.id}/rename`, { name }); draw(); } catch (e) { errorToast(e); }
+  };
+  const draw = async () => {
+    let items = [];
+    try { items = (await api('/api/security/passkeys')).items; } catch (e) { errorToast(e); }
+    mount(box,
+      h('p', { class: 'muted' }, 'Mit einem Passkey melden Sie sich per Fingerabdruck, Gesicht oder Geräte-PIN an – ohne Passwort und ohne Code. Passkeys lassen sich nicht abfischen: Sie funktionieren nur auf dieser Adresse.'),
+      items.length ? h('ul', { class: 'passkey-list' }, items.map((k) => h('li', null,
+        h('span', { class: 'passkey-name' }, icon('key', 16), ' ', k.name),
+        h('small', { class: 'muted' }, 'eingerichtet ' + formatFullDate(k.created_at) + (k.last_used_at ? ' · zuletzt benutzt ' + formatFullDate(k.last_used_at) : ' · noch nicht benutzt')),
+        h('span', { class: 'passkey-actions' },
+          h('button', { class: 'btn btn-small', onclick: () => rename(k) }, 'Umbenennen'),
+          h('button', { class: 'btn btn-small btn-danger-outline', onclick: () => remove(k) }, 'Entfernen'))))) : null,
+      supported
+        ? h('button', { class: 'btn', onclick: add }, icon('plus', 16), ' Passkey hinzufügen')
+        : h('p', { class: 'muted small' }, 'Dieser Browser unterstützt hier keine Passkeys. Passkeys brauchen eine verschlüsselte Verbindung (https).'));
+  };
+  draw();
+  return card('Passkeys', box);
 }
 
 // ---------------------------------------------------------------- Aktualisierung (Self-Updater)
@@ -1359,6 +1498,7 @@ async function snippetsTab(el) {
     if (window.Quill) {
       registerQuillFormats();
       quill = new window.Quill(box, { theme: 'snow', placeholder: 'Text des Bausteins …', modules: { toolbar: [['bold', 'italic', 'underline'], [{ list: 'ordered' }, { list: 'bullet' }], ['link'], ['clean']] } });
+      labelQuill(quill, 'Text des Bausteins');
       if (s?.body_html) quill.clipboard.dangerouslyPasteHTML(s.body_html);
     }
     return dlg;

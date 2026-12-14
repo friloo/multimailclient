@@ -23,4 +23,13 @@
         </label>
         <button type="submit" class="btn btn-primary btn-block">Anmelden</button>
     </form>
+    <div class="passkey-login" id="passkey-login" hidden>
+        <div class="or-line"><span>oder</span></div>
+        <button type="button" class="btn btn-block" id="passkey-btn" data-base="<?= e($base) ?>" data-csrf="<?= e($csrf) ?>">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="9" r="4"/><path d="M2 21v-1a6 6 0 0 1 10-4.5"/><path d="M16 14a3 3 0 1 1 3 3v4l-1.5-1.5L19 18"/></svg>
+            Mit Passkey anmelden
+        </button>
+        <p class="muted small" id="passkey-msg" role="status" aria-live="polite"></p>
+    </div>
+    <script type="module" src="<?= e($base) ?>/assets/js/login.js?v=<?= e(\App\App::VERSION) ?>"></script>
 <?php endif; ?>

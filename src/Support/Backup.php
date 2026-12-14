@@ -26,8 +26,9 @@ final class Backup
 
     /** Diese Einstellungen wandern mit (keine Geheimnisse, keine Sicherheitsfreigaben). */
     private const SETTINGS = ['images_default', 'mark_read_on_open', 'sync_interval', 'theme', 'density', 'sender_icons',
-        'undo_send_seconds', 'page_size', 'timezone', 'mail_cache_mb', 'privacy_url', 'search_fulltext',
-        'calendar_reminder_default', 'calendar_reminder_mail', 'push_mail'];
+        'undo_send_seconds', 'page_size', 'timezone', 'mail_cache_mb', 'privacy_url', 'search_fulltext', 'spam_learning',
+        'calendar_reminder_default', 'calendar_reminder_mail', 'push_mail',
+        'morning_mail', 'morning_mail_time', 'morning_mail_weekend', 'morning_mail_ai'];
 
     private const ACCOUNT_FIELDS = ['name', 'email', 'display_name', 'color', 'imap_host', 'imap_port', 'imap_security', 'imap_user',
         'smtp_host', 'smtp_port', 'smtp_security', 'smtp_user', 'verify_cert', 'save_sent'];

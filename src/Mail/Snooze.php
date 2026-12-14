@@ -34,7 +34,7 @@ final class Snooze
             throw new \InvalidArgumentException('Höchstens ein Jahr zurückstellen.');
         }
         return $db->query(
-            "UPDATE #__messages SET snoozed_until = :u, resurfaced_at = NULL, snooze_no_reply = :nr WHERE id IN {$in}",
+            "UPDATE #__messages SET snoozed_until = :u, resurfaced_at = NULL, sort_at = received_at, snooze_no_reply = :nr WHERE id IN {$in}",
             ['u' => gmdate('Y-m-d H:i:s', $ts), 'nr' => $onlyWithoutReply ? 1 : 0] + $params
         )->rowCount();
     }
@@ -66,7 +66,7 @@ final class Snooze
                     continue;
                 }
             }
-            $db->update('messages', ['resurfaced_at' => $r['snoozed_until'], 'snoozed_until' => null, 'snooze_no_reply' => 0], 'id = :id', ['id' => (int) $r['id']]);
+            $db->update('messages', ['resurfaced_at' => $r['snoozed_until'], 'sort_at' => max((string) $r['snoozed_until'], (string) $r['received_at']), 'snoozed_until' => null, 'snooze_no_reply' => 0], 'id = :id', ['id' => (int) $r['id']]);
         }
         $unseen = array_map(static fn ($r) => (int) $r['id'], array_filter($rows, static fn ($r) => (int) $r['seen'] === 1));
         if ($unseen) {
