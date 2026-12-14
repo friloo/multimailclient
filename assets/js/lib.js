@@ -405,6 +405,8 @@ export function pullToRefresh(scrollEl, onRefresh, { host = scrollEl.parentEleme
   const hide = () => { ind.classList.remove('spinning', 'armed', 'show'); ind.style.transform = ''; ind.style.opacity = ''; };
   scrollEl.addEventListener('touchstart', (e) => {
     if (busy || e.touches.length !== 1 || scrollEl.scrollTop > 0) { g = null; return; }
+    // In einem inneren, bereits gescrollten Bereich (z. B. Zeitraster des Kalenders) nicht aktualisieren.
+    for (let el = e.target; el && el !== scrollEl; el = el.parentElement) { if (el.scrollTop > 0) { g = null; return; } }
     if (!ind.isConnected) host.appendChild(ind);
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     ind.style.top = (scrollEl.getBoundingClientRect().top - host.getBoundingClientRect().top + host.scrollTop) + 'px';

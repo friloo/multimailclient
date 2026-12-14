@@ -11,42 +11,57 @@ const PARTSTAT = {
 };
 const REPEAT = [['', 'Keine'], ['daily', 'Täglich'], ['weekdays', 'Werktags (Mo–Fr)'], ['weekly', 'Wöchentlich'], ['biweekly', 'Alle 2 Wochen'], ['monthly', 'Monatlich'], ['yearly', 'Jährlich']];
 
+const MODES = [['month', 'Monat'], ['week', 'Woche'], ['day', 'Tag'], ['list', 'Liste']];
+const HOUR = 48; // Höhe einer Stunde im Zeitraster (px)
+const narrow = () => window.matchMedia('(max-width: 760px)').matches;
+
 const cal = {
-  mode: localStorage.getItem('mmc.cal.mode') || (window.innerWidth < 700 ? 'list' : 'month'),
+  mode: MODES.some(([m]) => m === localStorage.getItem('mmc.cal.mode')) ? localStorage.getItem('mmc.cal.mode') : (window.innerWidth < 760 ? 'month' : 'week'),
   date: new Date(),
+  selected: new Date(),
   showHidden: false,
   hiddenAccounts: [],
   items: [],
   pane: null,
+  scroll: null,
+  lastKey: null,
 };
 
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const hm = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 const sameDay = (a, b) => ymd(a) === ymd(b);
+const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
+/** Kalenderwoche nach ISO 8601. */
+function isoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  t.setUTCDate(t.getUTCDate() + 3 - ((t.getUTCDay() + 6) % 7));
+  const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((t - y) / 86400e3 - 3 + ((y.getUTCDay() + 6) % 7)) / 7);
+}
 /** Ganztägige Termine kommen als „JJJJ-MM-TT“ (ohne Zeitzone), alle anderen als UTC-Zeit. */
 const parseStart = (e) => (e.all_day ? new Date(e.occ_start + 'T00:00:00') : new Date(e.occ_start));
 const parseEnd = (e) => (e.all_day ? new Date(e.occ_end + 'T00:00:00') : new Date(e.occ_end));
+/** Ganztägig oder 24 Stunden und länger: gehört im Zeitraster in die Ganztagszeile. */
+const allDayLike = (e) => e.all_day || parseEnd(e) - parseStart(e) >= 86400e3;
 
 export function renderCalendar(pane, sub) {
   cal.pane = pane;
-  if (sub && /^\d{4}-\d{2}-\d{2}$/.test(sub)) cal.date = new Date(sub + 'T12:00:00');
+  if (sub && /^\d{4}-\d{2}-\d{2}$/.test(sub)) { cal.date = new Date(sub + 'T12:00:00'); cal.selected = new Date(cal.date); }
+  cal.scroll = null;
   draw();
   load();
 }
 
 function range() {
   const d = cal.date;
-  if (cal.mode === 'list') {
-    const from = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    return [from, new Date(from.getTime() + 42 * 86400e3)];
-  }
-  const first = new Date(d.getFullYear(), d.getMonth(), 1);
-  const start = new Date(first);
-  start.setDate(1 - ((first.getDay() + 6) % 7));
-  const end = new Date(start);
-  end.setDate(start.getDate() + 42);
-  return [start, end];
+  if (cal.mode === 'list') { const from = dayStart(d); return [from, addDays(from, 42)]; }
+  if (cal.mode === 'day') { const from = dayStart(d); return [from, addDays(from, 1)]; }
+  if (cal.mode === 'week') { const from = monday(d); return [from, addDays(from, 7)]; }
+  const start = monday(new Date(d.getFullYear(), d.getMonth(), 1));
+  return [start, addDays(start, 42)];
 }
 
 export async function load() {
@@ -63,23 +78,48 @@ function visible() {
   return cal.items.filter((e) => !cal.hiddenAccounts.includes(e.account_id));
 }
 
+/** Zu einem Datum (und ggf. einer anderen Ansicht) wechseln. */
+function go(date, mode = cal.mode) {
+  if (mode !== cal.mode) { cal.mode = mode; localStorage.setItem('mmc.cal.mode', mode); cal.scroll = null; }
+  cal.date = new Date(date);
+  cal.selected = new Date(date);
+  load();
+}
+
 function shift(dir) {
   const d = new Date(cal.date);
   if (cal.mode === 'list') d.setDate(d.getDate() + dir * 42);
+  else if (cal.mode === 'week') d.setDate(d.getDate() + dir * 7);
+  else if (cal.mode === 'day') d.setDate(d.getDate() + dir);
   else d.setMonth(d.getMonth() + dir, 1);
   cal.date = d;
+  if (cal.mode === 'month') {
+    const t = new Date();
+    cal.selected = (t.getMonth() === d.getMonth() && t.getFullYear() === d.getFullYear()) ? t : new Date(d);
+  } else cal.selected = new Date(d);
   load();
 }
 
 function title() {
   const d = cal.date;
+  const short = narrow();
   if (cal.mode === 'list') return 'Ab ' + d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (cal.mode === 'day') return d.toLocaleDateString('de-DE', { weekday: short ? 'short' : 'long', day: 'numeric', month: short ? 'short' : 'long', year: 'numeric' });
+  if (cal.mode === 'week') {
+    const a = monday(d); const b = addDays(a, 6);
+    const left = a.getMonth() === b.getMonth() ? `${a.getDate()}.`
+      : a.toLocaleDateString('de-DE', { day: 'numeric', month: short ? 'short' : 'long' }) + (a.getFullYear() !== b.getFullYear() ? ' ' + a.getFullYear() : '');
+    return `${left} – ${b.toLocaleDateString('de-DE', { day: 'numeric', month: short ? 'short' : 'long', year: 'numeric' })}`;
+  }
   return MONTHS[d.getMonth()] + ' ' + d.getFullYear();
 }
 
 function draw() {
   const pane = cal.pane;
   if (!pane) return;
+  // Scrollposition des Zeitrasters über das Neuzeichnen hinweg behalten.
+  const oldBody = pane.querySelector('.cal-tg-body');
+  if (oldBody && cal.lastKey) cal.scroll = { key: cal.lastKey, top: oldBody.scrollTop };
   const accounts = state.accounts.filter((a) => a.enabled);
   const chips = h('div', { class: 'cal-accounts' },
     accounts.map((a) => {
@@ -95,56 +135,99 @@ function draw() {
         },
       }, h('span', { class: 'acc-dot', style: { background: off ? 'transparent' : a.color, borderColor: a.color } }), a.name);
     }),
-    h('label', { class: 'cal-hidden-toggle' }, h('input', { type: 'checkbox', checked: cal.showHidden, onchange: (e) => { cal.showHidden = e.target.checked; load(); } }), 'Ausgeblendete Termine zeigen'));
+    h('label', { class: 'cal-hidden-toggle' }, h('input', { type: 'checkbox', checked: cal.showHidden, onchange: (e) => { cal.showHidden = e.target.checked; load(); } }), narrow() ? 'Ausgeblendete zeigen' : 'Ausgeblendete Termine zeigen'));
 
+  const [from] = range();
+  const isGrid = cal.mode === 'week' || cal.mode === 'day';
   const head = h('header', { class: 'pane-head cal-head' },
     h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
     h('div', { class: 'pane-title' }, h('h1', null, 'Kalender')),
+    h('button', {
+      class: 'btn btn-primary cal-new', title: 'Neuer Termin',
+      onclick: () => editEvent(null, { date: cal.mode === 'month' ? cal.selected : cal.date }),
+    }, icon('plus', 16), h('span', null, 'Termin')));
+  const toolbar = h('div', { class: 'cal-toolbar' },
     h('div', { class: 'cal-nav' },
-      h('button', { class: 'icon-btn', title: 'Zurück', onclick: () => shift(-1) }, icon('chevron', 18, 'flip')),
-      h('button', { class: 'btn btn-small', onclick: () => { cal.date = new Date(); load(); } }, 'Heute'),
-      h('button', { class: 'icon-btn', title: 'Weiter', onclick: () => shift(1) }, icon('chevron', 18)),
-      h('strong', { class: 'cal-title' }, title())),
-    h('div', { class: 'seg' },
-      [['month', 'Monat'], ['list', 'Liste']].map(([m, label]) => h('button', {
-        class: 'seg-btn' + (cal.mode === m ? ' active' : ''),
-        onclick: () => { cal.mode = m; localStorage.setItem('mmc.cal.mode', m); load(); },
-      }, label))),
-    h('button', { class: 'btn btn-primary', onclick: () => editEvent(null) }, icon('plus', 16), 'Termin'));
+      h('button', { class: 'icon-btn', title: 'Zurück (←)', onclick: () => shift(-1) }, icon('chevron', 18, 'flip')),
+      h('button', { class: 'icon-btn', title: 'Weiter (→)', onclick: () => shift(1) }, icon('chevron', 18)),
+      h('button', { class: 'btn btn-small', title: 'Zu heute springen (H)', onclick: () => go(new Date()) }, 'Heute'),
+      h('strong', { class: 'cal-title' }, title()),
+      isGrid ? h('span', { class: 'cal-kw' }, 'KW ' + isoWeek(from)) : null),
+    h('div', { class: 'seg cal-modes', role: 'tablist' },
+      MODES.map(([m, label]) => h('button', {
+        class: 'seg-btn' + (cal.mode === m ? ' active' : ''), role: 'tab', 'aria-selected': cal.mode === m ? 'true' : 'false',
+        title: `${label} (${m === 'day' ? 'T' : label[0]})`,
+        onclick: () => go(cal.mode === 'month' ? cal.selected : cal.date, m),
+      }, label))));
 
-  mount(pane, head, chips, cal.mode === 'list' ? listView() : monthView());
+  let view;
+  if (cal.mode === 'list') view = listView();
+  else if (cal.mode === 'week') view = timeGrid([...Array(7)].map((_, i) => addDays(from, i)));
+  else if (cal.mode === 'day') view = timeGrid([from]);
+  else view = narrow() ? compactMonth() : monthView();
+  const wrap = h('div', { class: 'cal-view cal-view-' + cal.mode }, view);
+  enableSwipeNav(wrap);
+  mount(pane, head, toolbar, chips, wrap);
+  if (isGrid) placeTimeGrid(pane);
+  else cal.lastKey = null;
 }
 
-function eventChip(e, day) {
+/** Wischen nach links/rechts blättert (Handy). */
+function enableSwipeNav(el) {
+  let g = null;
+  el.addEventListener('touchstart', (e) => { g = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (!g) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - g.x; const dy = t.clientY - g.y;
+    const fast = Date.now() - g.t < 700;
+    g = null;
+    if (fast && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) shift(dx < 0 ? 1 : -1);
+  }, { passive: true });
+}
+
+document.addEventListener('keydown', (e) => {
+  if (!cal.pane?.isConnected || !cal.pane.offsetParent || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest?.('input, textarea, select, [contenteditable="true"]') || document.querySelector('.modal-backdrop, .compose')) return;
+  const k = e.key;
+  if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); shift(k === 'ArrowLeft' ? -1 : 1); return; }
+  if (k === 'h' || k === 'H') { e.preventDefault(); go(new Date()); return; }
+  const m = { m: 'month', w: 'week', t: 'day', l: 'list' }[k.toLowerCase()];
+  if (m) { e.preventDefault(); e.stopImmediatePropagation(); go(cal.mode === 'month' ? cal.selected : cal.date, m); }
+}, true);
+
+function eventChip(e, day, { dot = false } = {}) {
   const acc = accountById(e.account_id);
   const s = parseStart(e);
   const cls = ['cal-ev'];
+  const wide = allDayLike(e);
   if (e.status === 'CANCELLED') cls.push('cancelled');
   if (e.my_partstat === 'DECLINED') cls.push('declined');
   if (e.my_partstat === 'NEEDS-ACTION' || e.my_partstat === 'TENTATIVE') cls.push('pending');
   if (e.hidden) cls.push('is-hidden');
-  if (e.all_day) cls.push('allday');
-  const continues = !e.all_day && day && !sameDay(s, day);
+  if (wide) cls.push('allday');
+  else if (dot) cls.push('dot');
+  const continues = day && !sameDay(s, day);
   return h('button', {
     class: cls.join(' '), style: { '--acc': acc?.color || 'var(--primary)' },
-    title: e.summary + (e.location ? ' – ' + e.location : ''),
+    title: e.summary + ' · ' + whenText(e) + (e.location ? ' · ' + e.location : ''),
     onclick: (ev) => { ev.stopPropagation(); showEvent(e); },
   },
-  !e.all_day ? h('span', { class: 'cal-ev-time' }, continues ? '…' : hm(s)) : null,
+  !wide ? h('span', { class: 'cal-ev-time' }, continues ? '…' : hm(s)) : null,
   h('span', { class: 'cal-ev-title' }, e.summary),
   e.recurring ? icon('refresh', 11) : null);
 }
 
 /** Termine an einem Kalendertag (mehrtägige Termine an jedem berührten Tag). */
 function eventsOn(day, list) {
-  const start = new Date(day.getFullYear(), day.getMonth(), day.getDate());
-  const end = new Date(start.getTime() + 86400e3);
+  const start = dayStart(day);
+  const end = addDays(start, 1);
   return list.filter((e) => {
     const s = parseStart(e);
     let en = parseEnd(e);
     if (en <= s) en = new Date(s.getTime() + 1);
     return s < end && en > start;
-  }).sort((a, b) => (b.all_day - a.all_day) || (parseStart(a) - parseStart(b)));
+  }).sort((a, b) => (allDayLike(b) - allDayLike(a)) || (parseStart(a) - parseStart(b)));
 }
 
 function monthView() {
@@ -154,17 +237,22 @@ function monthView() {
   const month = cal.date.getMonth();
   const cells = [];
   for (let i = 0; i < 42; i++) {
-    const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const day = addDays(start, i);
     const evs = eventsOn(day, list);
     const max = 4;
     cells.push(h('div', {
-      class: 'cal-day' + (day.getMonth() !== month ? ' other' : '') + (sameDay(day, today) ? ' today' : '') + ((i % 7) >= 5 ? ' weekend' : ''),
+      class: 'cal-day' + (day.getMonth() !== month ? ' other' : '') + (sameDay(day, today) ? ' today' : '') + ((i % 7) >= 5 ? ' weekend' : '') + (day < dayStart(today) ? ' past' : ''),
       onclick: () => editEvent(null, { date: day }),
       title: 'Neuer Termin am ' + day.toLocaleDateString('de-DE'),
     },
-    h('div', { class: 'cal-day-head' }, h('span', { class: 'cal-day-num' }, String(day.getDate()))),
+    h('div', { class: 'cal-day-head' },
+      i % 7 === 0 ? h('span', { class: 'cal-day-kw' }, 'KW ' + isoWeek(day)) : null,
+      h('button', {
+        class: 'cal-day-num', title: 'Tagesansicht öffnen',
+        onclick: (ev) => { ev.stopPropagation(); go(day, 'day'); },
+      }, day.getDate() === 1 ? day.toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) : String(day.getDate()))),
     h('div', { class: 'cal-day-evs' },
-      evs.slice(0, evs.length > max ? max - 1 : max).map((e) => eventChip(e, day)),
+      evs.slice(0, evs.length > max ? max - 1 : max).map((e) => eventChip(e, day, { dot: true })),
       evs.length > max ? h('button', { class: 'cal-more', onclick: (ev) => { ev.stopPropagation(); dayList(day, evs); } }, `+${evs.length - max + 1} weitere`) : null)));
   }
   return h('div', { class: 'cal-month' },
@@ -172,13 +260,206 @@ function monthView() {
     h('div', { class: 'cal-grid' }, cells));
 }
 
+/** Handy: kompaktes Monatsraster mit Punkten, darunter die Termine des gewählten Tags. */
+function compactMonth() {
+  const [start] = range();
+  const list = visible();
+  const today = new Date();
+  const month = cal.date.getMonth();
+  const sel = cal.selected;
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const day = addDays(start, i);
+    const evs = eventsOn(day, list);
+    const colors = [...new Set(evs.map((e) => accountById(e.account_id)?.color || 'var(--primary)'))].slice(0, 3);
+    cells.push(h('button', {
+      class: 'cal-cday' + (day.getMonth() !== month ? ' other' : '') + (sameDay(day, today) ? ' today' : '') + (sameDay(day, sel) ? ' selected' : '') + ((i % 7) >= 5 ? ' weekend' : ''),
+      'aria-label': day.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) + (evs.length ? `, ${evs.length} Termin${evs.length > 1 ? 'e' : ''}` : ''),
+      onclick: () => {
+        cal.selected = day;
+        if (day.getMonth() !== month) { cal.date = new Date(day); load(); } else draw();
+      },
+    },
+    h('span', { class: 'cal-cday-num' }, String(day.getDate())),
+    h('span', { class: 'cal-cday-dots' }, colors.map((c) => h('i', { style: { background: c } })))));
+  }
+  const evs = eventsOn(sel, list);
+  return h('div', { class: 'cal-compact' },
+    h('div', { class: 'cal-weekdays' }, DAYS.map((d) => h('div', null, d))),
+    h('div', { class: 'cal-cgrid' }, cells),
+    h('section', { class: 'cal-agenda' },
+      h('h3', null, dayLabel(sel)),
+      evs.length ? evs.map((e) => eventRow(e, sel)) : h('p', { class: 'hint cal-agenda-empty' }, 'Keine Termine an diesem Tag.'),
+      h('button', { class: 'btn cal-agenda-add', onclick: () => editEvent(null, { date: sel }) }, icon('plus', 16), 'Termin an diesem Tag')));
+}
+
+function dayLabel(day) {
+  const diff = Math.round((dayStart(day) - dayStart(new Date())) / 86400e3);
+  const rel = { '-1': 'Gestern', 0: 'Heute', 1: 'Morgen' }[diff];
+  const txt = day.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  return rel ? `${rel} · ${txt}` : txt;
+}
+
+// ---------------------------------------------------------------- Zeitraster (Woche/Tag)
+
+/** Überlappende Termine nebeneinander anordnen (Spalten je Überlappungsgruppe). */
+function layoutDay(evs, day) {
+  const ds = dayStart(day); const de = addDays(ds, 1);
+  const items = evs.map((e) => {
+    const s = new Date(Math.max(parseStart(e), ds));
+    const en = new Date(Math.min(Math.max(parseEnd(e), parseStart(e)), de));
+    const top = (s - ds) / 60000;
+    const bottom = Math.min(24 * 60, Math.max((en - ds) / 60000, top + 25));
+    return { e, top, bottom, s, en };
+  }).sort((a, b) => a.top - b.top || b.bottom - a.bottom);
+  let group = []; let groupEnd = -1;
+  const flush = () => { const n = Math.max(...group.map((x) => x.col)) + 1; group.forEach((x) => { x.n = n; }); group = []; };
+  for (const it of items) {
+    if (group.length && it.top >= groupEnd) flush();
+    const used = group.filter((x) => x.bottom > it.top).map((x) => x.col);
+    let c = 0; while (used.includes(c)) c++;
+    it.col = c;
+    group.push(it);
+    groupEnd = Math.max(groupEnd, it.bottom);
+  }
+  if (group.length) flush();
+  return items;
+}
+
+const nowTop = () => { const d = new Date(); return ((d.getHours() * 60 + d.getMinutes()) / 60) * HOUR; };
+
+function timeGrid(days) {
+  const list = visible();
+  const today = new Date();
+  const n = days.length;
+  const cols = `var(--tg-gutter) repeat(${n}, minmax(0, 1fr))`;
+  const dayHead = days.map((day) => h('button', {
+    class: 'cal-tg-dayhead' + (sameDay(day, today) ? ' today' : '') + (day < dayStart(today) ? ' past' : ''),
+    title: n > 1 ? 'Tagesansicht öffnen' : '',
+    onclick: () => { if (n > 1) go(day, 'day'); },
+  }, h('span', { class: 'cal-tg-wd' }, day.toLocaleDateString('de-DE', { weekday: n > 1 ? 'short' : 'long' })), h('span', { class: 'cal-tg-dn' }, String(day.getDate()))));
+
+  const allDay = days.map((day) => eventsOn(day, list).filter(allDayLike));
+  const allRow = h('div', { class: 'cal-tg-allday', style: { gridTemplateColumns: cols } },
+    h('div', { class: 'cal-tg-label', title: 'Ganztägige Termine' }, narrow() ? 'ganzt.' : 'ganztägig'),
+    days.map((day, i) => h('div', {
+      class: 'cal-tg-allcell', title: 'Ganztägigen Termin anlegen',
+      onclick: () => editEvent(null, { date: day, allDay: true }),
+    }, allDay[i].map((e) => eventChip(e, day)))));
+
+  const gutter = h('div', { class: 'cal-tg-gutter' },
+    [...Array(24)].map((_, hh) => (hh ? h('span', { style: { top: hh * HOUR + 'px' } }, pad(hh) + ':00') : null)));
+  const columns = days.map((day) => {
+    const evs = eventsOn(day, list).filter((e) => !allDayLike(e));
+    const isToday = sameDay(day, today);
+    const col = h('div', {
+      class: 'cal-tg-col' + (isToday ? ' today' : '') + ((day.getDay() + 6) % 7 >= 5 ? ' weekend' : ''),
+      title: 'Klicken, um hier einen Termin anzulegen',
+      onclick: (ev) => {
+        if (ev.target !== col) return;
+        const min = Math.max(0, Math.min(23 * 60 + 30, Math.floor((ev.offsetY / HOUR) * 2) * 30));
+        editEvent(null, { at: new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, min) });
+      },
+    }, layoutDay(evs, day).map((it) => timeBlock(it)));
+    if (isToday) col.append(h('div', { class: 'cal-now', style: { top: nowTop() + 'px' } }));
+    return col;
+  });
+
+  return h('div', { class: 'cal-tg' + (n === 1 ? ' single' : ''), style: { '--hour': HOUR + 'px' } },
+    h('div', { class: 'cal-tg-head', style: { gridTemplateColumns: cols } }, h('div', { class: 'cal-tg-label' }), dayHead),
+    allRow,
+    h('div', { class: 'cal-tg-body' },
+      h('div', { class: 'cal-tg-inner', style: { gridTemplateColumns: cols, height: 24 * HOUR + 'px' } }, gutter, columns)));
+}
+
+function timeBlock({ e, top, bottom, col, n, s, en }) {
+  const acc = accountById(e.account_id);
+  const height = ((bottom - top) / 60) * HOUR - 2;
+  const cls = ['cal-tg-ev'];
+  if (e.status === 'CANCELLED') cls.push('cancelled');
+  if (e.my_partstat === 'DECLINED') cls.push('declined');
+  if (e.my_partstat === 'NEEDS-ACTION' || e.my_partstat === 'TENTATIVE') cls.push('pending');
+  if (e.hidden) cls.push('is-hidden');
+  if (height < 36) cls.push('short');
+  if (parseEnd(e) < new Date()) cls.push('past');
+  const time = (sameDay(parseStart(e), s) ? hm(s) : '…') + '–' + (en.getTime() === parseEnd(e).getTime() ? hm(en) : '…');
+  return h('button', {
+    class: cls.join(' '),
+    style: {
+      '--acc': acc?.color || 'var(--primary)',
+      top: (top / 60) * HOUR + 1 + 'px', height: height + 'px',
+      // Überlappende Termine versetzt übereinander (spätere liegen oben), damit Titel lesbar bleiben.
+      left: `calc(${col} * (100% - 6px) / ${n} + 2px)`,
+      width: col === n - 1 ? `calc((100% - 6px) / ${n} - 2px)` : `calc(min(${1.7 / n}, ${(n - col) / n}) * (100% - 6px) - 2px)`,
+      zIndex: 1 + col,
+    },
+    title: e.summary + ' · ' + whenText(e) + (e.location ? ' · ' + e.location : ''),
+    onclick: (ev) => { ev.stopPropagation(); showEvent(e); },
+  },
+  h('span', { class: 'cal-tg-ev-title' }, e.summary),
+  h('span', { class: 'cal-tg-ev-time' }, time),
+  e.location && height > 64 ? h('span', { class: 'cal-tg-ev-loc' }, e.location) : null);
+}
+
+function fitTimeGrid() {
+  const body = cal.pane?.querySelector('.cal-tg-body');
+  if (!body || !body.isConnected) return;
+  const top = body.getBoundingClientRect().top;
+  body.style.height = Math.max(320, window.innerHeight - top - (narrow() ? 8 : 16)) + 'px';
+  // Kopf- und Ganztagszeile um die Breite der Bildlaufleiste einrücken, damit die Spalten fluchten.
+  const sb = body.offsetWidth - body.clientWidth;
+  cal.pane.querySelectorAll('.cal-tg-head, .cal-tg-allday').forEach((el) => { el.style.paddingRight = sb + 'px'; });
+}
+
+/** Zeitraster auf die verfügbare Höhe bringen und an eine sinnvolle Uhrzeit scrollen. */
+function placeTimeGrid(pane) {
+  const body = pane.querySelector('.cal-tg-body');
+  if (!body) return;
+  const [from, to] = range();
+  const key = cal.mode + ':' + ymd(from);
+  cal.lastKey = key;
+  fitTimeGrid();
+  requestAnimationFrame(fitTimeGrid);
+  if (cal.scroll && cal.scroll.key === key) { body.scrollTop = cal.scroll.top; return; }
+  const starts = visible().filter((e) => !allDayLike(e)).map(parseStart).filter((d) => d >= from && d < to);
+  let hour = 7;
+  if (starts.length) hour = Math.min(hour, Math.min(...starts.map((d) => d.getHours())));
+  const now = new Date();
+  if (now >= from && now < to && now.getHours() > hour + 8) hour = now.getHours() - 3;
+  body.scrollTop = Math.max(0, hour * HOUR - 8);
+}
+
+window.addEventListener('resize', fitTimeGrid);
+setInterval(() => {
+  const line = cal.pane?.isConnected && cal.pane.querySelector('.cal-now');
+  if (line) line.style.top = nowTop() + 'px';
+}, 60000);
+
 function dayList(day, evs) {
-  const dlg = modal(day.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }),
+  const dlg = modal(dayLabel(day),
     h('div', { class: 'cal-daylist' }, evs.map((e) => {
       const b = eventChip(e, day);
       b.addEventListener('click', () => dlg.close());
       return b;
     })));
+}
+
+function eventRow(e, day) {
+  const acc = accountById(e.account_id);
+  const s = parseStart(e);
+  const en = parseEnd(e);
+  return h('button', {
+    class: 'cal-row' + (e.status === 'CANCELLED' ? ' cancelled' : '') + (e.my_partstat === 'DECLINED' ? ' declined' : '') + (en < new Date() ? ' past' : ''),
+    style: { '--acc': acc?.color || 'var(--primary)' },
+    onclick: () => showEvent(e),
+  },
+  h('span', { class: 'cal-row-time' }, allDayLike(e) ? h('span', null, 'ganztägig')
+    : [h('span', null, sameDay(s, day) ? hm(s) : '…'), h('small', null, sameDay(en, day) ? hm(en) : '…')]),
+  h('span', { class: 'cal-row-main' },
+    h('strong', null, e.summary),
+    h('small', null, [e.location, acc?.name].filter(Boolean).join(' · '))),
+  e.recurring ? h('span', { class: 'cal-row-rec', title: 'Serientermin' }, icon('refresh', 14)) : null,
+  statusBadge(e));
 }
 
 function listView() {
@@ -189,25 +470,18 @@ function listView() {
   }
   const [from, to] = range();
   const groups = [];
-  for (let d = new Date(from); d < to; d.setDate(d.getDate() + 1)) {
+  for (let d = new Date(from); d < to; d = addDays(d, 1)) {
     const evs = eventsOn(d, list);
-    if (evs.length) groups.push([new Date(d), evs]);
+    if (evs.length) groups.push([d, evs]);
   }
   const today = new Date();
   return h('div', { class: 'cal-list' }, groups.map(([day, evs]) => h('section', { class: 'cal-list-day' + (sameDay(day, today) ? ' today' : '') },
-    h('h3', null, day.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })),
-    evs.map((e) => {
-      const acc = accountById(e.account_id);
-      const s = parseStart(e);
-      const en = parseEnd(e);
-      return h('button', { class: 'cal-row' + (e.status === 'CANCELLED' ? ' cancelled' : '') + (e.my_partstat === 'DECLINED' ? ' declined' : ''), onclick: () => showEvent(e) },
-        h('span', { class: 'cal-row-time' }, e.all_day ? 'ganztägig' : (sameDay(s, day) ? hm(s) : '…') + '–' + (sameDay(en, day) ? hm(en) : '…')),
-        h('span', { class: 'acc-dot', style: { background: acc?.color || 'var(--primary)' } }),
-        h('span', { class: 'cal-row-main' },
-          h('strong', null, e.summary),
-          e.location ? h('small', null, e.location) : null),
-        statusBadge(e));
-    }))));
+    h('div', { class: 'cal-list-date' },
+      h('span', { class: 'cal-list-dn' }, String(day.getDate())),
+      h('span', { class: 'cal-list-wd' }, day.toLocaleDateString('de-DE', { weekday: 'short' }))),
+    h('div', { class: 'cal-list-evs' },
+      h('h3', null, dayLabel(day)),
+      evs.map((e) => eventRow(e, day))))));
 }
 
 function statusBadge(e) {
@@ -321,7 +595,7 @@ async function deleteEvent(e, refresh) {
 // ---------------------------------------------------------------- Termin bearbeiten
 
 /** Eigenen Termin anlegen (e = null) oder bearbeiten. */
-export function editEvent(e, { date = null, onSaved = null, prefill = null } = {}) {
+export function editEvent(e, { date = null, at = null, allDay: allDayInit = false, onSaved = null, prefill = null } = {}) {
   const accounts = state.accounts.filter((a) => a.enabled);
   if (!accounts.length) { toast('Bitte zuerst ein Konto einrichten.', 'error'); return; }
   const p = prefill || {};
@@ -331,14 +605,14 @@ export function editEvent(e, { date = null, onSaved = null, prefill = null } = {
     s = e.all_day ? new Date(e.start + 'T00:00:00') : new Date(e.start);
     en = e.all_day ? new Date(new Date(e.end + 'T00:00:00').getTime() - 86400e3) : new Date(e.end);
   } else {
-    s = date ? new Date(date) : new Date(now);
-    if (date) s.setHours(now.getHours() + 1, 0, 0, 0); else s.setHours(s.getHours() + 1, 0, 0, 0);
+    s = at ? new Date(at) : date ? new Date(date) : new Date(now);
+    if (!at) { if (date) s.setHours(now.getHours() + 1, 0, 0, 0); else s.setHours(s.getHours() + 1, 0, 0, 0); }
     en = new Date(s.getTime() + 3600e3);
   }
   const lastAcc = Number(localStorage.getItem('mmc.cal.account')) || accounts[0].id;
   const account = h('select', { disabled: !!e }, accounts.map((a) => h('option', { value: a.id, selected: (e ? e.account_id : (p.account_id || lastAcc)) === a.id }, `${a.name} – ${a.email}`)));
   const summary = h('input', { type: 'text', value: e?.summary ?? p.summary ?? '', maxlength: 500, placeholder: 'z. B. Abstimmung Angebot' });
-  const allDay = h('input', { type: 'checkbox', checked: !!e?.all_day });
+  const allDay = h('input', { type: 'checkbox', checked: e ? !!e.all_day : allDayInit });
   const sDate = h('input', { type: 'date', value: ymd(s) });
   const sTime = h('input', { type: 'time', value: hm(s), step: 300 });
   const eDate = h('input', { type: 'date', value: ymd(en) });
@@ -419,7 +693,7 @@ export function editEvent(e, { date = null, onSaved = null, prefill = null } = {
           localStorage.setItem('mmc.cal.account', String(payload.account_id));
           toast(r.sent ? `Termin gespeichert, Einladung an ${r.sent} gesendet.` : 'Termin gespeichert.', 'success');
           onSaved?.(r.event);
-          if (cal.pane?.isConnected) { cal.date = new Date(start); load(); }
+          if (cal.pane?.isConnected) { cal.date = new Date(start); cal.selected = new Date(start); load(); }
         } catch (err) { errorToast(err); ev.currentTarget.disabled = false; return false; }
       } },
     ],

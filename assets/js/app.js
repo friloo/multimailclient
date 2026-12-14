@@ -421,6 +421,7 @@ function showShortcuts() {
       ['Liste und Lesen', [['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'], ['f', 'Weiterleiten'],
         ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['b', 'Zurückstellen'], ['t', 'Schlagwort'], ['p', 'Drucken / PDF'], ['Esc', 'Nachricht schließen'],
         ['Umschalt + Klick', 'Mehrere auswählen']]],
+      ['Im Kalender', [['← / →', 'Zurück / weiter blättern'], ['h', 'Heute'], ['m / w / t / l', 'Monat / Woche / Tag / Liste']]],
       ['Beim Schreiben', [['Strg + Enter', 'Senden'], ['#kürzel + Tab', 'Textbaustein einfügen'], ['Esc', 'Schließen (Entwurf bleibt)']]],
     ];
     modal('Tastenkürzel', h('div', { class: 'shortcut-help' }, groups.map(([title, rows]) => h('section', null, h('h3', null, title),

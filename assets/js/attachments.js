@@ -39,7 +39,7 @@ function draw() {
   const accounts = state.accounts.filter((a) => a.enabled);
   const accSel = accounts.length > 1 ? h('select', { onchange: (e) => { st.account = e.target.value; load(); } },
     h('option', { value: '' }, 'Alle Konten'), accounts.map((a) => h('option', { value: a.id, selected: String(a.id) === st.account }, a.name))) : null;
-  const head = h('header', { class: 'pane-head cal-head' },
+  const head = h('header', { class: 'pane-head cal-head att-page-head' },
     h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
     h('div', { class: 'pane-title' }, h('h1', null, 'Anhänge')),
     h('div', { class: 'seg' }, TYPES.map(([t, label]) => h('button', {

@@ -319,6 +319,11 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
 
 - Der **Kalender** zeigt die Termine aus allen Postfächern – aus Einladungen, die per Mail kommen (Outlook, Google,
   Apple, Teams …), und Ihre eigenen. Oben lässt sich jedes Konto mit einem Klick aus- und wieder einblenden.
+- Ansichten **Monat**, **Woche**, **Tag** und **Liste**. Woche und Tag zeigen ein Stundenraster mit Ganztagszeile,
+  einer Linie für die aktuelle Uhrzeit und nebeneinander gestaffelten Terminen, wenn sie sich überschneiden. Ein Klick
+  in einen freien Bereich legt dort einen Termin an. Auf dem Handy zeigt der Monat ein kompaktes Raster mit Punkten
+  und darunter die Termine des gewählten Tags; zum Blättern nach links oder rechts wischen. Tastatur: ←/→ blättern,
+  `h` heute, `m`/`w`/`t`/`l` wechseln die Ansicht.
 - Eine **Einladung** erscheint im Lesebereich als Karte mit **Zusagen**, **Vielleicht** und **Absagen**. Die Antwort
   geht als Kalendernachricht an den Organisator und landet in *Gesendet*. Änderungen und Absagen des Organisators
   werden automatisch übernommen.

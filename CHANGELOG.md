@@ -2,6 +2,14 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.2.4
+
+- Kalender überarbeitet: neue Wochen- und Tagesansicht mit Stundenraster, Ganztagszeile, Linie für die aktuelle Uhrzeit und gestaffelten Terminen bei Überschneidungen; Klick in einen freien Bereich legt dort einen Termin an
+- Monatsansicht aufgeräumt: Kalenderwochen, Termine mit Farbpunkt und Uhrzeit, Klick auf die Tageszahl öffnet den Tag
+- Auf dem Handy: kompakter Monat mit Punkten und Terminliste des gewählten Tags, Blättern per Wischgeste
+- Listenansicht mit Datumsspalte, „Heute“/„Morgen“ und Ort bzw. Konto je Termin
+- Tastenkürzel im Kalender: ←/→ blättern, h heute, m/w/t/l wechseln die Ansicht
+
 ## 1.2.3
 
 - Zum Aktualisieren nach unten ziehen (Smartphone/Tablet): in allen Mail-Listen wird beim Server neu abgerufen und die Liste neu geladen; ebenso in Entwürfen, KI-Freigaben, Anhängen und im Kalender. Greift nur ganz oben in der Liste und stört weder Scrollen noch Wischgesten
