@@ -226,7 +226,7 @@ export function renderSidebar() {
     saveCollapsed();
     renderSidebar();
   };
-  const accountNode = (a) => {
+  const accountNode = (a, sameDomainAsPrev) => {
     const collapsed = !!state.collapsed[a.id];
     const inbox = a.folders.find((f) => f.role === 'inbox');
     const head = h('div', { class: 'acc-head' },
@@ -245,29 +245,22 @@ export function renderSidebar() {
       a.folders.filter((f) => f.selectable || f.role).map((f) => navItem(f.label, ROLE_ICON[f.role] || 'folder', '#/f/' + f.id,
         f.role === 'sent' || f.role === 'drafts' || f.role === 'trash' ? 0 : f.unread,
         { indent: f.depth, muted: f.role === 'junk' })));
-    return h('div', { class: 'acc' }, head, list);
+    const node = h('div', { class: 'acc' + (sameDomainAsPrev ? ' same-domain' : ''), 'data-id': a.id }, head, list);
+    accountDrag(node, head, a);
+    return node;
   };
 
-  // Konten mit derselben Domain (info@firma.de, lena@firma.de …) unter einer gemeinsamen Überschrift
-  const byDomain = new Map();
-  for (const a of accounts) {
-    const d = (a.email.split('@')[1] || '').toLowerCase();
-    if (!byDomain.has(d)) byDomain.set(d, []);
-    byDomain.get(d).push(a);
-  }
-  for (const [domain, members] of byDomain) {
-    if (members.length < 2 || !domain) { members.forEach((a) => nodes.push(accountNode(a))); continue; }
-    const key = 'd:' + domain;
-    const collapsed = !!state.collapsed[key];
-    const unread = members.reduce((n, a) => n + (a.folders.find((f) => f.role === 'inbox')?.unread || 0), 0);
-    nodes.push(h('div', { class: 'acc-group' + (collapsed ? ' collapsed' : '') },
-      h('button', { class: 'acc-group-head', 'aria-expanded': collapsed ? 'false' : 'true', title: `${members.length} Konten bei ${domain}`, onclick: () => toggleCollapsed(key) },
-        h('span', { class: 'acc-toggle' + (collapsed ? ' collapsed' : '') }, icon('chevron', 14)),
-        icon('globe', 15),
-        h('span', { class: 'acc-group-name' }, domain),
-        collapsed && unread ? h('span', { class: 'badge' }, String(unread)) : null),
-      collapsed ? null : h('div', { class: 'acc-group-list' }, members.map(accountNode))));
-  }
+  // Konten in der eigenen Reihenfolge, immer sichtbar. Folgen mehrere Konten derselben Domain aufeinander,
+  // steht darüber nur eine kleine Beschriftung.
+  const domainOf = (a) => (a.email.split('@')[1] || '').toLowerCase();
+  accounts.forEach((a, i) => {
+    const d = domainOf(a);
+    const prev = accounts[i - 1], next = accounts[i + 1];
+    if (d && (!prev || domainOf(prev) !== d) && next && domainOf(next) === d) {
+      nodes.push(h('div', { class: 'acc-domain', 'aria-hidden': 'true' }, d));
+    }
+    nodes.push(accountNode(a, prev && domainOf(prev) === d));
+  });
 
   nodes.push(h('div', { class: 'side-foot' },
     navItem('Einstellungen', 'settings', '#/settings/accounts', 0, { prefix: '#/settings' }),
@@ -294,7 +287,66 @@ function saveCollapsed() {
   }, 600);
 }
 
+// Reihenfolge der Konten: Kopfzeile ziehen und vor/hinter einem anderen Konto ablegen
+let dragAccount = null;
+function accountDrag(node, head, a) {
+  head.draggable = true;
+  head.addEventListener('dragstart', (e) => {
+    dragAccount = a.id;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', 'acc:' + a.id);
+    node.classList.add('dragging');
+  });
+  head.addEventListener('dragend', () => {
+    dragAccount = null;
+    document.querySelectorAll('.acc.dragging, .acc.drop-before, .acc.drop-after').forEach((n) => n.classList.remove('dragging', 'drop-before', 'drop-after'));
+  });
+  node.addEventListener('dragover', (e) => {
+    if (dragAccount === null || dragAccount === a.id) return;
+    e.preventDefault();
+    const r = node.getBoundingClientRect();
+    const after = e.clientY > r.top + r.height / 2;
+    node.classList.toggle('drop-after', after);
+    node.classList.toggle('drop-before', !after);
+  });
+  node.addEventListener('dragleave', (e) => {
+    if (!node.contains(e.relatedTarget)) node.classList.remove('drop-before', 'drop-after');
+  });
+  node.addEventListener('drop', (e) => {
+    if (dragAccount === null || dragAccount === a.id) return;
+    e.preventDefault();
+    const after = node.classList.contains('drop-after');
+    const moving = dragAccount;
+    dragAccount = null;
+    const ids = state.accounts.map((x) => x.id).filter((id) => id !== moving);
+    ids.splice(ids.indexOf(a.id) + (after ? 1 : 0), 0, moving);
+    saveAccountOrder(ids);
+  });
+}
+
+async function saveAccountOrder(ids) {
+  // sofort anzeigen, dann speichern
+  const byId = new Map(state.accounts.map((x) => [x.id, x]));
+  state.accounts = ids.map((id) => byId.get(id)).filter(Boolean);
+  renderSidebar();
+  try { applyCounts(await post('/api/accounts/order', { ids })); } catch (e) { errorToast(e); }
+}
+
+function moveAccount(a, step) {
+  const ids = state.accounts.map((x) => x.id);
+  const i = ids.indexOf(a.id);
+  // nur über sichtbare (aktive) Konten hinweg verschieben
+  let j = i + step;
+  while (j >= 0 && j < ids.length && !state.accounts[j].enabled) j += step;
+  if (j < 0 || j >= ids.length) return;
+  ids.splice(i, 1);
+  ids.splice(j, 0, a.id);
+  saveAccountOrder(ids).then(() => document.querySelector(`.acc[data-id="${a.id}"] .acc-menu`)?.focus());
+}
+
 function accountMenu(anchor, a) {
+  const visible = state.accounts.filter((x) => x.enabled);
+  const pos = visible.findIndex((x) => x.id === a.id);
   popupMenu(anchor, [
     { label: 'Jetzt abrufen', icon: 'refresh', onclick: () => syncNow({ account_id: a.id, force: true }) },
     { label: 'Neuer Ordner …', icon: 'plus', onclick: async () => {
@@ -303,6 +355,9 @@ function accountMenu(anchor, a) {
       try { applyCounts(await post('/api/folders', { account_id: a.id, name })); toast('Ordner angelegt.', 'success'); } catch (e) { errorToast(e); }
     } },
     { label: 'Konto bearbeiten', icon: 'settings', onclick: () => { location.hash = '#/settings/accounts/' + a.id; } },
+    visible.length > 1 ? '-' : null,
+    pos > 0 ? { label: 'Nach oben', icon: 'up', onclick: () => moveAccount(a, -1) } : null,
+    pos >= 0 && pos < visible.length - 1 ? { label: 'Nach unten', icon: 'down', onclick: () => moveAccount(a, 1) } : null,
   ]);
 }
 

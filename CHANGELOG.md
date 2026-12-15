@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.6.4
+
+- Seitenleiste: Die Gruppierung nach Domain ist jetzt dezent – nur eine kleine graue Beschriftung über aufeinanderfolgenden Konten derselben Domain, ohne Einklappen und Einrückung. Alle Postfächer sind immer sichtbar.
+- Reihenfolge der Postfächer direkt in der Seitenleiste ändern: Kontozeile ziehen oder im Kontomenü „Nach oben“/„Nach unten“ (auch per Tastatur und auf dem Handy). Die Seitenleiste hält sich jetzt genau an diese Reihenfolge.
+
 ## 1.6.3
 
 - Seitenleiste: Ein Klick auf den Namen eines Postfachs öffnet direkt dessen Posteingang – auch wenn das Postfach eingeklappt ist, ohne es aufzuklappen. Das geöffnete Postfach ist im eingeklappten Zustand hervorgehoben.
