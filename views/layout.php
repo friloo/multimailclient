@@ -7,7 +7,13 @@
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#2563eb">
     <title><?= e(tr($title ?? 'MultiMailClient')) ?> · MultiMailClient</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="MultiMail">
     <link rel="icon" href="<?= e($base) ?>/assets/img/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="<?= e($base) ?>/assets/img/icon-192.png">
+    <link rel="manifest" href="<?= e($base) ?>/manifest.webmanifest">
     <link rel="stylesheet" href="<?= e($base) ?>/assets/css/app.css?v=<?= e(\App\App::VERSION) ?>">
 </head>
 <body class="page">

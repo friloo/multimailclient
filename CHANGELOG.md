@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.7.1
+
+- Als App vom Home-Bildschirm (iPhone/Android): Kopfzeilen, Seitenleiste, Listenende, Knöpfe und Hinweise rutschen nicht mehr unter Uhrzeit/Notch oder den Home-Balken. Die Abstände gelten jetzt überall, nicht nur im Editor.
+- Anmeldeseite kennt Web-App-Symbol und -Manifest, damit „Zum Home-Bildschirm“ auch von dort das richtige Symbol und den App-Modus bekommt.
+
 ## 1.7.0
 
 - Push auf dem Handy: Beim ersten Öffnen auf dem Handy bietet MultiMailClient einmal an, Push-Benachrichtigungen einzuschalten. Auf dem iPhone im Browser erklärt es stattdessen den Weg über „Teilen → Zum Home-Bildschirm“, ohne den iOS kein Push erlaubt.
