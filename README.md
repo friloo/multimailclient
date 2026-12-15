@@ -203,7 +203,7 @@ php /pfad/zu/multimailclient/cron.php
 ```
 
 Kein PHP-Cronjob möglich? Dann den **Webcron** nutzen: Die Hosting-Verwaltung ruft alle 5 Minuten eine Adresse
-(`…/cron?key=…`) auf – bei vielen Hostern ist das die einzige Art von Cronjob. Adresse und PHP-Befehl zeigt
+(`…/cron/<schlüssel>`; die ältere Form `…/cron?key=…` geht weiterhin) auf – bei vielen Hostern ist das die einzige Art von Cronjob. Adresse und PHP-Befehl zeigt
 *Einstellungen → Allgemein → Benachrichtigungen → Abruf im Hintergrund* (für Admins) zum Kopieren, zusammen mit dem
 Zeitpunkt des letzten Laufs; ebenso der letzte Schritt des Assistenten. Der Schlüssel steht auch in
 `config/config.php` unter `cron_key`.

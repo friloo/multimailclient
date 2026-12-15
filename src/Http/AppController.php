@@ -158,12 +158,16 @@ final class AppController
         ];
     }
 
-    /** Webcron: GET /cron?key=… */
+    /** Webcron: GET /cron/<schlüssel> (oder /cron?key=<schlüssel>) */
     public function webcron(Request $req): Response
     {
         $key = (string) Config::get('cron_key', '');
-        if ($key === '' || !hash_equals($key, (string) $req->input('key', ''))) {
-            return Response::error('Nicht gefunden.', 404);
+        $given = trim((string) ($req->params['key'] ?? $req->input('key', '')));
+        if ($key === '') {
+            return Response::error('Webcron ist nicht eingerichtet: In config/config.php fehlt „cron_key“.', 403);
+        }
+        if ($given === '' || !hash_equals($key, $given)) {
+            return Response::error('Webcron-Schlüssel fehlt oder stimmt nicht – bitte die Adresse aus Einstellungen → Benachrichtigungen kopieren.', 403);
         }
         @set_time_limit(120);
         ignore_user_abort(true);

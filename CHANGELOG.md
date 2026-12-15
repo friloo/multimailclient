@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.7.3
+
+- Webcron-Adresse jetzt in der Form `…/cron/<schlüssel>` – ohne `?key=`, das manche Cron-Werkzeuge der Hoster verändern. Die alte Form funktioniert weiterhin.
+- Falscher oder fehlender Schlüssel meldet jetzt „Webcron-Schlüssel fehlt oder stimmt nicht“ (403) statt „Nicht gefunden“, damit klar ist, woran es liegt.
+
 ## 1.7.2
 
 - Home-Bildschirm-App blieb leer: Ohne Anmeldung zeigt die Startseite das Anmeldeformular jetzt direkt, statt auf /login umzuleiten – Safari zeigte die umgeleitete Antwort des Service Workers als weiße Seite.

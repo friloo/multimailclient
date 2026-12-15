@@ -81,7 +81,7 @@ $steps = [1 => 'Systemprüfung', 2 => 'Datenbank', 3 => 'Zugang', 4 => 'Fertig']
         <strong>Abruf im Hintergrund (empfohlen):</strong> Richten Sie in Ihrer Hosting-Verwaltung einen Cronjob ein, der alle 5 Minuten läuft:
         <code class="block">php <?= e($root ?? '') ?>/cron.php</code>
         oder als Webcron:
-        <code class="block"><?= e(($base_url ?? '') . '/cron?key=' . ($cron_key ?? '')) ?></code>
+        <code class="block"><?= e(($base_url ?? '') . '/cron/' . ($cron_key ?? '')) ?></code>
         Ohne Cronjob werden neue Mails abgerufen, solange die Anwendung geöffnet ist.
     </div>
     <a class="btn btn-primary btn-block" href="<?= e($base) ?>/login">Zur Anmeldung</a>

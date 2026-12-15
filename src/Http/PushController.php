@@ -35,7 +35,7 @@ final class PushController
         $out = ['last_run' => $last, 'ok' => $age !== null && $age <= 20 * 60];
         if (Auth::isAdmin()) {
             $key = (string) Config::get('cron_key', '');
-            $out['webcron_url'] = $key !== '' ? $req->baseUrl() . '/cron?key=' . $key : null;
+            $out['webcron_url'] = $key !== '' ? $req->baseUrl() . '/cron/' . $key : null;
             $out['cron_command'] = 'php ' . Paths::root('cron.php');
         }
         return $out;

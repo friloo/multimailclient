@@ -300,6 +300,7 @@ final class Kernel
 
         // Webcron
         $r->get('/cron', [$app, 'webcron'], $stateless);
+        $r->get('/cron/{key}', [$app, 'webcron'], $stateless);
         return $r;
     }
 
