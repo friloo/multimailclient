@@ -713,9 +713,9 @@ async function sha256hex(text) {
 
 // ---------------------------------------------------------------- KI-Schnittstelle (MCP)
 async function aiTab(el) {
-  const [t, s] = await Promise.all([api('/api/tokens'), api('/api/settings')]);
+  const [tok, s] = await Promise.all([api('/api/tokens'), api('/api/settings')]);
   const name = h('input', { type: 'text', placeholder: 'z. B. Claude Desktop' });
-  const scopes = Object.entries(t.scopes).map(([k, label]) => ({ k, input: h('input', { type: 'checkbox', checked: k !== 'unsubscribe' ? true : false }), label }));
+  const scopes = Object.entries(tok.scopes).map(([k, label]) => ({ k, input: h('input', { type: 'checkbox', checked: k !== 'unsubscribe' ? true : false }), label }));
   const out = h('div');
   const unsubMail = h('input', { type: 'checkbox', checked: s.settings.ai_unsubscribe_mailto });
   unsubMail.addEventListener('change', async () => {
@@ -772,7 +772,7 @@ async function aiTab(el) {
         h('li', null, h('strong', null, 'Senden nur mit Ihrer Freigabe: '), 'Von der KI vorbereitete E-Mails landen unter „KI-Freigaben“ und gehen erst raus, wenn Sie sie prüfen und freigeben.'),
         h('li', null, 'Inhalte von E-Mails werden der KI als nicht vertrauenswürdig gekennzeichnet.'),
         h('li', null, 'Jeder Zugriff, der etwas verändert, wird im Protokoll festgehalten.')),
-      h('div', { class: 'code-row' }, h('code', null, t.endpoint), h('button', { class: 'btn btn-small', onclick: () => copyText(t.endpoint) }, 'Kopieren'))),
+      h('div', { class: 'code-row' }, h('code', null, tok.endpoint), h('button', { class: 'btn btn-small', onclick: () => copyText(tok.endpoint) }, 'Kopieren'))),
     card('Neues Zugangstoken',
       field('Name', name),
       h('div', { class: 'scopes' }, scopes.map((x) => check(x.label, x.input))),

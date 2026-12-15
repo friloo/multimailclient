@@ -33,17 +33,17 @@ function undoSendToast(draftId, seconds) {
   const label = h('span', null);
   const draw = () => { label.textContent = t(`Wird gesendet … ${left}`); };
   draw();
-  const t = actionToast([icon('send', 16), label, h('button', { class: 'btn btn-small', onclick: async () => {
+  const note = actionToast([icon('send', 16), label, h('button', { class: 'btn btn-small', onclick: async () => {
     if (done) return;
     done = true;
     clearInterval(timer);
     try {
       const r = await post(`/api/drafts/${draftId}/unschedule`);
       applyCounts(r);
-      t.close();
+      note.close();
       toast('Senden abgebrochen.', 'info', 2500);
       openCompose({ draftId });
-    } catch (e) { t.close(); errorToast(e); }
+    } catch (e) { note.close(); errorToast(e); }
   } }, 'Rückgängig')]);
   const timer = setInterval(async () => {
     left--;
@@ -52,18 +52,18 @@ function undoSendToast(draftId, seconds) {
     if (done) return;
     done = true;
     label.textContent = t('Wird gesendet …');
-    t.el.querySelector('button')?.remove();
+    note.el.querySelector('button')?.remove();
     try {
       let r = await post('/api/tick');
       let mine = r.sent.find((x) => x.id === draftId);
       if (!mine) { await new Promise((res) => setTimeout(res, 2500)); r = await post('/api/tick'); mine = r.sent.find((x) => x.id === draftId); }
       applyCounts(r.counts);
-      t.close();
+      note.close();
       window.dispatchEvent(new CustomEvent('mmc-send-done', { detail: { ok: !(mine && !mine.ok) } }));
       broadcast();
       if (mine && !mine.ok) toast('Senden fehlgeschlagen: ' + (mine.error || 'unbekannter Fehler') + ' – die Nachricht liegt unter „Entwürfe“.', 'error', 9000);
       else toast('Nachricht gesendet.', 'success', 2500);
-    } catch (e) { t.close(); errorToast(e); window.dispatchEvent(new CustomEvent('mmc-send-done', { detail: { ok: false } })); }
+    } catch (e) { note.close(); errorToast(e); window.dispatchEvent(new CustomEvent('mmc-send-done', { detail: { ok: false } })); }
   }, 1000);
 }
 

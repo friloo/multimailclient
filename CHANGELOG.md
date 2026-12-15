@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.6.5
+
+- Behoben: Senden brach mit „Cannot access 't' before initialization“ ab, sobald „Senden rückgängig“ eingeschaltet war (Standard). Fehler seit 1.6.0.
+- Behoben: Speichern des Claude-API-Schlüssels unter *KI-Schnittstelle* konnte mit einem Skriptfehler abbrechen.
+
 ## 1.6.4
 
 - Seitenleiste: Die Gruppierung nach Domain ist jetzt dezent – nur eine kleine graue Beschriftung über aufeinanderfolgenden Konten derselben Domain, ohne Einklappen und Einrückung. Alle Postfächer sind immer sichtbar.
