@@ -2,6 +2,12 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.7.0
+
+- Push auf dem Handy: Beim ersten Öffnen auf dem Handy bietet MultiMailClient einmal an, Push-Benachrichtigungen einzuschalten. Auf dem iPhone im Browser erklärt es stattdessen den Weg über „Teilen → Zum Home-Bildschirm“, ohne den iOS kein Push erlaubt.
+- Zahl ungelesener Mails am App-Symbol (Web-App auf iPhone und Android) – auch bei geschlossener App, über die Push-Meldungen aktualisiert.
+- Einstellungen → Benachrichtigungen zeigt, ob der Abruf im Hintergrund läuft und wann zuletzt. Admins finden dort Webcron-Adresse und PHP-Befehl zum Kopieren – ohne diesen Abruf holt der Server keine Mails, solange MultiMailClient nirgends geöffnet ist, und es gibt keine Push-Meldungen.
+
 ## 1.6.6
 
 - Behoben: Verschickte Mails verloren ihre Absätze und brachen beim Empfänger an seltsamen Stellen um. Der Editor lieferte jedes Leerzeichen als geschütztes Leerzeichen (kein Umbruch zwischen Wörtern möglich) und Leerzeilen als leere Absätze ohne Höhe. Beides wird jetzt vor dem Versand gerichtet – auch für geplante Mails und gespeicherte Entwürfe. Bereits verschickte Mails bleiben, wie sie sind.

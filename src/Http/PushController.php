@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Core\Auth;
+use App\Core\Config;
+use App\Core\Paths;
 use App\Core\Request;
 use App\Core\Response;
 use App\Core\Settings;
@@ -17,7 +20,25 @@ final class PushController
             'public_key' => Push::publicKey(),
             'devices' => Push::devices(),
             'mail' => (string) Settings::get('push_mail', 'all'),
+            'background' => self::background($req),
         ]);
+    }
+
+    /**
+     * Abruf im Hintergrund: Ohne regelmäßigen Cron-Lauf holt der Server keine Post, solange keine Seite offen ist –
+     * dann gibt es auch keine Push-Meldungen. Adresse und Befehl zum Einrichten nur für Admins.
+     */
+    public static function background(Request $req): array
+    {
+        $last = Settings::get('cron_last_run');
+        $age = is_string($last) && ($ts = strtotime($last)) !== false ? time() - $ts : null;
+        $out = ['last_run' => $last, 'ok' => $age !== null && $age <= 20 * 60];
+        if (Auth::isAdmin()) {
+            $key = (string) Config::get('cron_key', '');
+            $out['webcron_url'] = $key !== '' ? $req->baseUrl() . '/cron?key=' . $key : null;
+            $out['cron_command'] = 'php ' . Paths::root('cron.php');
+        }
+        return $out;
     }
 
     public function subscribe(Request $req): Response

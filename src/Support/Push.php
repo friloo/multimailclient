@@ -309,6 +309,7 @@ final class Push
                     'url' => '#/v/inbox/' . $m['id'],
                     'tag' => 'mail-' . $m['id'],
                     'kind' => 'mail',
+                    'unread' => self::inboxUnread(),
                 ], 6 * 3600);
             }
             return $n;
@@ -320,6 +321,19 @@ final class Push
             'url' => '#/v/inbox',
             'tag' => 'mail-batch',
             'kind' => 'mail',
+            'unread' => self::inboxUnread(),
         ], 6 * 3600);
+    }
+
+    /** Ungelesene Mails in allen Posteingängen – für die Zahl am App-Symbol. */
+    public static function inboxUnread(): int
+    {
+        try {
+            return (int) Database::get()->value(
+                "SELECT COALESCE(SUM(f.unread), 0) FROM #__folders f JOIN #__accounts a ON a.id = f.account_id WHERE f.role = 'inbox' AND a.enabled = 1"
+            );
+        } catch (\Throwable) {
+            return 0;
+        }
     }
 }

@@ -151,6 +151,29 @@ export async function disablePush() {
   return r;
 }
 
+/** iPhone/iPad (auch iPad mit Desktop-Kennung). */
+export function isIos() {
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/** Als App vom Home-Bildschirm gestartet? */
+export function isStandalone() {
+  return window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+}
+
+/** Auf dem iPhone geht Push erst, wenn die Seite als App zum Home-Bildschirm hinzugefügt wurde. */
+export function needsHomeScreen() {
+  return isIos() && !isStandalone();
+}
+
+/** Zahl ungelesener Mails am App-Symbol (wo der Browser das kann – u. a. installierte Apps auf iPhone und Android). */
+export function setBadge(n) {
+  try {
+    if (!('setAppBadge' in navigator)) return;
+    if (n > 0) navigator.setAppBadge(n).catch(() => {}); else navigator.clearAppBadge().catch(() => {});
+  } catch { /* egal */ }
+}
+
 /** Vorschlag für den Gerätenamen, z. B. „Firefox auf Windows“. */
 export function deviceLabel() {
   const ua = navigator.userAgent;

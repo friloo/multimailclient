@@ -4,7 +4,7 @@ import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, prom
 import { offlineSupported, offlineEnabled, setOffline, offlineUsage } from './offline.js';
 import { registerQuillFormats, resetComposeCaches, labelQuill } from './compose.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route, accountById } from './app.js';
-import { notifyState, setNotify, pushSupported, pushSubscription, enablePush, disablePush, deviceLabel } from './notify.js';
+import { notifyState, setNotify, pushSupported, pushSubscription, enablePush, disablePush, deviceLabel, needsHomeScreen } from './notify.js';
 
 const TABS = [
   ['accounts', 'Konten', 'mail'],
@@ -687,7 +687,9 @@ function pushBox() {
       h('h4', null, 'Push – auch bei geschlossenem Browser'),
       check('Push-Benachrichtigungen auf diesem Gerät', toggle,
         pushSupported() ? 'Der Server meldet neue Post und Terminerinnerungen über den Push-Dienst des Browsers (Google, Mozilla, Apple oder Microsoft). Der Inhalt ist Ende-zu-Ende verschlüsselt; der Push-Dienst sieht ihn nicht. Neue Post wird gemeldet, sobald der Cronjob sie abgerufen hat.'
-          : 'Dieser Browser unterstützt kein Web-Push – oder die Seite wird nicht über HTTPS aufgerufen. Auf dem iPhone geht es erst, wenn MultiMailClient zum Home-Bildschirm hinzugefügt wurde.'),
+          : needsHomeScreen()
+            ? 'Auf dem iPhone gibt es Push nur für Apps auf dem Home-Bildschirm: in Safari unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. MultiMailClient von dort öffnen und hier einschalten.'
+            : 'Dieser Browser unterstützt kein Web-Push – oder die Seite wird nicht über HTTPS aufgerufen.'),
       field('Bei neuen Mails melden', mode, 'Newsletter und automatische Nachrichten werden nie gemeldet.'),
       info.devices.length ? h('div', { class: 'push-devices' },
         h('p', { class: 'muted small' }, 'Angemeldete Geräte:'),
@@ -700,10 +702,33 @@ function pushBox() {
         h('button', { class: 'btn btn-small', onclick: async (ev) => {
           ev.currentTarget.disabled = true;
           try { const r = await post('/api/push/test'); toast(r.delivered ? `Testnachricht an ${r.delivered} Gerät${r.delivered > 1 ? 'e' : ''} geschickt.` : 'Kein Gerät erreicht.', r.delivered ? 'success' : 'error'); load(); } catch (err) { errorToast(err); }
-        } }, 'Testnachricht senden')) : null);
+        } }, 'Testnachricht senden')) : null,
+      backgroundBox(info.background));
   };
   load();
   return box;
+}
+
+/** Abruf im Hintergrund: Ohne regelmäßigen Aufruf holt der Server keine Post, solange keine Seite offen ist. */
+function backgroundBox(bg) {
+  if (!bg) return null;
+  const when = bg.last_run ? formatFullDate(bg.last_run) : null;
+  const copyRow = (value) => h('div', { class: 'code-row' }, h('code', null, value), h('button', { class: 'btn btn-small', onclick: () => copyText(value) }, 'Kopieren'));
+  return h('div', { class: 'push-bg' },
+    h('h4', null, 'Abruf im Hintergrund'),
+    bg.ok
+      ? h('p', { class: 'ok-text small' }, icon('check', 15), ' ', 'Läuft – zuletzt:', ' ', when, '. ', 'Neue Mails kommen auch an, wenn MultiMailClient nirgends geöffnet ist.')
+      : h('p', { class: 'warn-text small' }, icon('alert', 15), ' ',
+        when ? ['Läuft nicht mehr – zuletzt:', ' ', when, '. '] : ['Noch nie gelaufen.', ' '],
+        'Ohne ihn holt der Server neue Mails nur, solange MultiMailClient irgendwo geöffnet ist – und erst dann gibt es Push-Meldungen.'),
+    bg.webcron_url ? [
+      h('p', { class: 'muted small' }, bg.ok ? 'Eingerichtet ist er über eine dieser beiden Möglichkeiten:' : 'Einrichten in der Verwaltung Ihres Hosters unter „Cronjobs“, alle 5 Minuten – eine der beiden Möglichkeiten:'),
+      h('p', { class: 'small' }, h('strong', null, 'Adresse aufrufen lassen'), ' (Webcron – bei vielen Hostern die einzige Art):'),
+      copyRow(bg.webcron_url),
+      h('p', { class: 'small' }, h('strong', null, 'oder PHP-Befehl'), ' (wenn der Hoster Befehle erlaubt):'),
+      copyRow(bg.cron_command),
+      h('p', { class: 'muted small' }, 'Die Adresse enthält einen geheimen Schlüssel – nicht weitergeben.'),
+    ] : (bg.ok ? null : h('p', { class: 'muted small' }, 'Einrichten kann das ein Admin unter Einstellungen → Allgemein.')));
 }
 
 async function sha256hex(text) {

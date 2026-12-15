@@ -97,6 +97,10 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'MultiMailClient', body: e.data ? e.data.text() : '' }; }
   const url = typeof d.url === 'string' && d.url.startsWith('#/') ? d.url : '#/';
   e.waitUntil((async () => {
+    // Zahl ungelesener Mails am App-Symbol – auch wenn gleich keine Meldung erscheint
+    if (typeof d.unread === 'number' && 'setAppBadge' in self.navigator) {
+      try { await (d.unread > 0 ? self.navigator.setAppBadge(d.unread) : self.navigator.clearAppBadge()); } catch { /* egal */ }
+    }
     // Ist die App gerade sichtbar, meldet sie neue Post selbst – dann keine zweite Meldung.
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     if (d.kind === 'mail' && wins.some((w) => w.visibilityState === 'visible' && w.focused && w.url.startsWith(appBase()))) return;

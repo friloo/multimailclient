@@ -202,8 +202,11 @@ Browser geöffnet ist:
 php /pfad/zu/multimailclient/cron.php
 ```
 
-Kein PHP-Cronjob möglich? Dann den **Webcron** nutzen: Die Adresse (`…/cron?key=…`) zeigt der letzte Schritt des
-Assistenten. Der Schlüssel steht auch in `config/config.php` unter `cron_key`.
+Kein PHP-Cronjob möglich? Dann den **Webcron** nutzen: Die Hosting-Verwaltung ruft alle 5 Minuten eine Adresse
+(`…/cron?key=…`) auf – bei vielen Hostern ist das die einzige Art von Cronjob. Adresse und PHP-Befehl zeigt
+*Einstellungen → Allgemein → Benachrichtigungen → Abruf im Hintergrund* (für Admins) zum Kopieren, zusammen mit dem
+Zeitpunkt des letzten Laufs; ebenso der letzte Schritt des Assistenten. Der Schlüssel steht auch in
+`config/config.php` unter `cron_key`.
 
 ### Wenn etwas hakt
 
@@ -313,9 +316,15 @@ automatische Nachrichten werden nie gemeldet.
 - Gesendet wird nur an die bekannten Push-Dienste der großen Browser. Angemeldete Geräte stehen in der Liste und lassen
   sich einzeln abmelden; abgelaufene Anmeldungen räumt der Server selbst auf.
 
+**Auf dem Handy:** Beim ersten Öffnen fragt MultiMailClient einmal, ob es Push für dieses Handy einschalten soll. Auf dem
+iPhone im Browser erklärt es stattdessen, wie es auf den Home-Bildschirm kommt (*Teilen → Zum Home-Bildschirm*) – erst
+dort gibt es Push. Als App vom Home-Bildschirm zeigt das Symbol die Zahl ungelesener Mails, auch bei geschlossener
+App (iPhone und Android). Damit Mails ankommen, während MultiMailClient nirgends geöffnet ist, braucht der Server den
+[Abruf im Hintergrund](#abruf-im-hintergrund-empfohlen); ob er läuft, steht unter den Push-Einstellungen.
+
 > [!NOTE]
 > Benachrichtigungen brauchen HTTPS. Auf dem iPhone funktionieren sie nur, wenn MultiMailClient als Web-App zum
-> Home-Bildschirm hinzugefügt wurde. Push braucht außerdem den Cronjob.
+> Home-Bildschirm hinzugefügt wurde (iOS 16.4 oder neuer). Push braucht außerdem den Cronjob.
 
 ### Signaturen
 

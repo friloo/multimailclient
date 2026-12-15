@@ -1,12 +1,12 @@
 // MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
-import { h, icon, api, post, mount, clear, toast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog, LOCALE, t } from './lib.js';
+import { h, icon, api, post, mount, clear, toast, actionToast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog, LOCALE, t } from './lib.js';
 import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
 import { renderCalendar, load as reloadCalendar } from './calendar.js';
 import { renderAttachments, load as reloadAttachments } from './attachments.js';
 import { renderCleanup, load as reloadCleanup } from './cleanup.js';
-import { checkNewMail, notifyEnabled, showReminders } from './notify.js';
+import { checkNewMail, notifyEnabled, showReminders, setBadge, pushSupported, pushSubscription, enablePush, deviceLabel, needsHomeScreen } from './notify.js';
 import { initOffline, clearOfflineData, outbox, flushOutbox, dropFromOutbox } from './offline.js';
 import { POPOUT, onBroadcast, closeWindow } from './popout.js';
 
@@ -65,6 +65,7 @@ export async function boot() {
   });
   startSyncLoop();
   initOffline(applyCounts);
+  setTimeout(() => offerMobilePush().catch(() => {}), 2500);
   window.addEventListener('mmc-outbox', () => renderSidebar());
 }
 
@@ -99,6 +100,32 @@ export function isDark() {
   return t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 }
 
+// ---------------------------------------------------------------- Push auf dem Handy anbieten (einmal je Gerät)
+const PUSH_PROMPT = 'mmc.pushPrompt';
+async function offerMobilePush() {
+  const mobile = window.matchMedia('(max-width: 820px), (pointer: coarse)').matches;
+  if (!mobile || localStorage.getItem(PUSH_PROMPT)) return;
+  const later = (note) => { localStorage.setItem(PUSH_PROMPT, String(Date.now())); note.close(); };
+  if (needsHomeScreen()) {
+    // iPhone im Browser: Push gibt es erst als App vom Home-Bildschirm
+    const note = actionToast([icon('bell', 16), h('span', null, 'Push-Benachrichtigungen auf dem iPhone: unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“ – und MultiMailClient von dort öffnen.'),
+      h('button', { class: 'btn btn-small', onclick: () => later(note) }, 'Verstanden')]);
+    return;
+  }
+  if (!pushSupported() || Notification.permission === 'denied' || (await pushSubscription())) return;
+  // Schlüssel vorher holen: Die Berechtigungsabfrage muss direkt auf das Tippen folgen (Safari)
+  const info = await api('/api/push');
+  const note = actionToast([icon('bell', 16), h('span', null, 'Bei neuen Mails auf diesem Handy benachrichtigen – auch wenn MultiMailClient geschlossen ist?'),
+    h('button', { class: 'btn btn-small btn-primary', onclick: async () => {
+      later(note);
+      try {
+        await enablePush(info.public_key, deviceLabel());
+        toast(info.background?.ok ? 'Push eingeschaltet.' : 'Push eingeschaltet. Damit Mails auch ohne geöffnete Seite ankommen, braucht der Server noch den Abruf im Hintergrund – siehe Einstellungen → Allgemein → Benachrichtigungen.', 'success', info.background?.ok ? 3000 : 9000);
+      } catch (e) { errorToast(e); }
+    } }, 'Einschalten'),
+    h('button', { class: 'btn btn-small', onclick: () => later(note) }, 'Nicht jetzt')]);
+}
+
 export function applyCounts(data) {
   if (data.accounts) state.accounts = data.accounts;
   if (data.unified) state.unified = data.unified;
@@ -107,6 +134,7 @@ export function applyCounts(data) {
   if (ui.sidebar) renderSidebar();
   const n = state.unified.inbox_unread;
   if (!POPOUT) document.title = (n > 0 ? `(${n}) ` : '') + 'MultiMailClient';
+  setBadge(n);
 }
 
 export function folderById(id) {
