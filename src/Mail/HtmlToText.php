@@ -32,6 +32,22 @@ final class HtmlToText
         return trim($text);
     }
 
+    /** „- “ in Aufzählungen, „1. “, „2. “ … in nummerierten Listen (auch mit start-Attribut). */
+    private static function bullet(\DOMElement $li): string
+    {
+        $list = $li->parentNode;
+        if (!($list instanceof \DOMElement) || strtolower($list->nodeName) !== 'ol') {
+            return '- ';
+        }
+        $n = ctype_digit($list->getAttribute('start')) ? (int) $list->getAttribute('start') : 1;
+        for ($sib = $li->previousSibling; $sib !== null; $sib = $sib->previousSibling) {
+            if ($sib instanceof \DOMElement && strtolower($sib->nodeName) === 'li') {
+                $n++;
+            }
+        }
+        return $n . '. ';
+    }
+
     private static function walk(\DOMNode $node, bool $links, int $quote): string
     {
         $out = '';
@@ -55,7 +71,7 @@ final class HtmlToText
                     $out .= "\n----------\n";
                     break;
                 case 'li':
-                    $out .= "\n- " . trim(self::walk($child, $links, $quote));
+                    $out .= "\n" . self::bullet($child) . trim(self::walk($child, $links, $quote));
                     break;
                 case 'td':
                 case 'th':

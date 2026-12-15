@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.6.6
+
+- Behoben: Verschickte Mails verloren ihre Absätze und brachen beim Empfänger an seltsamen Stellen um. Der Editor lieferte jedes Leerzeichen als geschütztes Leerzeichen (kein Umbruch zwischen Wörtern möglich) und Leerzeilen als leere Absätze ohne Höhe. Beides wird jetzt vor dem Versand gerichtet – auch für geplante Mails und gespeicherte Entwürfe. Bereits verschickte Mails bleiben, wie sie sind.
+- Textfassung der Mail (für Programme ohne HTML): nummerierte Listen behalten ihre Nummern statt „-“.
+
 ## 1.6.5
 
 - Behoben: Senden brach mit „Cannot access 't' before initialization“ ab, sobald „Senden rückgängig“ eingeschaltet war (Standard). Fehler seit 1.6.0.

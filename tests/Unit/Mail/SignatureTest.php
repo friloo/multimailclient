@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Mail;
 
 use App\Mail\Drafts;
+use App\Mail\HtmlToText;
 use PHPUnit\Framework\TestCase;
 
 final class SignatureTest extends TestCase
@@ -14,6 +15,24 @@ final class SignatureTest extends TestCase
             '<p style="margin:0">a</p><p style="margin:0;text-align: center">b</p><p style="margin:4px">c</p><pre>x</pre>',
             Drafts::tightParagraphs('<p>a</p><p style="text-align: center">b</p><p style="margin:4px">c</p><pre>x</pre>')
         );
+    }
+
+    public function testEditorSpacesAndBlankLinesSurviveSending(): void
+    {
+        // Quill: Leerzeichen als &nbsp;, Leerzeile als leerer Absatz
+        $in = "<p>Guten&nbsp;Tag,</p><p></p><p>wir\u{00A0}entwickeln&nbsp;&nbsp;&nbsp;Kolibill.</p><p> </p><pre>a&nbsp;&nbsp;b</pre>";
+        self::assertSame(
+            '<p style="margin:0">Guten Tag,</p><p style="margin:0"><br></p><p style="margin:0">wir entwickeln &nbsp;&nbsp;Kolibill.</p>'
+            . '<p style="margin:0"><br></p><pre>a&nbsp;&nbsp;b</pre>',
+            Drafts::tightParagraphs($in)
+        );
+        // Einrückungen und Attribute bleiben unberührt
+        self::assertSame('<div title="a&nbsp;b">  <b>x</b>  </div>', Drafts::editorSpacing('<div title="a&nbsp;b">  <b>x</b>  </div>'));
+    }
+
+    public function testNumberedListsKeepNumbersInTextPart(): void
+    {
+        self::assertSame("1. A\n2. B\n\n- C", HtmlToText::convert('<ol><li>A</li><li>B</li></ol><ul><li>C</li></ul>'));
     }
 
     public function testEmptySignatureAddsNothing(): void

@@ -311,6 +311,7 @@ final class Drafts
      */
     public static function tightParagraphs(string $html): string
     {
+        $html = self::editorSpacing($html);
         return preg_replace_callback('/<p\b([^>]*)>/i', static function ($m) {
             $attrs = $m[1];
             if (preg_match('/\sstyle\s*=\s*"([^"]*)"/i', $attrs, $st)) {
@@ -322,6 +323,43 @@ final class Drafts
             }
             return '<p style="margin:0"' . $attrs . '>';
         }, $html) ?? $html;
+    }
+
+    /**
+     * Was der Editor (Quill) liefert, für den Versand richten:
+     * - Leerzeichen kommen als geschützte Leerzeichen (&nbsp;). Damit darf nirgends zwischen Wörtern umbrochen
+     *   werden – beim Empfänger bricht der Text dann nur an Bindestrichen oder mitten im Wort. Einzelne werden
+     *   wieder normale Leerzeichen; bei mehreren hintereinander bleibt je eins geschützt, damit sie sichtbar bleiben.
+     * - Leerzeilen kommen als leerer Absatz <p></p>. Ohne Inhalt (und mit margin:0) hätte er keine Höhe –
+     *   die Leerzeile verschwände. Daher ein <br> hinein.
+     */
+    public static function editorSpacing(string $html): string
+    {
+        $parts = preg_split('/(<[^>]*>)/', $html, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [$html];
+        $inPre = 0;
+        foreach ($parts as $i => $part) {
+            if ($part === '') {
+                continue;
+            }
+            if ($part[0] === '<') {
+                if (preg_match('#^<(/?)pre\b#i', $part, $m)) {
+                    $inPre += $m[1] === '/' ? -1 : 1;
+                }
+                continue;
+            }
+            if ($inPre > 0) {
+                continue;
+            }
+            $parts[$i] = preg_replace_callback('/(?:&nbsp;|&#160;|&#xa0;|\x{00A0}| )+/iu', static function ($m) {
+                if (!preg_match('/&nbsp;|&#160;|&#xa0;|\x{00A0}/iu', $m[0])) {
+                    return $m[0]; // gewöhnliche Leerzeichen bleiben, wie sie sind
+                }
+                $n = preg_match_all('/&nbsp;|&#160;|&#xa0;|\x{00A0}| /iu', $m[0]);
+                return $n <= 1 ? ' ' : ' ' . str_repeat('&nbsp;', $n - 1);
+            }, $part) ?? $part;
+        }
+        $html = implode('', $parts);
+        return preg_replace('#<p\b([^>]*)>(\s|&nbsp;)*</p>#i', '<p$1><br></p>', $html) ?? $html;
     }
 
     /** Signatur unter dem Text, mit dem üblichen Trenner „-- “. */
