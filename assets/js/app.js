@@ -6,7 +6,7 @@ import { renderSettings } from './settings.js';
 import { renderCalendar, load as reloadCalendar } from './calendar.js';
 import { renderAttachments, load as reloadAttachments } from './attachments.js';
 import { renderCleanup, load as reloadCleanup } from './cleanup.js';
-import { checkNewMail, notifyEnabled, showReminders, setBadge, pushSupported, pushSubscription, enablePush, deviceLabel, needsHomeScreen } from './notify.js';
+import { checkNewMail, notifyEnabled, showReminders, setBadge, pushSupported, enablePush, deviceLabel, needsHomeScreen } from './notify.js';
 import { initOffline, clearOfflineData, outbox, flushOutbox, dropFromOutbox } from './offline.js';
 import { POPOUT, onBroadcast, closeWindow } from './popout.js';
 
@@ -112,7 +112,10 @@ async function offerMobilePush() {
       h('button', { class: 'btn btn-small', onclick: () => later(note) }, 'Verstanden')]);
     return;
   }
-  if (!pushSupported() || Notification.permission === 'denied' || (await pushSubscription())) return;
+  if (!pushSupported() || Notification.permission === 'denied') return;
+  // Nur nachsehen, nicht registrieren: Der Service Worker kommt erst, wenn Push wirklich eingeschaltet wird
+  const reg = await navigator.serviceWorker.getRegistration(BASE + '/').catch(() => null);
+  if (reg && (await reg.pushManager.getSubscription().catch(() => null))) return;
   // Schlüssel vorher holen: Die Berechtigungsabfrage muss direkt auf das Tippen folgen (Safari)
   const info = await api('/api/push');
   const note = actionToast([icon('bell', 16), h('span', null, 'Bei neuen Mails auf diesem Handy benachrichtigen – auch wenn MultiMailClient geschlossen ist?'),

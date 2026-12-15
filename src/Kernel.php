@@ -67,9 +67,15 @@ final class Kernel
                     return Response::error('Bitte anmelden.', 401);
                 }
             } elseif ($opt['auth'] && Auth::user() === null) {
-                return $req->wantsJson()
-                    ? Response::error('Sitzung abgelaufen – bitte erneut anmelden.', 401, ['login' => true])
-                    : Response::redirect($req->url('/login'));
+                if ($req->wantsJson()) {
+                    return Response::error('Sitzung abgelaufen – bitte erneut anmelden.', 401, ['login' => true]);
+                }
+                if ($req->method === 'GET' && ($req->path === '/' || $req->path === '')) {
+                    // Startseite: Anmeldung direkt zeigen statt umzuleiten. Web-Apps vom Home-Bildschirm (iOS) zeigen
+                    // sonst eine leere Seite, wenn ein Service Worker die Umleitung beim Seitenaufruf durchreicht.
+                    return (new AuthController())->form($req)->header('X-MMC-Login', '1')->header('Cache-Control', 'no-store');
+                }
+                return Response::redirect($req->url('/login'));
             }
             if ($opt['admin'] && !Auth::isAdmin()) {
                 return Response::error('Nur für Administratoren.', 403);

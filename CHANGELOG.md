@@ -2,6 +2,12 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.7.2
+
+- Home-Bildschirm-App blieb leer: Ohne Anmeldung zeigt die Startseite das Anmeldeformular jetzt direkt, statt auf /login umzuleiten – Safari zeigte die umgeleitete Antwort des Service Workers als weiße Seite.
+- Der Service Worker gibt umgeleitete Seitenaufrufe korrekt weiter und speichert die Anmeldeseite nie als App-Oberfläche.
+- Der Hinweis auf Push-Benachrichtigungen registriert keinen Service Worker mehr; das passiert erst beim Einschalten.
+
 ## 1.7.1
 
 - Als App vom Home-Bildschirm (iPhone/Android): Kopfzeilen, Seitenleiste, Listenende, Knöpfe und Hinweise rutschen nicht mehr unter Uhrzeit/Notch oder den Home-Balken. Die Abstände gelten jetzt überall, nicht nur im Editor.

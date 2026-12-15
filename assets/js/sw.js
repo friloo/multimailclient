@@ -70,8 +70,11 @@ self.addEventListener('fetch', (e) => {
     const on = await isOffline();
     try {
       const res = await fetch(req);
+      // Umgeleiteten Seitenaufruf (z. B. zur Anmeldung) als echte Umleitung weitergeben – Safari zeigt eine vom
+      // Service Worker durchgereichte umgeleitete Antwort sonst nicht an (leere Seite in der Home-Bildschirm-App).
+      if (req.mode === 'navigate' && res.redirected) return Response.redirect(res.url, 302);
       // Nur vollständige, erfolgreiche Antworten aufheben (keine Anmeldeseite, keine Fehler)
-      if (on && res.ok && res.type === 'basic' && !res.redirected) {
+      if (on && res.ok && res.type === 'basic' && !res.redirected && !res.headers.get('X-MMC-Login')) {
         const copy = res.clone();
         const cache = await caches.open(k === 'shell' ? SHELL : DATA);
         e.waitUntil(cache.put(req.mode === 'navigate' ? appBase() : req, copy).then(() => (k === 'data' ? trim(cache) : null)));
