@@ -22,7 +22,27 @@ export const test = base.extend({
   storageState: async ({}, use) => use(path.join(runDir, 'auth.json')),
   page: async ({ page }, use) => {
     // Den einmaligen Push-Hinweis auf dem Handy überspringen – er läge sonst über den Knöpfen
-    await page.addInitScript(() => localStorage.setItem('mmc.pushPrompt', '1'));
+    await page.addInitScript(() => {
+      localStorage.setItem('mmc.pushPrompt', '1');
+      // Spur für die Fehlersuche: welche Browser-Schnittstellen die Seite zuletzt aufgerufen hat (erscheint nur bei Fehlern)
+      const log = (...a) => console.debug('[spur]', ...a);
+      const wrap = (obj, name, label) => {
+        const orig = obj && obj[name];
+        if (typeof orig !== 'function') return;
+        obj[name] = function (...args) {
+          log(label + '(' + args.filter((x) => typeof x === 'string').join(', ') + ')');
+          const r = orig.apply(this, args);
+          if (r && typeof r.then === 'function') r.then(() => log(label + ' fertig'), (e) => log(label + ' Fehler: ' + e));
+          return r;
+        };
+      };
+      wrap(window, 'fetch', 'fetch');
+      if (navigator.serviceWorker) {
+        for (const n of ['register', 'getRegistration', 'getRegistrations']) wrap(navigator.serviceWorker, n, 'serviceWorker.' + n);
+      }
+      if (window.PushManager) wrap(PushManager.prototype, 'getSubscription', 'pushManager.getSubscription');
+      window.addEventListener('hashchange', () => log('hash ' + location.hash));
+    });
     await use(page);
   },
   pageErrors: [async ({ page }, use, testInfo) => {
