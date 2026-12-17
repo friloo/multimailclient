@@ -116,8 +116,9 @@ function keyBytes(b64u) {
 /** Aktuelles Push-Abo dieses Browsers (oder null). */
 export async function pushSubscription() {
   if (!pushSupported()) return null;
-  const reg = await registration();
-  return reg ? reg.pushManager.getSubscription() : null;
+  // Mit Zeitlimit: Safari antwortet hier manchmal gar nicht – die Einstellungen blieben sonst leer
+  const reg = await withTimeout(registration(), 6000, 'Der Service Worker startet nicht.').catch(() => null);
+  return reg ? withTimeout(reg.pushManager.getSubscription(), 5000, 'Zeitüberschreitung').catch(() => null) : null;
 }
 
 /** Diesen Browser für Push anmelden; der Server kennt danach nur die Adresse beim Push-Dienst und die Schlüssel. */
@@ -171,7 +172,7 @@ export async function pushDiagnosis() {
   const reg = await withTimeout(navigator.serviceWorker.getRegistration(BASE + '/'), 3000, 'Zeitüberschreitung').catch(() => null);
   if (reg) {
     out.worker = reg.active ? 'active' : 'starting';
-    out.subscribed = !!(await reg.pushManager?.getSubscription().catch(() => null));
+    out.subscribed = !!(reg.pushManager && (await withTimeout(reg.pushManager.getSubscription(), 3000, 'Zeitüberschreitung').catch(() => null)));
   }
   return out;
 }

@@ -135,8 +135,9 @@ final class Markdown
         }, $text) ?? $text;
 
         $text = self::emphasis(self::esc($text));
-        $text = preg_replace_callback("/\x01(\d+)\x01/", static fn ($m) => $links[(int) $m[1]], $text) ?? $text;
-        return preg_replace_callback("/\x00(\d+)\x00/", static fn ($m) => $codes[(int) $m[1]], $text) ?? $text;
+        $text = preg_replace_callback('/\x01(\d+)\x01/', static fn ($m) => $links[(int) $m[1]], $text) ?? $text;
+        // Muster in einfachen Anführungszeichen: PCRE liest \x00 selbst – PHP 8.1 verbietet ein echtes Nullbyte im Muster
+        return preg_replace_callback('/\x00(\d+)\x00/', static fn ($m) => $codes[(int) $m[1]], $text) ?? $text;
     }
 
     private static function emphasis(string $escaped): string

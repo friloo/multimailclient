@@ -5,6 +5,8 @@ Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PAT
 ## 1.7.6
 
 - Automatische Tests: Bei jedem Push prüft GitHub den Code – Unit-Tests unter PHP 8.1 bis 8.4, Prüfregeln für das JavaScript und Browser-Tests in Chrome und Safari (Desktop, Android, iPhone) für Anmeldung, Posteingang, eigene Ordner, Senden mit Absätzen, Einstellungen und Webcron.
+- PHP 8.1: Die Anzeige des Änderungsprotokolls (Update-Seite) brach mit „Null byte in regex“ ab – gefunden von den neuen Tests.
+- Safari: Die Push-Einstellungen blieben leer, wenn Safari auf die Frage nach dem Push-Abo nicht antwortet; jetzt mit Zeitlimit.
 - Intern: Lokale Variablen, die die Übersetzungsfunktion verdeckten, umbenannt – dieselbe Fehlerquelle wie „Cannot access 't' before initialization“ (1.6.5). Keine sichtbare Änderung.
 
 ## 1.7.5
