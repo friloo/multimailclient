@@ -25,10 +25,19 @@ export const test = base.extend({
     await page.addInitScript(() => localStorage.setItem('mmc.pushPrompt', '1'));
     await use(page);
   },
-  pageErrors: [async ({ page }, use) => {
+  pageErrors: [async ({ page }, use, testInfo) => {
     const errors = [];
+    const consoleLines = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    page.on('crash', () => errors.push('Die Seite ist abgestürzt (Browser-Prozess beendet).'));
+    page.on('console', (m) => consoleLines.push(`[${m.type()}] ${m.text()}`));
     await use(errors);
+    if (testInfo.status !== testInfo.expectedStatus) {
+      // Für die Fehlersuche im CI-Protokoll: Konsole und sichtbarer Text der Seite
+      console.log(`--- ${testInfo.project.name} › ${testInfo.title}\nKonsole:\n${consoleLines.slice(-30).join('\n') || '(leer)'}`);
+      const text = await page.locator('body').innerText({ timeout: 2000 }).catch((e) => `(nicht lesbar: ${e.message.split('\n')[0]})`);
+      console.log(`Seite (${page.url()}):\n${text.slice(0, 1500)}`);
+    }
     expect(errors, 'JavaScript-Fehler auf der Seite').toEqual([]);
   }, { auto: true }],
 });
