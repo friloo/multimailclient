@@ -40,6 +40,7 @@ final class AppController
     /** Die Oberfläche (Single-Page-App). */
     public function shell(Request $req): Response
     {
+        self::rememberSiteUrl($req);
         return Response::html(View::render('app', [
             'base' => $req->basePath,
             'csrf' => Session::csrfToken(),
@@ -158,6 +159,25 @@ final class AppController
         ];
     }
 
+    /**
+     * Eigene Adresse merken (nur über https): Push braucht sie als Absender gegenüber Apple, die Morgen-Mail für Links –
+     * auch bei Installationen, deren config.php noch keine „base_url“ hat.
+     */
+    public static function rememberSiteUrl(Request $req): void
+    {
+        if (!$req->isHttps()) {
+            return;
+        }
+        try {
+            $url = $req->baseUrl();
+            if (Settings::get('site_url', '') !== $url) {
+                Settings::set('site_url', $url);
+            }
+        } catch (\Throwable) {
+            // nicht wichtig genug, um die Seite scheitern zu lassen
+        }
+    }
+
     /** Webcron: GET /cron/<schlüssel> (oder /cron?key=<schlüssel>) */
     public function webcron(Request $req): Response
     {
@@ -169,6 +189,7 @@ final class AppController
         if ($given === '' || !hash_equals($key, $given)) {
             return Response::error('Webcron-Schlüssel fehlt oder stimmt nicht – bitte die Adresse aus Einstellungen → Benachrichtigungen kopieren.', 403);
         }
+        self::rememberSiteUrl($req);
         @set_time_limit(120);
         ignore_user_abort(true);
         return Response::json(['ok' => true, 'result' => self::cronRun(40)]);

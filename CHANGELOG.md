@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.7.5
+
+- Push aufs iPhone scheiterte mit „BadJwtToken“: Fehlte in config.php die Adresse der Installation (`base_url`, bei älteren Installationen der Fall), schickte der Server Apple eine Platzhalter-Absenderadresse. Jetzt merkt er sich seine https-Adresse beim ersten Aufruf und nutzt sie als Absender.
+- Die Links in der Morgen-Mail nutzen dieselbe Adresse.
+
 ## 1.7.4
 
 - Push: Fehler des Push-Dienstes (Apple, Google, Mozilla, Microsoft) werden je Gerät gespeichert und in den Einstellungen angezeigt; „Testnachricht senden“ nennt den Grund, wenn ein Gerät nicht erreicht wird.

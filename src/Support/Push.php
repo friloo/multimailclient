@@ -166,6 +166,17 @@ final class Push
         return false;
     }
 
+    /** Adresse der Installation: aus config.php, sonst die zuletzt über https aufgerufene. */
+    public static function siteUrl(): string
+    {
+        $base = (string) Config::get('base_url', '');
+        if (str_starts_with($base, 'https://')) {
+            return $base;
+        }
+        $seen = (string) Settings::get('site_url', '');
+        return $seen !== '' ? $seen : $base;
+    }
+
     /**
      * Absenderangabe im VAPID-Token. Apple lehnt Adressen ohne echte Domain (localhost, IP, „.invalid“) ab
      * („BadJwtToken“) – daher die Domain der Installation als https-Adresse, auch wenn sie mit http eingetragen ist.
@@ -208,7 +219,7 @@ final class Push
     {
         $p = parse_url($endpoint);
         $aud = $p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
-        $sub = self::vapidSubject((string) Config::get('base_url', ''));
+        $sub = self::vapidSubject(self::siteUrl());
         $head = self::b64u(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
         $claims = self::b64u(json_encode(['aud' => $aud, 'exp' => ($now ?? time()) + 12 * 3600, 'sub' => $sub], JSON_UNESCAPED_SLASHES));
         $data = $head . '.' . $claims;

@@ -218,7 +218,7 @@ final class MorningMail
     public static function render(\DateTimeImmutable $now, array $data, ?array $ai, int $pending, array $byId): array
     {
         $esc = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $base = rtrim((string) Config::get('base_url', ''), '/');
+        $base = rtrim(Push::siteUrl(), '/');
         $link = static fn (string $hash): string => $base !== '' ? $base . '/' . $hash : '';
         $hour = (int) $now->format('G');
         $greet = $hour < 11 ? 'Guten Morgen' : ($hour < 17 ? 'Guten Tag' : 'Guten Abend');
