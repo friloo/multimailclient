@@ -6,7 +6,7 @@ import { t, LOCALE, TRANSLATED_ATTRS } from './i18n.js';
 export { t, LANG, LOCALE } from './i18n.js';
 export const BASE = document.querySelector('meta[name="mmc-base"]')?.content || '';
 let CSRF = document.querySelector('meta[name="mmc-csrf"]')?.content || '';
-export const setCsrf = (t) => { if (t) CSRF = t; };
+export const setCsrf = (token) => { if (token) CSRF = token; };
 
 /** Element erzeugen: h('div', {class: 'x', onclick: fn}, 'Text', child, …) */
 export function h(tag, attrs, ...children) {
@@ -170,20 +170,20 @@ export const post = (path, body) => api(path, { method: 'POST', body: body ?? {}
 let toastBox;
 export function toast(message, type = 'info', timeout = 4000) {
   if (!toastBox) { toastBox = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.append(toastBox); }
-  const t = h('div', { class: 'toast toast-' + type }, message);
-  toastBox.append(t);
-  setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 300); }, timeout);
+  const el = h('div', { class: 'toast toast-' + type }, message);
+  toastBox.append(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, timeout);
 }
 
 /** Hinweis mit Knopf (z. B. „Rückgängig“), bleibt bis close() oder Zeitablauf. */
 export function actionToast(content, { timeout = 0 } = {}) {
   if (!toastBox) { toastBox = h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }); document.body.append(toastBox); }
-  const t = h('div', { class: 'toast toast-info toast-action' }, content);
-  toastBox.append(t);
+  const box = h('div', { class: 'toast toast-info toast-action' }, content);
+  toastBox.append(box);
   let done = false;
-  const close = () => { if (done) return; done = true; t.classList.add('out'); setTimeout(() => t.remove(), 300); };
+  const close = () => { if (done) return; done = true; box.classList.add('out'); setTimeout(() => box.remove(), 300); };
   if (timeout) setTimeout(close, timeout);
-  return { el: t, close };
+  return { el: box, close };
 }
 
 /** Datum für „zurückgestellt bis“ / „geplant für“: heute 14:00, morgen 08:00, Mo., 15.12., 08:00 */
@@ -387,8 +387,8 @@ export function initials(name) {
   return ((parts[0]?.[0] || '?') + (parts[1]?.[0] || '')).toUpperCase();
 }
 export function colorFor(str) {
-  let h = 0; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return `hsl(${h % 360} 45% 33%)`; // weiße Schrift: Kontrast ≥ 4,5 : 1 (WCAG AA)
+  let hash = 0; for (const c of String(str)) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  return `hsl(${hash % 360} 45% 33%)`; // weiße Schrift: Kontrast ≥ 4,5 : 1 (WCAG AA)
 }
 
 /** Klartext mit klickbaren Links (sicher, nur http/https/mailto). */
@@ -424,8 +424,8 @@ export function linkifyText(text, onMailto) {
 }
 
 export function debounce(fn, ms) {
-  let t;
-  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  let timer;
+  return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), ms); };
 }
 
 export function copyText(text) {

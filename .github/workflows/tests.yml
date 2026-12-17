@@ -1,0 +1,98 @@
+# Automatische Prüfungen bei jedem Push und jedem Pull Request.
+# Ein Update sollte erst veröffentlicht werden, wenn alle drei Aufgaben grün sind.
+name: Tests
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }} – Syntax und Unit-Tests
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.1 ist die kleinste unterstützte Version – Syntax neuerer Versionen fällt hier auf
+        php: ['8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pdo_mysql, pdo_sqlite, openssl, dom, json, curl, sodium, zip
+          coverage: none
+      - name: Syntax aller PHP-Dateien
+        run: find src migrations views tests index.php cron.php -name '*.php' -print0 | xargs -0 -n1 -P4 php -l -d display_errors=1 > /dev/null
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: vendor/bin/phpunit
+
+  js:
+    name: JavaScript – Prüfregeln
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  e2e:
+    name: Browser-Tests (Chrome, Safari, Android, iPhone)
+    runs-on: ubuntu-24.04
+    needs: [js]
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: root-e2e
+          MARIADB_DATABASE: mmc_e2e
+          MARIADB_USER: mmc
+          MARIADB_PASSWORD: mmc-e2e
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      E2E_DB_HOST: 127.0.0.1
+      E2E_DB_NAME: mmc_e2e
+      E2E_DB_USER: mmc
+      E2E_DB_PASS: mmc-e2e
+      E2E_BROWSERS: chromium,webkit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_mysql, openssl, dom, json, curl, sodium
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Browser installieren
+        run: npx playwright install --with-deps chromium webkit
+      - name: Mailserver starten (Dovecot + SMTP-Empfänger)
+        run: bash tests/e2e/ci/setup-mail.sh
+      - run: npm run e2e
+      - name: Bericht bei Fehlern
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-bericht
+          path: |
+            storage/e2e-report
+            storage/e2e-results
+          retention-days: 14

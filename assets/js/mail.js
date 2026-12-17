@@ -1,6 +1,6 @@
 // MultiMailClient – Nachrichtenliste und Lesebereich.
 import {
-  h, icon, api, post, mount, clear, toast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
+  h, icon, api, post, mount, toast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
   formatListDate, formatFullDate, formatSize, addrText, addrShort, initials, colorFor, linkifyText, debounce,
   formatWhen, timePresets, pickDateTime, pullToRefresh, announce, t, LANG,
 } from './lib.js';
@@ -637,17 +637,17 @@ function inviteCards(d) {
 /** Farbige Schlagworte (nur die in den Einstellungen angelegten). */
 function tagPills(keywords, onRemove = null) {
   if (!keywords?.length || !state.tags?.length) return null;
-  const tags = state.tags.filter((t) => keywords.includes(t.keyword));
+  const tags = state.tags.filter((tag) => keywords.includes(tag.keyword));
   if (!tags.length) return null;
-  return h('span', { class: 'tag-pills' }, tags.map((t) => h('span', { class: 'tag-pill', style: { '--tag': t.color }, title: t.label },
-    t.label, onRemove ? h('button', { title: 'Schlagwort entfernen', onclick: (e) => { e.stopPropagation(); onRemove(t.keyword); } }, '×') : null)));
+  return h('span', { class: 'tag-pills' }, tags.map((tagItem) => h('span', { class: 'tag-pill', style: { '--tag': tagItem.color }, title: tagItem.label },
+    tagItem.label, onRemove ? h('button', { title: 'Schlagwort entfernen', onclick: (e) => { e.stopPropagation(); onRemove(tagItem.keyword); } }, '×') : null)));
 }
 
 /** Schlagworte setzen/entfernen – mit „Neues Schlagwort …“. */
-export function tagMenu(anchor, ids, current = []) {
-  const items = (state.tags || []).map((t) => {
-    const on = current.includes(t.keyword);
-    return { label: (on ? '✓ ' : '') + t.label, icon: 'tag', color: t.color, onclick: () => doAction(ids, on ? 'untag' : 'tag', { tag: t.keyword }) };
+export function tagMenu(anchor, ids, active = []) {
+  const items = (state.tags || []).map((tagItem) => {
+    const on = active.includes(tagItem.keyword);
+    return { label: (on ? '✓ ' : '') + tagItem.label, icon: 'tag', color: tagItem.color, onclick: () => doAction(ids, on ? 'untag' : 'tag', { tag: tagItem.keyword }) };
   });
   if (!items.length) items.push({ note: 'Noch keine Schlagworte.' });
   items.push('-', { label: 'Neues Schlagwort …', icon: 'plus', onclick: async () => {
@@ -705,15 +705,15 @@ function threadBox(d) {
   } }, icon('thread', 16), h('span', null, `Verlauf (${d.thread.length})`), h('span', { class: 'acc-toggle' + (expanded ? '' : ' collapsed') }, icon('chevron', 14)));
   box.append(toggle);
   if (expanded) {
-    box.append(h('ol', { class: 'thread-list' }, d.thread.map((t) => {
-      const mine = t.folder_role === 'sent';
-      const cur = t.id === d.id;
-      return h('li', { class: (cur ? 'current' : '') + (t.seen ? '' : ' unread') },
-        h('a', { href: viewHref(t.id), 'aria-current': cur ? 'true' : null },
-          h('span', { class: 'thread-who' }, mine ? icon('send', 13) : null, mine ? 'Sie' : (t.from_name || t.from_email)),
-          h('span', { class: 'thread-date muted small' }, formatListDate(t.date)),
-          t.has_attachments ? icon('paperclip', 12) : null,
-          h('span', { class: 'thread-snip muted small' }, t.snippet || '')));
+    box.append(h('ol', { class: 'thread-list' }, d.thread.map((msg) => {
+      const mine = msg.folder_role === 'sent';
+      const cur = msg.id === d.id;
+      return h('li', { class: (cur ? 'current' : '') + (msg.seen ? '' : ' unread') },
+        h('a', { href: viewHref(msg.id), 'aria-current': cur ? 'true' : null },
+          h('span', { class: 'thread-who' }, mine ? icon('send', 13) : null, mine ? 'Sie' : (msg.from_name || msg.from_email)),
+          h('span', { class: 'thread-date muted small' }, formatListDate(msg.date)),
+          msg.has_attachments ? icon('paperclip', 12) : null,
+          h('span', { class: 'thread-snip muted small' }, msg.snippet || '')));
     })));
   }
   return box;
@@ -876,7 +876,7 @@ export async function openBriefing() {
         h('div', { class: 'briefing-list' }, r.important.map((i) => h('a', { class: 'briefing-item', href: '#/v/unread/' + i.id, onclick: () => dlg.close() },
           h('span', { class: 'acc-dot', style: { background: i.account_color || 'var(--primary)' } }),
           h('span', { class: 'briefing-main' }, h('strong', null, i.subject || '(kein Betreff)'), h('small', null, i.from + ' – ' + i.why)))))) : null,
-      r.todos.length ? h('section', null, h('h3', null, 'Zu tun'), h('ul', { class: 'ai-points ai-todos' }, r.todos.map((t) => h('li', null, t)))) : null,
+      r.todos.length ? h('section', null, h('h3', null, 'Zu tun'), h('ul', { class: 'ai-points ai-todos' }, r.todos.map((todo) => h('li', null, todo)))) : null,
       r.events.length ? h('section', null, h('h3', null, 'Termine'), h('ul', { class: 'ai-points' }, r.events.map((e) => h('li', null, `${e.when}: ${e.summary}${e.location ? ' (' + e.location + ')' : ''}${e.status ? ' – ' + e.status : ''}`))),
         h('a', { class: 'link-btn small', href: '#/calendar', onclick: () => dlg.close() }, 'Zum Kalender')) : null,
       h('p', { class: 'ai-note muted small' }, `Grundlage: ${r.unread} ungelesene Nachricht(en) (nur Absender, Betreff und Vorschau) und Ihre Termine. Von Claude erstellt – bitte im Zweifel prüfen.`));
@@ -974,8 +974,8 @@ function suggestCard(d, replies, box, hint = '') {
       d.to.length + d.cc.length > 1 ? h('button', { class: 'btn btn-small', title: 'Als Antwort an alle übernehmen', onclick: () => openCompose({ mode: 'reply_all', refId: d.id, bodyHtml: s.html }) }, 'an alle') : null)))));
   card.append(h('div', { class: 'ai-foot' },
     h('button', { class: 'link-btn small', onclick: async () => {
-      const t = await promptDialog('Andere Antwort', 'Was soll die Antwort ausdrücken? (z. B. „zusagen, aber erst nächste Woche“)', hint);
-      if (t && t.trim()) aiSuggest(d, box, t.trim());
+      const wish = await promptDialog('Andere Antwort', 'Was soll die Antwort ausdrücken? (z. B. „zusagen, aber erst nächste Woche“)', hint);
+      if (wish && wish.trim()) aiSuggest(d, box, wish.trim());
     } }, 'Andere Richtung …'),
     h('span', { class: 'muted small' }, 'Vor dem Senden prüfen und anpassen.')));
   return card;
@@ -1073,23 +1073,23 @@ function enableSwipe(container) {
     if (g) reset(false);
     const item = e.target.closest('.msg-item');
     if (!item || e.touches.length !== 1 || e.target.closest('.sel, button, input')) return;
-    const t = e.touches[0];
+    const touch = e.touches[0];
     // Rand links freilassen – dort liegt die „Zurück“-Geste des Systems
-    if (t.clientX < 18) return;
-    g = { item, under: null, x0: t.clientX, y0: t.clientY, dx: 0, dir: null, t0: e.timeStamp, lastX: t.clientX, lastT: e.timeStamp, v: 0, armed: false, width: item.offsetWidth };
+    if (touch.clientX < 18) return;
+    g = { item, under: null, x0: touch.clientX, y0: touch.clientY, dx: 0, dir: null, t0: e.timeStamp, lastX: touch.clientX, lastT: e.timeStamp, v: 0, armed: false, width: item.offsetWidth };
   }, { passive: true });
 
   container.addEventListener('touchmove', (e) => {
     if (!g) return;
     if (e.touches.length !== 1) { reset(); return; }
-    const t = e.touches[0];
-    const dx = t.clientX - g.x0;
-    const dy = t.clientY - g.y0;
+    const touch = e.touches[0];
+    const dx = touch.clientX - g.x0;
+    const dy = touch.clientY - g.y0;
     if (!g.dir) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       g.dir = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
       if (g.dir === 'v') { g = null; return; }
-      g.x0 = t.clientX; // ohne Sprung beginnen
+      g.x0 = touch.clientX; // ohne Sprung beginnen
       const m = list.items.find((x) => x.id === Number(g.item.dataset.id));
       const isTrash = folderById(m?.folder_id)?.role === 'trash';
       g.trash = isTrash;
@@ -1104,13 +1104,13 @@ function enableSwipe(container) {
       g.item.style.transition = 'none';
     }
     e.preventDefault(); // waagerecht: kein Scrollen nebenbei
-    const d = t.clientX - g.x0;
+    const d = touch.clientX - g.x0;
     // Über die Schwelle hinaus gedämpft
     const max = g.width * 0.85;
     g.dx = Math.max(-max, Math.min(max, d));
     const dt = e.timeStamp - g.lastT;
-    if (dt > 0) g.v = (t.clientX - g.lastX) / dt;
-    g.lastX = t.clientX; g.lastT = e.timeStamp;
+    if (dt > 0) g.v = (touch.clientX - g.lastX) / dt;
+    g.lastX = touch.clientX; g.lastT = e.timeStamp;
     g.item.style.transform = `translateX(${g.dx}px)`;
     const threshold = Math.min(120, g.width * 0.3);
     const armed = Math.abs(g.dx) >= threshold;

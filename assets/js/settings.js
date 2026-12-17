@@ -30,11 +30,11 @@ export function renderSettings(pane, tab, sub) {
       tabs.map(([id, label]) => h('option', { value: id, selected: id === tab }, label))));
   // Tabellen auf schmalen Bildschirmen als Karten: Spaltenname vor jeden Wert schreiben
   new MutationObserver(() => {
-    for (const t of content.querySelectorAll('table.table:not([data-labelled])')) {
-      t.dataset.labelled = '1';
-      const heads = [...t.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    for (const tbl of content.querySelectorAll('table.table:not([data-labelled])')) {
+      tbl.dataset.labelled = '1';
+      const heads = [...tbl.querySelectorAll('thead th')].map((th) => th.textContent.trim());
       if (!heads.length) continue;
-      for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; });
+      for (const tr of tbl.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; });
     }
   }).observe(content, { childList: true, subtree: true });
   mount(pane,
@@ -1138,7 +1138,7 @@ async function updateTab(el) {
       h('div', { class: 'actions' }, checkBtn),
       h('div', { class: 'privacy-note' },
         h('p', null, PRIVACY_TEXT[0]),
-        h('ul', null, PRIVACY_TEXT[1].map((t) => h('li', null, t))),
+        h('ul', null, PRIVACY_TEXT[1].map((item) => h('li', null, item))),
         h('p', null, PRIVACY_TEXT[2]),
         h('p', null, PRIVACY_TEXT[3]),
         h('p', null, 'Zugriffe auf die Update-Endpunkte werden serverseitig 400 Tage aufbewahrt, danach gelöscht.'),
@@ -1322,7 +1322,7 @@ export async function openRuleEditor(r, onSaved) {
   const markRead = h('input', { type: 'checkbox', checked: !!a.mark_read });
   const flag = h('input', { type: 'checkbox', checked: !!a.flag });
   const tagSel = h('select', null, h('option', { value: '' }, 'kein Schlagwort'),
-    state.tags.map((t) => h('option', { value: t.keyword, selected: t.keyword === a.tag }, t.label)));
+    state.tags.map((tagItem) => h('option', { value: tagItem.keyword, selected: tagItem.keyword === a.tag }, tagItem.label)));
   const forward = h('input', { type: 'email', value: a.forward || '', placeholder: 'name@example.org', maxlength: 254 });
 
   modal(v.id ? 'Regel bearbeiten' : 'Neue Regel', h('div', { class: 'rule-editor' },
@@ -1445,7 +1445,7 @@ async function contactsTab(el) {
 // ---------------------------------------------------------------- Textbausteine
 // ---------------------------------------------------------------- Schlagworte und gespeicherte Suchen
 async function tagsTab(el) {
-  const [t, s] = await Promise.all([api('/api/tags'), api('/api/searches')]);
+  const [tagRows, s] = await Promise.all([api('/api/tags'), api('/api/searches')]);
   const tagList = h('div', { class: 'tag-admin' });
   const drawTags = (items) => {
     applyCounts({ tags: items });
@@ -1465,7 +1465,7 @@ async function tagsTab(el) {
         } }, icon('trash', 16)));
     }) : h('p', { class: 'muted' }, 'Noch keine Schlagworte.'));
   };
-  drawTags(t.items);
+  drawTags(tagRows.items);
   const newLabel = h('input', { type: 'text', placeholder: 'Neues Schlagwort, z. B. „Rechnung“', maxlength: 40 });
   const add = async () => {
     if (!newLabel.value.trim()) return;

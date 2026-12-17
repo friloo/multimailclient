@@ -1,5 +1,5 @@
 // MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
-import { h, icon, api, post, mount, clear, toast, actionToast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog, LOCALE, t } from './lib.js';
+import { h, icon, api, post, mount, toast, actionToast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog, LOCALE, t } from './lib.js';
 import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
@@ -70,8 +70,8 @@ export async function boot() {
 }
 
 export function applyTheme() {
-  const t = state.settings.theme || 'auto';
-  document.documentElement.dataset.theme = t;
+  const themeName = state.settings.theme || 'auto';
+  document.documentElement.dataset.theme = themeName;
   document.documentElement.dataset.density = state.settings.density === 'compact' ? 'compact' : 'comfortable';
   document.querySelectorAll('.density-btn').forEach(drawDensityBtn);
 }
@@ -96,8 +96,8 @@ export async function toggleDensity() {
 }
 
 export function isDark() {
-  const t = document.documentElement.dataset.theme;
-  return t === 'dark' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const curTheme = document.documentElement.dataset.theme;
+  return curTheme === 'dark' || (curTheme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
 }
 
 // ---------------------------------------------------------------- Push auf dem Handy anbieten (einmal je Gerät)
@@ -242,7 +242,7 @@ export function renderSidebar() {
         h('span', { class: 'acc-toggle' + (collapsed ? ' collapsed' : '') }, icon('chevron', 14)), 'Suchen & Schlagworte'),
       collapsed ? null : h('div', null,
         state.searches.map((s) => navItem(s.name, 'bookmark', '#/s/' + s.id, s.unread || 0)),
-        state.tags.map((t) => navItem(t.label, 'tag', '#/t/' + encodeURIComponent(t.keyword), 0, { dot: t.color })))));
+        state.tags.map((tagItem) => navItem(tagItem.label, 'tag', '#/t/' + encodeURIComponent(tagItem.keyword), 0, { dot: tagItem.color })))));
   }
 
   if (!state.accounts.length) {
@@ -599,8 +599,8 @@ let gPrefix = 0;
 function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.body.classList.contains('lb-open')) return;
-  const t = e.target;
-  if (t.closest && (t.closest('input, textarea, select, [contenteditable="true"], .ql-editor, .modal, .compose'))) return;
+  const targetEl = e.target;
+  if (targetEl.closest && (targetEl.closest('input, textarea, select, [contenteditable="true"], .ql-editor, .modal, .compose'))) return;
   const r = state.route;
   // Zweitasten-Kürzel: g k = Kalender, g i = Posteingang
   if (gPrefix && Date.now() - gPrefix < 1000) {
@@ -632,7 +632,8 @@ function onKey(e) {
 }
 
 function showShortcuts() {
-  import('./lib.js').then(({ modal }) => {
+  // modal ist oben schon importiert – kein zweiter, dynamischer Import nötig
+  Promise.resolve().then(() => {
     const groups = [
       ['Allgemein', [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['g k', 'Kalender'], ['g i', 'Posteingang'], ['d', 'Kompakte Ansicht umschalten'], ['?', 'Diese Hilfe']]],
       ['Liste und Lesen', [['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'], ['f', 'Weiterleiten'],

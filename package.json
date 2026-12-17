@@ -1,0 +1,15 @@
+{
+  "name": "multimailclient-dev",
+  "private": true,
+  "description": "Nur für die Entwicklung: Prüfregeln für JavaScript und Browser-Tests. Auf dem Server wird nichts davon gebraucht.",
+  "scripts": {
+    "lint": "eslint -c tests/eslint.config.mjs assets/js",
+    "e2e": "playwright test -c tests/e2e/playwright.config.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.63.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
+  }
+}

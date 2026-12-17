@@ -753,6 +753,25 @@ vendor/bin/phpunit
 Composer wird nur für die Tests gebraucht – die Anwendung lädt ihre Klassen selbst (`src/bootstrap.php`).
 Die Oberfläche ist reines JavaScript (ES-Module) ohne Build-Schritt.
 
+```bash
+npm ci
+```
+
+```bash
+npm run lint
+```
+
+```bash
+npm run e2e
+```
+
+Node wird ebenfalls nur für die Entwicklung gebraucht: `npm run lint` prüft das JavaScript auf typische Fehler
+(z. B. Variablen vor ihrer Definition), `npm run e2e` startet die Browser-Tests – Einrichtung in
+[tests/e2e/README.md](tests/e2e/README.md).
+
+**Automatische Prüfung:** Bei jedem Push laufen auf GitHub (`.github/workflows/tests.yml`) die Unit-Tests unter
+PHP 8.1 bis 8.4, die Prüfregeln und die Browser-Tests in Chrome und Safari (Desktop, Android, iPhone).
+
 <details>
 <summary><b>Projektaufbau</b></summary>
 
@@ -776,7 +795,7 @@ Die Oberfläche ist reines JavaScript (ES-Module) ohne Build-Schritt.
 │   └── Support/           Changelog, Markdown, sichere HTTP-Aufrufe
 ├── views/                 Seitenvorlagen (Oberfläche, Anmeldung, Installation, Wartung)
 ├── storage/               Laufzeitdaten: Cache, Protokolle, Wartungs- und Fortschrittsdateien
-└── tests/                 PHPUnit
+└── tests/                 PHPUnit (Unit/), Browser-Tests (e2e/), Prüfregeln (eslint.config.mjs)
 ```
 </details>
 
@@ -787,8 +806,9 @@ Es gibt keine Tags oder Releases – der Update-Server liefert den jeweils neues
 1. **CHANGELOG.md** ergänzen: neuer Abschnitt `## MAJOR.MINOR.PATCH` ganz oben, kurze deutsche Stichpunkte.
 2. **Version anheben**: `App::VERSION` in `src/App.php` auf dieselbe Nummer setzen
    (ein Test prüft, dass beide übereinstimmen).
-3. **Tests grün**: `vendor/bin/phpunit`. Ausgelieferte Dateien (JS/CSS) liegen fertig im Repository – es gibt keinen Build.
-4. **Commit und Merge** in den Zweig des Kanals – für *stable* ist das `main`.
+3. **Tests grün**: `vendor/bin/phpunit`, `npm run lint`, `npm run e2e`. Ausgelieferte Dateien (JS/CSS) liegen fertig im Repository – es gibt keinen Build.
+4. **Erst auf einen Arbeitszweig pushen** und warten, bis die Prüfung auf GitHub („Tests“) grün ist.
+5. **Dann Merge** in den Zweig des Kanals – für *stable* ist das `main`. Ab dann bekommen Installationen das Update angeboten.
 
 Neue Datenbankänderungen kommen als neue Datei nach `migrations/` (`JJJJ_MM_TT_HHMMSS_name.php`, liefert
 `function (App\Core\Database $db): void`). Nach einem Update laufen sie automatisch beim ersten Aufruf.

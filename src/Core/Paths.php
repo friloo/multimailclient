@@ -3,10 +3,11 @@ declare(strict_types=1);
 
 namespace App\Core;
 
-/** Zentrale Pfadangaben. In Tests lässt sich das Storage-Verzeichnis umbiegen. */
+/** Zentrale Pfadangaben. In Tests lassen sich Storage-Verzeichnis und Konfigurationsdatei umbiegen. */
 final class Paths
 {
     private static ?string $storage = null;
+    private static ?string $config = null;
 
     public static function root(string $sub = ''): string
     {
@@ -26,7 +27,13 @@ final class Paths
 
     public static function configFile(): string
     {
-        return MMC_ROOT . '/config/config.php';
+        return self::$config ?? MMC_ROOT . '/config/config.php';
+    }
+
+    /** Nur für Tests: eigene Konfigurationsdatei statt config/config.php. */
+    public static function setConfigFile(?string $file): void
+    {
+        self::$config = $file;
     }
 
     public static function ensureDir(string $dir): void

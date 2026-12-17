@@ -40,10 +40,10 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 const monday = (d) => addDays(d, -((d.getDay() + 6) % 7));
 /** Kalenderwoche nach ISO 8601. */
 function isoWeek(d) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  t.setUTCDate(t.getUTCDate() + 3 - ((t.getUTCDay() + 6) % 7));
-  const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
-  return 1 + Math.round(((t - y) / 86400e3 - 3 + ((y.getUTCDay() + 6) % 7)) / 7);
+  const day = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  day.setUTCDate(day.getUTCDate() + 3 - ((day.getUTCDay() + 6) % 7));
+  const y = new Date(Date.UTC(day.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((day - y) / 86400e3 - 3 + ((y.getUTCDay() + 6) % 7)) / 7);
 }
 /** Ganztägige Termine kommen als „JJJJ-MM-TT“ (ohne Zeitzone), alle anderen als UTC-Zeit. */
 const parseStart = (e) => (e.all_day ? new Date(e.occ_start + 'T00:00:00') : new Date(e.occ_start));
@@ -126,8 +126,8 @@ function shift(dir) {
   else d.setMonth(d.getMonth() + dir, 1);
   cal.date = d;
   if (cal.mode === 'month') {
-    const t = new Date();
-    cal.selected = (t.getMonth() === d.getMonth() && t.getFullYear() === d.getFullYear()) ? t : new Date(d);
+    const now = new Date();
+    cal.selected = (now.getMonth() === d.getMonth() && now.getFullYear() === d.getFullYear()) ? now : new Date(d);
   } else cal.selected = new Date(d);
   load();
 }
@@ -224,8 +224,8 @@ function enableSwipeNav(el) {
   el.addEventListener('touchstart', (e) => { g = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; }, { passive: true });
   el.addEventListener('touchend', (e) => {
     if (!g) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - g.x; const dy = t.clientY - g.y;
+    const touch = e.changedTouches[0];
+    const dx = touch.clientX - g.x; const dy = touch.clientY - g.y;
     const fast = Date.now() - g.t < 700;
     g = null;
     if (fast && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2) shift(dx < 0 ? 1 : -1);

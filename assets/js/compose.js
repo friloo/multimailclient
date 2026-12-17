@@ -97,18 +97,18 @@ export function recipientInput(initial = [], placeholder = '') {
   const parse = (text) => {
     const out = [];
     for (const part of text.split(/[,;\n]+/)) {
-      const t = part.trim();
-      if (!t) continue;
-      const m = t.match(/^(.*)<([^>]+)>$/);
+      const addr = part.trim();
+      if (!addr) continue;
+      const m = addr.match(/^(.*)<([^>]+)>$/);
       if (m) out.push({ name: m[1].trim().replace(/^"|"$/g, ''), email: m[2].trim() });
-      else out.push({ name: '', email: t });
+      else out.push({ name: '', email: addr });
     }
     return out;
   };
   const commit = () => {
-    const t = input.value.trim();
-    if (!t) return;
-    value.push(...parse(t));
+    const typed = input.value.trim();
+    if (!typed) return;
+    value.push(...parse(typed));
     input.value = '';
     sugg.hidden = true;
     draw(); changed();
@@ -771,7 +771,7 @@ function buildCompose(shell, draft) {
   }
   /** Vorlage: Empfänger ergänzen, Betreff setzen (nur wenn leer oder bestätigt), Text einfügen. */
   async function applyTemplate(sn, sel) {
-    const fill = (t) => t.replace(/\{datum\}/gi, new Date().toLocaleDateString(LOCALE));
+    const fill = (text) => text.replace(/\{datum\}/gi, new Date().toLocaleDateString(LOCALE));
     if (sn.to) to.add(sn.to);
     if (sn.cc) { cc.add(sn.cc); ccRow.hidden = false; bccRow.hidden = false; ccToggle.hidden = true; }
     if (sn.subject) {
@@ -814,7 +814,7 @@ function buildCompose(shell, draft) {
         { label: 'Einfügen', primary: true, onclick: () => {
           const chosen = items.filter((x) => x.box?.checked);
           if (!chosen.length) { toast('Bitte mindestens einen Termin wählen.', 'error'); return false; }
-          const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+          const esc = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
           const html = t('<p>Passt Ihnen einer dieser Termine?</p><ul>') + chosen.map((x) => `<li>${esc(label(x))}</li>`).join('') + '</ul><p><br></p>';
           const index = sel ? sel.index : Math.max(0, quill.getLength() - 1);
           quill.clipboard.dangerouslyPasteHTML(index, html, 'user');
@@ -827,7 +827,7 @@ function buildCompose(shell, draft) {
   function insertSnippet(sn, sel, replaceLen = 0) {
     const first = collect().to[0] || {};
     const full = (first.name || '').trim();
-    const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const esc = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const html = sn.body_html
       .replace(/\{vorname\}/gi, esc(full.split(/\s+/)[0] || ''))
       .replace(/\{name\}/gi, esc(full))

@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.7.6
+
+- Automatische Tests: Bei jedem Push prüft GitHub den Code – Unit-Tests unter PHP 8.1 bis 8.4, Prüfregeln für das JavaScript und Browser-Tests in Chrome und Safari (Desktop, Android, iPhone) für Anmeldung, Posteingang, eigene Ordner, Senden mit Absätzen, Einstellungen und Webcron.
+- Intern: Lokale Variablen, die die Übersetzungsfunktion verdeckten, umbenannt – dieselbe Fehlerquelle wie „Cannot access 't' before initialization“ (1.6.5). Keine sichtbare Änderung.
+
 ## 1.7.5
 
 - Push aufs iPhone scheiterte mit „BadJwtToken“: Fehlte in config.php die Adresse der Installation (`base_url`, bei älteren Installationen der Fall), schickte der Server Apple eine Platzhalter-Absenderadresse. Jetzt merkt er sich seine https-Adresse beim ersten Aufruf und nutzt sie als Absender.
