@@ -64,4 +64,21 @@ final class PushTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         Push::validateEndpoint('https://evilgoogleapis.com/x');
     }
+
+    public function testVapidSubjectIsARealDomainForApple(): void
+    {
+        $this->assertSame('https://mail.example.de', Push::vapidSubject('https://mail.example.de/mmc'));
+        // mit http eingetragen: trotzdem die Domain als https-Adresse
+        $this->assertSame('https://mail.example.de', Push::vapidSubject('http://mail.example.de'));
+        $this->assertStringStartsWith('mailto:', Push::vapidSubject('http://localhost:8080'));
+        $this->assertStringStartsWith('mailto:', Push::vapidSubject('http://127.0.0.1'));
+        $this->assertStringStartsWith('mailto:', Push::vapidSubject(''));
+    }
+
+    public function testPushServiceErrorsAreReadable(): void
+    {
+        $this->assertSame('HTTP 403 – Push-Dienst lehnt die Anmeldung des Servers ab (BadJwtToken)', Push::describeError(403, '{"reason":"BadJwtToken"}'));
+        $this->assertStringContainsString('Abo abgelaufen', Push::describeError(410, ''));
+        $this->assertSame('HTTP 500 – Störung beim Push-Dienst', Push::describeError(500, '<html>oops</html>'));
+    }
 }

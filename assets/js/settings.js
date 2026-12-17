@@ -4,7 +4,7 @@ import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, prom
 import { offlineSupported, offlineEnabled, setOffline, offlineUsage } from './offline.js';
 import { registerQuillFormats, resetComposeCaches, labelQuill } from './compose.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route, accountById } from './app.js';
-import { notifyState, setNotify, pushSupported, pushSubscription, enablePush, disablePush, deviceLabel, needsHomeScreen } from './notify.js';
+import { notifyState, setNotify, pushSupported, pushSubscription, enablePush, disablePush, deviceLabel, needsHomeScreen, pushDiagnosis } from './notify.js';
 
 const TABS = [
   ['accounts', 'Konten', 'mail'],
@@ -662,9 +662,10 @@ function pushBox() {
   const box = h('div', { class: 'push-box' });
   let info = null;
   let mine = null;
+  let diag = null;
   const load = async () => {
     try {
-      [info, mine] = await Promise.all([api('/api/push'), pushSubscription().catch(() => null)]);
+      [info, mine, diag] = await Promise.all([api('/api/push'), pushSubscription().catch(() => null), pushDiagnosis().catch(() => null)]);
     } catch (e) { mount(box, h('p', { class: 'muted small' }, 'Push-Einstellungen nicht verfügbar: ' + e.message)); return; }
     draw();
   };
@@ -676,6 +677,7 @@ function pushBox() {
       try {
         if (e.target.checked) { await enablePush(info.public_key, deviceLabel()); toast('Push für diesen Browser eingeschaltet.', 'success'); } else { await disablePush(); toast('Push für diesen Browser ausgeschaltet.', 'success'); }
       } catch (err) { errorToast(err); }
+      toggle.disabled = false;
       load();
     } });
     const mode = h('select', null, [['all', 'Alle neuen Nachrichten im Posteingang'], ['known', 'Nur von Absendern, denen ich schon geschrieben habe'], ['off', 'Keine – nur Terminerinnerungen']].map(([v, l]) => h('option', { value: v, selected: info.mail === v }, l)));
@@ -690,23 +692,45 @@ function pushBox() {
           : needsHomeScreen()
             ? 'Auf dem iPhone gibt es Push nur für Apps auf dem Home-Bildschirm: in Safari unten auf „Teilen“ tippen, dann „Zum Home-Bildschirm“. MultiMailClient von dort öffnen und hier einschalten.'
             : 'Dieser Browser unterstützt kein Web-Push – oder die Seite wird nicht über HTTPS aufgerufen.'),
+      pushSupported() ? diagLine(diag, here) : null,
       field('Bei neuen Mails melden', mode, 'Newsletter und automatische Nachrichten werden nie gemeldet.'),
       info.devices.length ? h('div', { class: 'push-devices' },
         h('p', { class: 'muted small' }, 'Angemeldete Geräte:'),
         h('ul', null, info.devices.map((d) => h('li', null,
           h('span', null, d.label || 'Gerät', here && here.id === d.id ? h('small', { class: 'pill muted' }, 'dieses Gerät') : null,
-            h('small', { class: 'muted' }, ' · ' + service(d.host) + (d.last_ok_at ? ' · zuletzt erreicht ' + formatFullDate(d.last_ok_at) : ''))),
+            h('small', { class: 'muted' }, ' · ' + service(d.host) + (d.last_ok_at ? ' · zuletzt erreicht ' + formatFullDate(d.last_ok_at) : '')),
+            d.last_error ? h('small', { class: 'warn-text block' }, icon('alert', 13), ' ', 'Letzter Fehler:', ' ', d.last_error) : null),
           h('button', { class: 'icon-btn', title: 'Gerät abmelden', onclick: async () => {
             try { await post(`/api/push/devices/${d.id}/delete`); if (here && here.id === d.id) await disablePush(); load(); } catch (err) { errorToast(err); }
           } }, icon('trash', 15))))),
         h('button', { class: 'btn btn-small', onclick: async (ev) => {
           ev.currentTarget.disabled = true;
-          try { const r = await post('/api/push/test'); toast(r.delivered ? `Testnachricht an ${r.delivered} Gerät${r.delivered > 1 ? 'e' : ''} geschickt.` : 'Kein Gerät erreicht.', r.delivered ? 'success' : 'error'); load(); } catch (err) { errorToast(err); }
+          try {
+            const r = await post('/api/push/test');
+            const failed = (r.devices || []).filter((d) => d.last_error);
+            if (r.delivered) toast(`Testnachricht an ${r.delivered} Gerät${r.delivered > 1 ? 'e' : ''} geschickt.`, 'success');
+            if (failed.length || !r.delivered) toast(failed.length ? t('Nicht zugestellt:') + ' ' + failed.map((d) => (d.label || 'Gerät') + ' – ' + d.last_error).join('; ') : 'Kein Gerät erreicht.', 'error', 12000);
+            load();
+          } catch (err) { errorToast(err); }
         } }, 'Testnachricht senden')) : null,
       backgroundBox(info.background));
   };
   load();
   return box;
+}
+
+/** Kurzer Befund für diesen Browser: Erlaubnis, Service Worker, Abo – damit klar ist, woran es hängt. */
+function diagLine(d, here) {
+  if (!d) return null;
+  const perm = { granted: 'erlaubt', denied: 'blockiert', default: 'noch nicht gefragt' }[d.permission] || d.permission;
+  const worker = { active: 'läuft', starting: 'startet', none: 'nicht registriert' }[d.worker] || d.worker;
+  const sub = here ? 'beim Server angemeldet' : d.subscribed ? 'im Browser vorhanden, aber nicht beim Server' : 'keins';
+  const parts = [h('span', null, 'Dieser Browser:'), ' ', h('span', null, 'Benachrichtigungen'), ' ', h('strong', null, perm), ' · ',
+    h('span', null, 'Service Worker'), ' ', h('strong', null, worker), ' · ', h('span', null, 'Push-Abo'), ' ', h('strong', null, sub)];
+  let hint = null;
+  if (d.permission === 'denied') hint = 'Der Browser meldet „blockiert“. Freigeben über das Schloss-Symbol in der Adresszeile – unter macOS zusätzlich in den Systemeinstellungen → Mitteilungen für den Browser.';
+  else if (d.error) hint = h('span', null, 'Service Worker:', ' ', d.error);
+  return h('p', { class: 'muted small push-diag' }, parts, hint ? h('span', { class: 'block warn-text' }, hint) : null);
 }
 
 /** Abruf im Hintergrund: Ohne regelmäßigen Aufruf holt der Server keine Post, solange keine Seite offen ist. */

@@ -10,6 +10,7 @@ let swReg = null;
  * eine ältere Registrierung unter …/assets/js/ wird abgelöst, ein Push-Abo dabei mitgenommen.
  */
 let regPromise = null;
+let swError = null;
 export function registration() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return Promise.resolve(null);
   regPromise ??= (async () => {
@@ -28,7 +29,7 @@ export function registration() {
           } catch { /* Push lässt sich in den Einstellungen neu einschalten */ }
         }
       }
-    } catch { swReg = null; }
+    } catch (e) { swReg = null; swError = e?.message || String(e); regPromise = null; }
     return swReg;
   })();
   return regPromise;
@@ -125,8 +126,9 @@ export async function enablePush(publicKey, label) {
   const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('Benachrichtigungen sind für diese Seite nicht erlaubt.');
   const reg = await registration();
-  if (!reg) throw new Error('Der Service Worker ließ sich nicht registrieren.');
-  await navigator.serviceWorker.ready;
+  if (!reg) throw new Error(t('Der Service Worker ließ sich nicht registrieren.') + (swError ? ' (' + swError + ')' : ''));
+  // Nicht auf navigator.serviceWorker.ready warten: Das wartet ewig, wenn die Seite nicht im Bereich des Workers liegt
+  await activeWorker(reg);
   let sub = await reg.pushManager.getSubscription();
   const key = keyBytes(publicKey);
   if (sub) {
@@ -134,10 +136,44 @@ export async function enablePush(publicKey, label) {
     const old = sub.options?.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
     if (old && (old.length !== key.length || old.some((b, i) => b !== key[i]))) { await sub.unsubscribe(); sub = null; }
   }
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  if (!sub) {
+    sub = await withTimeout(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }), 20000,
+      'Der Push-Dienst des Browsers antwortet nicht. In manchen Browsern (z. B. Brave) muss Push erst in den Einstellungen erlaubt werden.');
+  }
   const r = await post('/api/push/subscribe', { subscription: sub.toJSON(), label });
   localStorage.setItem('mmc-push', '1');
   return r;
+}
+
+function withTimeout(promise, ms, message) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(t(message))), ms); })])
+    .finally(() => clearTimeout(timer));
+}
+
+/** Warten, bis der Service Worker läuft (höchstens 15 s). */
+function activeWorker(reg) {
+  if (reg.active) return Promise.resolve(reg.active);
+  const w = reg.installing || reg.waiting;
+  if (!w) return Promise.reject(new Error(t('Der Service Worker startet nicht.')));
+  return withTimeout(new Promise((resolve, reject) => {
+    w.addEventListener('statechange', () => {
+      if (w.state === 'activated') resolve(w);
+      else if (w.state === 'redundant') reject(new Error(t('Der Service Worker startet nicht.')));
+    });
+  }), 15000, 'Der Service Worker startet nicht.');
+}
+
+/** Für die Einstellungen: Woran hängt es, wenn Push nicht geht? */
+export async function pushDiagnosis() {
+  const out = { permission: notifySupported() ? Notification.permission : 'unsupported', worker: 'none', error: swError, subscribed: false };
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return out;
+  const reg = await withTimeout(navigator.serviceWorker.getRegistration(BASE + '/'), 3000, 'Zeitüberschreitung').catch(() => null);
+  if (reg) {
+    out.worker = reg.active ? 'active' : 'starting';
+    out.subscribed = !!(await reg.pushManager?.getSubscription().catch(() => null));
+  }
+  return out;
 }
 
 export async function disablePush() {

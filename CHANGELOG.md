@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.7.4
+
+- Push: Fehler des Push-Dienstes (Apple, Google, Mozilla, Microsoft) werden je Gerät gespeichert und in den Einstellungen angezeigt; „Testnachricht senden“ nennt den Grund, wenn ein Gerät nicht erreicht wird.
+- Push: Als Absender im VAPID-Token steht jetzt immer die Domain der Installation als https-Adresse – Apple lehnte die bisherige Ersatzadresse ab, wenn die Installation mit http eingetragen war.
+- Push einschalten hängt nicht mehr: Statt endlos auf den Service Worker zu warten, gibt es nach kurzer Zeit eine klare Fehlermeldung; der Schalter bleibt nicht ausgegraut.
+- Neue Befundzeile in den Push-Einstellungen: Erlaubnis des Browsers, Service Worker und Push-Abo auf einen Blick.
+
 ## 1.7.3
 
 - Webcron-Adresse jetzt in der Form `…/cron/<schlüssel>` – ohne `?key=`, das manche Cron-Werkzeuge der Hoster verändern. Die alte Form funktioniert weiterhin.

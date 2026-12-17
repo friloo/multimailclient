@@ -94,6 +94,8 @@ final class Push
             'id' => (int) $r['id'], 'label' => $r['label'], 'host' => parse_url($r['endpoint'], PHP_URL_HOST),
             'created_at' => str_replace(' ', 'T', $r['created_at']) . 'Z',
             'last_ok_at' => $r['last_ok_at'] ? str_replace(' ', 'T', $r['last_ok_at']) . 'Z' : null,
+            'last_error' => ($r['last_error'] ?? null) ?: null,
+            'last_error_at' => !empty($r['last_error_at']) ? str_replace(' ', 'T', $r['last_error_at']) . 'Z' : null,
             'endpoint_hash' => $r['endpoint_hash'],
         ], Database::get()->all('SELECT * FROM #__push_subscriptions ORDER BY id'));
     }
@@ -143,22 +145,62 @@ final class Push
             ];
             $r = SafeHttp::request('POST', $sub['endpoint'], $body, $headers, 0);
             $status = (int) $r['status'];
+            $error = $status >= 200 && $status < 300 ? null : self::describeError($status, (string) $r['body']);
         } catch (\Throwable $e) {
-            Log::warning('Web-Push: ' . $e->getMessage());
             $status = 0;
+            $error = $e->getMessage();
         }
-        if ($status >= 200 && $status < 300) {
-            $db->update('push_subscriptions', ['last_ok_at' => $db->now(), 'fail_count' => 0], 'id = :id', ['id' => (int) $sub['id']]);
+        if ($error === null) {
+            $db->update('push_subscriptions', ['last_ok_at' => $db->now(), 'fail_count' => 0, 'last_error' => null, 'last_error_at' => null], 'id = :id', ['id' => (int) $sub['id']]);
             return true;
         }
+        Log::warning('Web-Push an ' . parse_url($sub['endpoint'], PHP_URL_HOST) . ': ' . $error);
         if ($status === 404 || $status === 410) {
             // Abo abgelaufen oder im Browser widerrufen
             $db->delete('push_subscriptions', 'id = :id', ['id' => (int) $sub['id']]);
         } else {
-            $db->query('UPDATE #__push_subscriptions SET fail_count = fail_count + 1 WHERE id = :id', ['id' => (int) $sub['id']]);
+            $db->query('UPDATE #__push_subscriptions SET fail_count = fail_count + 1, last_error = :e, last_error_at = :t WHERE id = :id',
+                ['id' => (int) $sub['id'], 'e' => mb_substr($error, 0, 250), 't' => $db->now()]);
             $db->delete('push_subscriptions', 'id = :id AND fail_count > 50', ['id' => (int) $sub['id']]);
         }
         return false;
+    }
+
+    /**
+     * Absenderangabe im VAPID-Token. Apple lehnt Adressen ohne echte Domain (localhost, IP, „.invalid“) ab
+     * („BadJwtToken“) – daher die Domain der Installation als https-Adresse, auch wenn sie mit http eingetragen ist.
+     */
+    public static function vapidSubject(string $baseUrl): string
+    {
+        $host = strtolower((string) parse_url($baseUrl, PHP_URL_HOST));
+        if ($host !== '' && str_contains($host, '.') && filter_var($host, FILTER_VALIDATE_IP) === false
+            && !preg_match('/\.(local|localhost|invalid|test|example|internal|lan)$/', $host)) {
+            return 'https://' . $host;
+        }
+        return 'mailto:webpush@multimailclient.invalid';
+    }
+
+    /** Antwort des Push-Dienstes in einen kurzen, verständlichen Satz übersetzen. */
+    public static function describeError(int $status, string $body): string
+    {
+        $reason = '';
+        $j = json_decode($body, true);
+        if (is_array($j)) {
+            $reason = (string) ($j['reason'] ?? $j['message'] ?? $j['error']['message'] ?? $j['error'] ?? '');
+        } elseif (trim($body) !== '' && !str_contains($body, '<')) {
+            $reason = trim($body);
+        }
+        $reason = mb_substr(preg_replace('/\s+/', ' ', $reason) ?? '', 0, 120);
+        $hint = match (true) {
+            $status === 0 => 'Push-Dienst nicht erreichbar',
+            $status === 400 || $status === 401 || $status === 403 => 'Push-Dienst lehnt die Anmeldung des Servers ab',
+            $status === 404 || $status === 410 => 'Abo abgelaufen – auf dem Gerät Push neu einschalten',
+            $status === 413 => 'Nachricht zu groß',
+            $status === 429 => 'zu viele Nachrichten – später erneut',
+            $status >= 500 => 'Störung beim Push-Dienst',
+            default => 'unerwartete Antwort',
+        };
+        return 'HTTP ' . $status . ' – ' . $hint . ($reason !== '' ? ' (' . $reason . ')' : '');
     }
 
     /** VAPID-Token (ES256) für den Push-Dienst. */
@@ -166,8 +208,7 @@ final class Push
     {
         $p = parse_url($endpoint);
         $aud = $p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : '');
-        $base = (string) Config::get('base_url', '');
-        $sub = str_starts_with($base, 'https://') ? rtrim($base, '/') : 'mailto:webpush@multimailclient.invalid';
+        $sub = self::vapidSubject((string) Config::get('base_url', ''));
         $head = self::b64u(json_encode(['typ' => 'JWT', 'alg' => 'ES256']));
         $claims = self::b64u(json_encode(['aud' => $aud, 'exp' => ($now ?? time()) + 12 * 3600, 'sub' => $sub], JSON_UNESCAPED_SLASHES));
         $data = $head . '.' . $claims;
