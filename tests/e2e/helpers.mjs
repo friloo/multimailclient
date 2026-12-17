@@ -51,6 +51,8 @@ export const test = base.extend({
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('crash', () => errors.push('Die Seite ist abgestürzt (Browser-Prozess beendet).'));
     page.on('console', (m) => consoleLines.push(`[${m.type()}] ${m.text()}`));
+    page.on('framenavigated', (f) => { if (f === page.mainFrame()) consoleLines.push(`[seite] ${f.url()}`); });
+    page.on('response', (r) => { if (r.status() >= 400) consoleLines.push(`[http ${r.status()}] ${r.url()}`); });
     await use(errors);
     if (testInfo.status !== testInfo.expectedStatus) {
       // Für die Fehlersuche im CI-Protokoll: Konsole und sichtbarer Text der Seite

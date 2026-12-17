@@ -10,7 +10,10 @@ const browsers = (process.env.E2E_BROWSERS || 'chromium,webkit').split(',').map(
 
 const projects = [
   { name: 'desktop-chromium', browser: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } } },
-  { name: 'desktop-safari', browser: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1400, height: 900 } } },
+  // Service Worker aus: Im WebKit-Build von Playwright für Linux lädt sich die Seite nach der Registrierung endlos neu
+  // (CI-Spur, Dezember 2026). Im iPhone-Projekt (ebenfalls WebKit), in Chrome und im echten Safari tritt das nicht auf;
+  // Push und Service Worker werden dort weiter geprüft.
+  { name: 'desktop-safari', browser: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' } },
   { name: 'android', browser: 'chromium', use: { ...devices['Pixel 7'] } },
   { name: 'iphone', browser: 'webkit', use: { ...devices['iPhone 13'] } },
 ].filter((p) => browsers.includes(p.browser)).map(({ browser, ...p }) => p);
