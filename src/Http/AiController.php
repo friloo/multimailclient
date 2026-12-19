@@ -5,7 +5,7 @@ namespace App\Http;
 
 use App\Ai\AiException;
 use App\Ai\Assistant;
-use App\Ai\Claude;
+use App\Ai\Providers;
 use App\Ai\Rewriter;
 use App\Core\Audit;
 use App\Support\MorningMail;
@@ -20,7 +20,7 @@ use App\Mail\Threads;
 use App\Calendar\Calendar;
 use App\Calendar\Ics;
 
-/** Umformulieren mit Claude (direkter API-Aufruf mit hinterlegtem Schlüssel). */
+/** KI-Funktionen im Postfach (direkter API-Aufruf beim gewählten Anbieter). */
 final class AiController
 {
     private const PER_HOUR = 120;
@@ -30,9 +30,9 @@ final class AiController
         Session::release();
         @set_time_limit(130);
         try {
-            $claude = Claude::fromSettings();
+            $claude = Providers::fromSettings();
             if ($claude === null) {
-                return Response::error('Für das Umformulieren ist noch kein Claude-API-Schlüssel hinterlegt (Einstellungen → KI-Schnittstelle).', 409, ['not_configured' => true]);
+                return Response::error('Für das Umformulieren ist noch keine KI eingerichtet (Einstellungen → KI-Schnittstelle).', 409, ['not_configured' => true]);
             }
             if ($this->tooMany()) {
                 return Response::error('Stundenlimit für KI-Umformulierungen erreicht. Bitte später erneut versuchen.', 429);
@@ -91,9 +91,9 @@ final class AiController
         Session::release();
         @set_time_limit(130);
         try {
-            $claude = Claude::fromSettings();
+            $claude = Providers::fromSettings();
             if ($claude === null) {
-                return Response::error('Für diese Funktion ist noch kein Claude-API-Schlüssel hinterlegt (Einstellungen → KI-Schnittstelle).', 409, ['not_configured' => true]);
+                return Response::error('Für diese Funktion ist noch keine KI eingerichtet (Einstellungen → KI-Schnittstelle).', 409, ['not_configured' => true]);
             }
             if ($this->tooMany()) {
                 return Response::error('Stundenlimit für KI-Anfragen erreicht. Bitte später erneut versuchen.', 429);
@@ -139,7 +139,7 @@ final class AiController
             $h = $history[$out['folder']['id']];
             $out['reason'] = $h['thread'] ? 'Dort liegt bereits ein Teil dieser Unterhaltung.' : ($h['sender'] ? 'Dort liegen schon ' . $h['sender'] . ' Mail(s) dieses Absenders.' : 'Dort liegen schon Mails von dieser Domain.');
         }
-        $claude = Claude::fromSettings();
+        $claude = Providers::fromSettings();
         if ($claude !== null && $cands) {
             if ($this->tooMany()) {
                 $out['note'] = 'Stundenlimit für KI-Anfragen erreicht – Vorschlag aus bisherigen Ablagen.';
@@ -181,9 +181,9 @@ final class AiController
         Session::release();
         @set_time_limit(130);
         try {
-            $claude = Claude::fromSettings();
+            $claude = Providers::fromSettings();
             if ($claude === null) {
-                return Response::error('Für diese Funktion ist noch kein Claude-API-Schlüssel hinterlegt (Einstellungen → KI-Schnittstelle).', 409, ['not_configured' => true]);
+                return Response::error('Für diese Funktion ist noch keine KI eingerichtet (Einstellungen → KI-Schnittstelle).', 409, ['not_configured' => true]);
             }
             if ($this->tooMany()) {
                 return Response::error('Stundenlimit für KI-Anfragen erreicht. Bitte später erneut versuchen.', 429);
@@ -249,12 +249,37 @@ final class AiController
         Session::release();
         @set_time_limit(30);
         try {
-            $claude = Claude::fromSettings();
+            $claude = Providers::fromSettings();
             if ($claude === null) {
-                return Response::error('Es ist noch kein API-Schlüssel hinterlegt.', 409);
+                return Response::error('Die KI ist noch nicht vollständig eingerichtet (Schlüssel, Modell oder Adresse fehlt).', 409);
             }
             $info = $claude->test();
             return Response::json(['ok' => true, 'message' => 'Verbindung erfolgreich – Modell: ' . $info['name'] . '.'] + $info);
+        } catch (AiException $e) {
+            return Response::error($e->getMessage(), 422);
+        }
+    }
+
+    /** Modelle, die der gewählte Anbieter nennt – für die Auswahl in den Einstellungen. */
+    public function models(Request $req): Response
+    {
+        Session::release();
+        @set_time_limit(30);
+        try {
+            $id = (string) $req->input('provider', Providers::current());
+            if (!Providers::exists($id)) {
+                return Response::error('Unbekannter Anbieter.', 422);
+            }
+            $p = Providers::LIST[$id];
+            if ($p['key'] && !Providers::hasKey($id)) {
+                return Response::error('Bitte zuerst den API-Schlüssel speichern.', 409);
+            }
+            if (Providers::baseUrl($id) === '') {
+                return Response::error('Bitte zuerst die Server-Adresse speichern.', 409);
+            }
+            $tmp = Providers::make($id, Providers::model($id) !== '' ? Providers::model($id) : '-');
+            $items = array_slice($tmp?->models() ?? [], 0, 500);
+            return Response::json(['ok' => true, 'items' => $items]);
         } catch (AiException $e) {
             return Response::error($e->getMessage(), 422);
         }

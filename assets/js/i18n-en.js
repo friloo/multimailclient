@@ -1,6 +1,62 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Für Zusammenfassungen und Antwortvorschläge muss zuerst eine KI eingerichtet werden (Claude, ChatGPT, Mistral, Gemini oder ein eigenes Modell). Jetzt in den Einstellungen einrichten?": "For summaries and reply suggestions an AI must be set up first (Claude, ChatGPT, Mistral, Gemini or your own model). Set it up in the settings now?",
+"Zum Umformulieren muss zuerst eine KI eingerichtet werden (Claude, ChatGPT, Mistral, Gemini oder ein eigenes Modell). Jetzt in den Einstellungen einrichten? (Der Entwurf bleibt gespeichert.)": "To rephrase, an AI must be set up first (Claude, ChatGPT, Mistral, Gemini or your own model). Set it up in the settings now? (The draft stays saved.)",
+"Name des Modells beim Dienst": "Model name at the service",
+"z. B. llama3.3": "e.g. llama3.3",
+"anbieter/modell, z. B. mistralai/mistral-small": "provider/model, e.g. mistralai/mistral-small",
+"z. B. gemini-2.5-flash": "e.g. gemini-2.5-flash",
+"z. B. mistral-large-latest": "e.g. mistral-large-latest",
+"z. B. gpt-5-mini": "e.g. gpt-5-mini",
+"Für jeden Dienst mit OpenAI-kompatibler Schnittstelle, z. B. LM Studio, vLLM, LocalAI oder Anbieter in Europa. Schlüssel nur, wenn der Dienst einen verlangt.": "For any service with an OpenAI-compatible API, e.g. LM Studio, vLLM, LocalAI or European providers. A key only if the service requires one.",
+"Ollama braucht keinen Schlüssel. Die Adresse muss vom Webserver aus erreichbar sein – bei gemietetem Webspace ist das ein eigener Server im Internet, nicht Ihr PC.": "Ollama needs no key. The address must be reachable from the web server – with rented web space that is a server on the internet, not your PC.",
+"Einen Schlüssel erstellen Sie unter openrouter.ai → Keys. Über OpenRouter erreichen Sie Modelle vieler Anbieter mit einem Schlüssel.": "Create a key at openrouter.ai → Keys. OpenRouter gives you models from many providers with one key.",
+"Einen Schlüssel erstellen Sie in Google AI Studio (aistudio.google.com → API-Schlüssel).": "Create a key in Google AI Studio (aistudio.google.com → API keys).",
+"Einen Schlüssel erstellen Sie unter console.mistral.ai → API Keys.": "Create a key at console.mistral.ai → API Keys.",
+"Einen Schlüssel erstellen Sie unter platform.openai.com → API keys. Ein ChatGPT-Abo (Plus/Pro) lässt sich hier nicht verwenden.": "Create a key at platform.openai.com → API keys. A ChatGPT subscription (Plus/Pro) cannot be used here.",
+"Einen Schlüssel erstellen Sie in der Claude Console (console.anthropic.com → API Keys). Ein Claude-Abo (Pro/Max) oder ein Claude-Code-Zugang lässt sich hier nicht verwenden.": "Create a key in the Claude Console (console.anthropic.com → API Keys). A Claude subscription (Pro/Max) or Claude Code access cannot be used here.",
+"Eigene Adresse (OpenAI-kompatibel)": "Custom address (OpenAI-compatible)",
+"Ollama (eigener Rechner)": "Ollama (own computer)",
+"OpenRouter (viele Modelle)": "OpenRouter (many models)",
+"Google Gemini": "Google Gemini",
+"Mistral AI (Frankreich)": "Mistral AI (France)",
+"OpenAI (ChatGPT)": "OpenAI (ChatGPT)",
+"Claude (Anthropic)": "Claude (Anthropic)",
+"Die KI-Funktionen sind danach abgeschaltet, bis ein Schlüssel hinterlegt ist.": "The AI features are then switched off until a key is stored.",
+"Datenschutz: Ohne Einrichtung findet keine Übertragung statt.": "Privacy: without setup nothing is transmitted.",
+"Tragen Sie den Namen des Modells ein oder wählen Sie ihn nach „Modelle laden“ aus.": "Enter the model name or pick it after “Load models”.",
+"Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.": "The key is stored encrypted and never shown again.",
+"API-Schlüssel (falls nötig)": "API key (if required)",
+"API-Schlüssel": "API key",
+"Der Dienst nennt keine Modelle. Bitte den Namen selbst eintragen.": "The service lists no models. Please enter the name yourself.",
+"Modelle laden": "Load models",
+"Adresse der Schnittstelle, meist mit /v1 am Ende.": "Address of the API, usually ending in /v1.",
+"Umformulieren, Zusammenfassen, Antwortvorschläge, Übersetzen, Termin aus Mail, Ordnervorschlag und Tagesüberblick. Wählen Sie, welche KI das übernimmt: Claude, ChatGPT, Mistral, Gemini, ein Dienst über OpenRouter oder ein eigenes Modell, z. B. mit Ollama.": "Rephrasing, summaries, reply suggestions, translation, event from mail, folder suggestions and the daily overview. Choose which AI does this: Claude, ChatGPT, Mistral, Gemini, a service via OpenRouter or your own model, e.g. with Ollama.",
+"KI im Postfach": "AI in the mailbox",
+"Nicht enthalten: Passwörter, API-Schlüssel der KI, KI-Zugänge und die E-Mails selbst – die liegen auf Ihren Mailservern und werden nach dem Einrichten neu abgerufen.": "Not included: passwords, AI API keys, AI access tokens and the emails themselves – they are on your mail servers and are fetched again after setup.",
+"Dafür unter „KI-Schnittstelle“ eine KI einrichten. Ohne KI enthält die Mail eine schlichte Liste.": "To do so, set up an AI under “AI interface”. Without AI the mail contains a simple list.",
+"Die KI wählt die wichtigsten Mails aus und schreibt eine kurze Einleitung. Übertragen werden nur Absender, Betreff und Vorschau ungelesener Mails sowie die Termine.": "The AI picks the most important mails and writes a short introduction. Only sender, subject and preview of unread mails and the events are transmitted.",
+"Mit Zusammenfassung der KI": "With a summary by the AI",
+"Von der KI erstellt – wichtige Angaben bitte in der Nachricht prüfen.": "Created by the AI – please check important details in the message.",
+"Von der KI übersetzt – maßgeblich ist das Original.": "Translated by the AI – the original is authoritative.",
+"Von der KI vorgeschlagen.": "Suggested by the AI.",
+"Die KI hat keinen passenden Ordner gefunden.": "The AI found no suitable folder.",
+"Für den Tagesüberblick braucht es eine eingerichtete KI. ": "The daily overview needs an AI to be set up. ",
+"Die KI liest Ihre ungelesene Post und die Termine der nächsten Tage …": "The AI is reading your unread mail and the events of the next days …",
+"Von der KI aus der Mail vorgeschlagen – bitte prüfen.": "Suggested by the AI from the mail – please check.",
+"Die KI hat in dieser Mail keinen Termin gefunden.": "The AI found no event in this mail.",
+"Datum und Uhrzeit bitte selbst eintragen. Mit eingerichteter KI (Einstellungen → KI-Schnittstelle) werden sie aus der Mail vorgeschlagen.": "Please enter date and time yourself. With an AI set up (Settings → AI interface) they are suggested from the mail.",
+"Die KI liest die Nachricht …": "The AI is reading the message …",
+"Wohin damit? Ordnervorschlag aus bisherigen Ablagen bzw. von der KI – verschoben wird erst nach Ihrem Klick": "Where does this go? Folder suggestion from previous filing or from the AI – nothing is moved until you click",
+"Termin aus dieser Mail anlegen – die KI schlägt Datum, Uhrzeit und Ort vor, Sie prüfen und speichern": "Create event from this mail – the AI suggests date, time and location, you check and save",
+"Mit KI ins Deutsche übersetzen": "Translate into German with AI",
+"Antwortvorschläge der KI (berücksichtigt den Verlauf)": "Reply suggestions from the AI (takes the conversation into account)",
+"Mit KI zusammenfassen": "Summarise with AI",
+"Mit KI umformuliert. Bitte prüfen Sie den Text vor dem Senden.": "Rephrased with AI. Please check the text before sending.",
+"Die KI formuliert um …": "The AI is rephrasing …",
+"Die KI ist noch nicht eingerichtet": "The AI is not set up yet",
+"Mit KI umformulieren": "Rephrase with AI",
 "noch nicht verbunden": "not connected yet",
 "Privat": "Home",
 "Arbeit": "Work",
@@ -342,7 +398,6 @@ export const EN = {
 "Antworten": "Reply",
 "Antworten (r)": "Reply (r)",
 "Antwortvorschläge": "Reply suggestions",
-"Antwortvorschläge von Claude (berücksichtigt den Verlauf)": "Reply suggestions from Claude (takes the conversation into account)",
 "Anwenden": "Apply",
 "Anzeigen": "Show",
 "Archiv": "Archive",
@@ -391,7 +446,6 @@ export const EN = {
 "Bei neuen Mails melden": "Notify about new mail",
 "Bei neuen Nachrichten benachrichtigen (nur dieser Browser)": "Notify about new messages (this browser only)",
 "Beim Schreiben": "While writing",
-"Beim Schreiben einer E-Mail können Sie Ihren Text mit „Umformulieren“ von Claude überarbeiten lassen – freundlicher, förmlicher, kürzer, korrigiert oder übersetzt. Markieren Sie einen Teil, wird nur dieser geändert. Das Ergebnis können Sie mit einem Klick rückgängig machen.": "While writing an email you can let Claude rework your text with “Rephrase” – friendlier, more formal, shorter, corrected or translated. If you select a part, only that part is changed. You can undo the result with one click.",
 "Beispiel GmbH": "Example Ltd",
 "Beispiel: Mails, deren Absender auf „@druckerei.de“ endet, automatisch in den Ordner „Rechnungen“ verschieben.": "Example: automatically move mails whose sender ends in “@printshop.com” to the folder “Invoices”.",
 "Benachrichtigungen": "Notifications",
@@ -430,15 +484,7 @@ export const EN = {
 "Breite": "Width",
 "Breite ": "Width ",
 "Chinesischen": "Chinese",
-"Claude formuliert um …": "Claude is rephrasing …",
-"Claude hat in dieser Mail keinen Termin gefunden.": "Claude found no event in this mail.",
-"Claude hat keinen passenden Ordner gefunden.": "Claude found no suitable folder.",
-"Claude ist noch nicht eingerichtet": "Claude is not set up yet",
-"Claude liest Ihre ungelesene Post und die Termine der nächsten Tage …": "Claude is reading your unread mail and the events of the next days …",
-"Claude liest die Nachricht …": "Claude is reading the message …",
-"Claude wählt die wichtigsten Mails aus und schreibt eine kurze Einleitung. Übertragen werden nur Absender, Betreff und Vorschau ungelesener Mails sowie die Termine.": "Claude picks the most important mails and writes a short introduction. Only sender, subject and preview of unread mails and the events are transmitted.",
 "Code aus der App": "Code from the app",
-"Dafür unter „KI-Schnittstelle“ einen Claude-Schlüssel hinterlegen. Ohne Claude enthält die Mail eine schlichte Liste.": "To do so, store a Claude key under “AI interface”. Without Claude the mail contains a plain list.",
 "Darstellung": "Appearance",
 "Darstellungsdichte": "Display density",
 "Das Adressbuch füllt sich von selbst: mit allen, denen Sie schreiben, und mit Absendern, die Ihnen schreiben (ohne Newsletter und automatische Absender). Beim Schreiben werden die häufigsten Kontakte zuerst vorgeschlagen.": "The address book fills itself: with everyone you write to and with senders who write to you (excluding newsletters and automatic senders). When writing, the most frequent contacts are suggested first.",
@@ -448,12 +494,9 @@ export const EN = {
 "Das Ende liegt vor dem Beginn.": "The end is before the start.",
 "Das Fenster wurde vom Browser blockiert – bitte Pop-ups für diese Seite erlauben.": "The window was blocked by the browser – please allow pop-ups for this site.",
 "Das Logo ist auch verkleinert noch zu groß. Bitte eine einfachere Grafik wählen.": "Even reduced, the logo is still too large. Please choose a simpler graphic.",
-"Das Umformulieren mit Claude ist danach abgeschaltet.": "Rephrasing with Claude will then be switched off.",
 "Datei anhängen": "Attach file",
 "Dateiname, Betreff oder Absender …": "File name, subject or sender …",
 "Datenbank-Migrationen": "Database migrations",
-"Datenschutz: Beim Umformulieren wird der jeweilige Text (bzw. die Markierung) an Anthropic übertragen. Empfänger, Betreff und Anhänge werden nicht übertragen. Ohne Schlüssel findet keine Übertragung statt.": "Privacy: when rephrasing, the respective text (or the selection) is sent to Anthropic. Recipients, subject and attachments are not transmitted. Without a key nothing is transmitted.",
-"Datum und Uhrzeit bitte selbst eintragen. Mit einem Claude-API-Schlüssel (Einstellungen → KI-Schnittstelle) werden sie aus der Mail vorgeschlagen.": "Please enter date and time yourself. With a Claude API key (Settings → AI interface) they are suggested from the mail.",
 "Datum: ": "Date: ",
 "Dauer": "Duration",
 "Delegiert": "Delegated",
@@ -521,7 +564,6 @@ export const EN = {
 "Eigene Anweisung …": "Custom instruction …",
 "Eigene Ordner stehen zur Auswahl, sobald oben ein Konto gewählt ist.": "Your own folders are available as soon as an account is chosen above.",
 "Eigene Regel": "Custom rule",
-"Einen Schlüssel erstellen Sie in der Claude Console (console.anthropic.com → API Keys). Ein Claude-Abo (Pro/Max) oder ein Claude-Code-Zugang lässt sich hier nicht verwenden. Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.": "Create a key in the Claude Console (console.anthropic.com → API Keys). A Claude subscription (Pro/Max) or Claude Code access cannot be used here. The key is stored encrypted and never shown again.",
 "Einfügen": "Insert",
 "Einklappen": "Collapse",
 "Einladung": "Invitation",
@@ -600,7 +642,6 @@ export const EN = {
 "Förmlicher": "More formal",
 "Füllt die Serverdaten aus. Bei eigener Domain die Angaben des Hosters verwenden.": "Fills in the server details. For your own domain use your hosting provider's settings.",
 "Für Zusammenfassungen und Antwortvorschläge wird ein API-Schlüssel von Anthropic benötigt. Jetzt in den Einstellungen hinterlegen?": "Summaries and reply suggestions need an API key from Anthropic. Add it in the settings now?",
-"Für den Tagesüberblick braucht es einen Claude-API-Schlüssel. ": "The daily overview needs a Claude API key. ",
 "Für dieses Konto nicht verfügbar: ": "Not available for this account: ",
 "Ganztägig": "All day",
 "Ganztägige Termine": "All-day events",
@@ -784,11 +825,6 @@ export const EN = {
 "Menü": "Menu",
 "Mi": "Wed",
 "Migrationen ausführen": "Run migrations",
-"Mit Claude ins Deutsche übersetzen": "Translate into German with Claude",
-"Mit Claude umformulieren": "Rephrase with Claude",
-"Mit Claude umformuliert. Bitte prüfen Sie den Text vor dem Senden.": "Rephrased with Claude. Please check the text before sending.",
-"Mit Claude zusammenfassen": "Summarise with Claude",
-"Mit Zusammenfassung von Claude": "With a summary by Claude",
 "Mit aktueller Suche überschreiben": "Overwrite with current search",
 "Mit einem Passkey melden Sie sich per Fingerabdruck, Gesicht oder Geräte-PIN an – ohne Passwort und ohne Code. Passkeys lassen sich nicht abfischen: Sie funktionieren nur auf dieser Adresse.": "With a passkey you sign in with your fingerprint, face or device PIN – without a password and without a code. Passkeys cannot be phished: they only work on this address.",
 "Mit freundlichen Grüßen": "Kind regards",
@@ -856,7 +892,6 @@ export const EN = {
 "Newsletter-Abmeldung automatisch durchführen": "Unsubscribe from newsletters automatically",
 "Newsletter-Abmeldung durch die KI": "Newsletter unsubscription by the AI",
 "Newsletter-Abmeldungen": "Newsletter unsubscriptions",
-"Nicht enthalten: Passwörter, der Claude-API-Schlüssel, KI-Zugänge und die E-Mails selbst – die liegen auf Ihren Mailservern und werden nach dem Einrichten neu abgerufen.": "Not included: passwords, the Claude API key, AI access and the emails themselves – they are on your mail servers and are fetched again after setup.",
 "Nicht gespeichert": "Not saved",
 "Nicht mehr vorschlagen": "Stop suggesting",
 "Nicht mehr vorschlagen?": "Stop suggesting?",
@@ -1073,7 +1108,6 @@ export const EN = {
 "Termin abgesagt": "Event cancelled",
 "Termin an diesem Tag": "Event on this day",
 "Termin aus Mail anlegen …": "Create event from mail …",
-"Termin aus dieser Mail anlegen – Claude schlägt Datum, Uhrzeit und Ort vor, Sie prüfen und speichern": "Create event from this mail – Claude suggests date, time and location, you check and save",
 "Termin ausgeblendet.": "Event hidden.",
 "Termin bearbeiten": "Edit event",
 "Termin gelöscht.": "Event deleted.",
@@ -1111,7 +1145,6 @@ export const EN = {
 "Umbenennen": "Rename",
 "Umbenennen …": "Rename …",
 "Umformulieren": "Rephrase",
-"Umformulieren mit Claude": "Rephrase with Claude",
 "Umschalt + Klick": "Shift + click",
 "Umzug gestartet.": "Move started.",
 "Umzug starten": "Start move",
@@ -1143,10 +1176,6 @@ export const EN = {
 "Von": "From",
 "Von (altes Postfach)": "From (old mailbox)",
 "Von (optional)": "From (optional)",
-"Von Claude aus der Mail vorgeschlagen – bitte prüfen.": "Suggested by Claude from the mail – please check.",
-"Von Claude erstellt – wichtige Angaben bitte in der Nachricht prüfen.": "Created by Claude – please check important details in the message.",
-"Von Claude vorgeschlagen.": "Suggested by Claude.",
-"Von Claude übersetzt – maßgeblich ist das Original.": "Translated by Claude – the original is authoritative.",
 "Von der KI vorbereitet": "Prepared by the AI",
 "Von der KI vorbereitet – wartet auf Ihre Freigabe": "Prepared by the AI – awaiting your approval",
 "Von der KI vorbereitete E-Mails erscheinen hier und werden erst nach Ihrer Freigabe gesendet.": "Emails prepared by the AI appear here and are only sent after your approval.",
@@ -1204,7 +1233,6 @@ export const EN = {
 "Wo": "Where",
 "Woche": "Week",
 "Wohin damit?": "Where does this go?",
-"Wohin damit? Ordnervorschlag aus bisherigen Ablagen bzw. von Claude – verschoben wird erst nach Ihrem Klick": "Where does this go? Folder suggestion from previous filing or from Claude – nothing is moved until you click",
 "Wählen Sie eine Nachricht aus.": "Select a message.",
 "Wählen Sie einen Entwurf aus.": "Select a draft.",
 "Während der Aktualisierung (meist unter einer Minute) zeigt die Anwendung eine Wartungsseite. Ihre Daten bleiben erhalten.": "During the update (usually under a minute) the application shows a maintenance page. Your data is preserved.",
@@ -1365,6 +1393,30 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"Datenschutz: Für die KI-Funktionen wird der jeweilige Text bzw. die geöffnete Mail an {1} übertragen – nur auf Knopfdruck, ohne Anhänge. Ohne Einrichtung findet keine Übertragung statt.",
+"Privacy: for the AI features the respective text or the open mail is sent to {1} – only when you click, without attachments. Without setup nothing is transmitted."
+],
+[
+"{#1} Modelle gefunden – beim Tippen ins Modellfeld erscheinen sie zur Auswahl.",
+"{1} models found – they appear as suggestions when you type in the model field."
+],
+[
+"Von der KI aus der Mail vorgeschlagen – bitte prüfen. {1}",
+"Suggested by the AI from the mail – please check. {1}"
+],
+[
+"Die KI hat in dieser Mail keinen Termin gefunden. {1}",
+"The AI found no event in this mail. {1}"
+],
+[
+"Grundlage: {1} ungelesene Nachricht(en) (nur Absender, Betreff und Vorschau) und Ihre Termine. Von der KI erstellt – bitte im Zweifel prüfen.",
+"Based on: {1} unread message(s) (sender, subject and preview only) and your events. Created by the AI – please check if in doubt."
+],
+[
+"Die KI schlägt als Versandzeitpunkt {1} vor.",
+"The AI suggests {1} as the sending time."
+],
 [
 "zuletzt verbunden {1}",
 "last connected {1}"
@@ -1578,10 +1630,6 @@ export const EN_PATTERNS = [
 "Sending … {1}"
 ],
 [
-"Claude schlägt als Versandzeitpunkt {1} vor.",
-"Claude suggests {1} as the sending time."
-],
-[
 "Die von der KI vorbereitete Nachricht wird jetzt an {1} gesendet.",
 "The message prepared by the AI will now be sent to {1}."
 ],
@@ -1692,10 +1740,6 @@ export const EN_PATTERNS = [
 [
 "Regel angelegt. {1} vorhandene Nachricht(en) betroffen, {2} verschoben.",
 "Rule created. {1} existing message(s) affected, {2} moved."
-],
-[
-"Grundlage: {1} ungelesene Nachricht(en) (nur Absender, Betreff und Vorschau) und Ihre Termine. Von Claude erstellt – bitte im Zweifel prüfen.",
-"Based on: {1} unread message(s) (sender, subject and preview only) and your events. Created by Claude – please check if in doubt."
 ],
 [
 "Nach „{1}“ verschieben",
@@ -1936,14 +1980,6 @@ export const EN_PATTERNS = [
 [
 "Alle Adressen von @{1}",
 "All addresses at @{1}"
-],
-[
-"Claude hat in dieser Mail keinen Termin gefunden. {1}",
-"Claude found no event in this mail. {1}"
-],
-[
-"Von Claude aus der Mail vorgeschlagen – bitte prüfen. {1}",
-"Suggested by Claude from the mail – please check. {1}"
 ],
 [
 "{1} – Fehler beim Abruf: {2}",

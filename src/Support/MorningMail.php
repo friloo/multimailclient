@@ -5,7 +5,7 @@ namespace App\Support;
 
 use App\Ai\AiException;
 use App\Ai\Assistant;
-use App\Ai\Claude;
+use App\Ai\Providers;
 use App\Calendar\Calendar;
 use App\Calendar\Ics;
 use App\Core\Audit;
@@ -22,7 +22,7 @@ use App\Mail\Sync;
  * Morgen-Mail: der Tagesüberblick jeden Morgen als E-Mail an sich selbst – ungelesene wichtige Post,
  * Termine von heute und morgen, offene Einladungen und KI-Freigaben. Verschickt vom Cronjob.
  *
- * Mit Claude-Schlüssel (und eingeschalteter Option) schreibt Claude die Einleitung und wählt das Wichtigste aus;
+ * Mit eingerichteter KI (und eingeschalteter Option) schreibt die KI die Einleitung und wählt das Wichtigste aus;
  * sonst enthält die Mail eine schlichte Liste. Ungelesene Mails bleiben ungelesen.
  */
 final class MorningMail
@@ -178,12 +178,12 @@ final class MorningMail
             $byId[$m['id']] = $m;
         }
         $ai = null;
-        if ($cfg['ai'] && ($claude = Claude::fromSettings()) !== null) {
+        if ($cfg['ai'] && ($claude = Providers::fromSettings()) !== null) {
             try {
-                $ai = (new Assistant($claude))->briefing($data['mails'], $data['events'], self::todayLabel($now));
+                $ai = (new Assistant($claude))->briefing($data['mails'], $data['events'], self::todayLabel($now)) + ['by' => $claude->label()];
                 Audit::log('ai.briefing', ['mails' => count($data['mails']), 'events' => count($data['events']), 'model' => $claude->model(), 'mail' => true], 'cron');
             } catch (AiException $e) {
-                Log::warning('Morgen-Mail ohne Claude: ' . $e->getMessage());
+                Log::warning('Morgen-Mail ohne KI: ' . $e->getMessage());
             }
         }
         $pending = (int) Database::get()->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'pending_approval'");
@@ -320,7 +320,7 @@ final class MorningMail
                 . ($base !== '' ? '<a href="' . $esc($link('#/approvals')) . '" style="color:#6d28d9">' . $esc($msg) . '</a>' : $esc($msg)) . '</p>';
         }
 
-        $foot = 'Morgen-Mail aus MultiMailClient' . ($ai !== null ? ' · Zusammenfassung von Claude – wichtige Angaben bitte in den Nachrichten prüfen' : '')
+        $foot = 'Morgen-Mail aus MultiMailClient' . ($ai !== null ? ' · Zusammenfassung von ' . ($ai['by'] ?? 'der KI') . ' – wichtige Angaben bitte in den Nachrichten prüfen' : '')
             . ' · Abschalten unter Einstellungen → Allgemein → Morgen-Mail';
         $text[] = '';
         $text[] = '– ' . $foot;

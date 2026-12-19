@@ -2,6 +2,12 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.10.0
+
+- KI Ihrer Wahl: Neben Claude lassen sich jetzt auch OpenAI (ChatGPT), Mistral AI, Google Gemini, OpenRouter, Ollama und jeder Dienst mit OpenAI-kompatibler Schnittstelle anbinden (Einstellungen → KI-Schnittstelle → KI im Postfach). Umformulieren, Zusammenfassen, Antwortvorschläge, Übersetzen, Termin aus Mail, Ordnervorschlag, Tagesüberblick und Morgen-Mail laufen über den gewählten Anbieter.
+- Schlüssel und Modell werden je Anbieter getrennt und verschlüsselt gespeichert; „Modelle laden“ holt die verfügbaren Modelle vom Anbieter. Bei Ollama und eigener Adresse ist die Server-Adresse einstellbar.
+- Der Datenschutzhinweis nennt den Server, an den die Texte gehen. Bestehende Claude-Schlüssel gelten unverändert weiter.
+
 ## 1.9.1
 
 - Kontakte: Die Buchstaben in der Liste passen jetzt zur Sortierung nach Nachnamen (vorher stand z. B. „Ben Albrecht“ unter B).

@@ -6,7 +6,7 @@ namespace App\Ai;
 use App\Mail\TextToHtml;
 
 /**
- * Lesehilfen mit Claude: Zusammenfassung einer E-Mail und Antwortvorschläge.
+ * Lesehilfen mit der KI: Zusammenfassung einer E-Mail und Antwortvorschläge.
  * Der Inhalt der E-Mail stammt von Dritten und wird ausschließlich als Material übergeben.
  * Ergebnisse kommen als strukturiertes JSON zurück und werden im Browser nur als Text dargestellt.
  */
@@ -14,7 +14,7 @@ final class Assistant
 {
     public const MAX_INPUT = 40000;
 
-    public function __construct(private Claude $claude)
+    public function __construct(private Model $claude)
     {
     }
 
@@ -28,7 +28,7 @@ final class Assistant
         $data = self::decode($out);
         $summary = self::str($data['summary'] ?? '', 600);
         if ($summary === '') {
-            throw new AiException('Claude hat keine verwertbare Zusammenfassung geliefert.');
+            throw new AiException($this->claude->label() . ' hat keine verwertbare Zusammenfassung geliefert.');
         }
         return [
             'summary' => $summary,
@@ -63,7 +63,7 @@ final class Assistant
             }
         }
         if (!$items) {
-            throw new AiException('Claude hat keine verwertbaren Antwortvorschläge geliefert.');
+            throw new AiException($this->claude->label() . ' hat keine verwertbaren Antwortvorschläge geliefert.');
         }
         return $items;
     }
@@ -89,7 +89,7 @@ TXT;
         $data = self::decode($out);
         $text = self::str($data['text'] ?? '', 40000, true);
         if ($text === '') {
-            throw new AiException('Claude hat keine Übersetzung geliefert.');
+            throw new AiException($this->claude->label() . ' hat keine Übersetzung geliefert.');
         }
         return ['language' => self::str($data['language'] ?? '', 40), 'text' => $text];
     }
@@ -325,7 +325,7 @@ TXT;
             $cut = true;
         }
         if ($text === '') {
-            throw new AiException('Diese Nachricht enthält keinen Text, den Claude lesen könnte.');
+            throw new AiException('Diese Nachricht enthält keinen Text, den die KI lesen könnte.');
         }
         $history = '';
         if (!empty($mail['thread']) && is_array($mail['thread'])) {
@@ -385,7 +385,7 @@ TXT;
             $data = json_decode($m[0], true);
         }
         if (!is_array($data)) {
-            throw new AiException('Die Antwort von Claude war nicht lesbar. Bitte erneut versuchen.');
+            throw new AiException('Die Antwort der KI war nicht lesbar. Bitte erneut versuchen.');
         }
         return $data;
     }

@@ -610,9 +610,9 @@ function morningCard() {
       check('Jeden Morgen einen Tagesüberblick per E-Mail', on, 'Termine von heute und morgen, wichtige ungelesene Post und offene KI-Freigaben – als Mail an Sie selbst. Verschickt vom Cronjob (siehe README), auch wenn MultiMailClient geschlossen ist.'),
       c.enabled ? h('div', { class: 'grid2' }, field('Uhrzeit', time), field('Von und an', acc)) : null,
       c.enabled ? check('Auch am Wochenende', weekend) : null,
-      c.enabled ? check('Mit Zusammenfassung von Claude', ai, state.settings.ai_rewrite_configured
-        ? 'Claude wählt die wichtigsten Mails aus und schreibt eine kurze Einleitung. Übertragen werden nur Absender, Betreff und Vorschau ungelesener Mails sowie die Termine.'
-        : 'Dafür unter „KI-Schnittstelle“ einen Claude-Schlüssel hinterlegen. Ohne Claude enthält die Mail eine schlichte Liste.') : null,
+      c.enabled ? check('Mit Zusammenfassung der KI', ai, state.settings.ai_rewrite_configured
+        ? 'Die KI wählt die wichtigsten Mails aus und schreibt eine kurze Einleitung. Übertragen werden nur Absender, Betreff und Vorschau ungelesener Mails sowie die Termine.'
+        : 'Dafür unter „KI-Schnittstelle“ eine KI einrichten. Ohne KI enthält die Mail eine schlichte Liste.') : null,
       c.enabled && !state.settings.cron_last_run ? h('p', { class: 'muted small warn-text' }, 'Der Cronjob ist noch nie gelaufen – ohne ihn kommt keine Morgen-Mail.') : null,
       h('div', { class: 'row-actions' }, test, c.last ? h('small', { class: 'muted' }, 'Zuletzt verschickt am ' + new Date(c.last + 'T12:00:00').toLocaleDateString(LOCALE)) : null));
   };
@@ -799,47 +799,89 @@ async function aiTab(el) {
     try { await post('/api/settings', { ai_unsubscribe_mailto: unsubMail.checked }); toast('Gespeichert.', 'success'); } catch (e) { errorToast(e); }
   });
 
-  // ---- Umformulieren mit Claude (eigener API-Schlüssel)
-  const keyInput = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: s.settings.ai_rewrite_configured ? '•••••••• (gespeichert – zum Ändern neu eingeben)' : 'sk-ant-…' });
-  const modelInput = h('input', { type: 'text', value: s.settings.ai_model || 'claude-opus-5-5', spellcheck: 'false' });
+  // ---- KI im Postfach: Claude oder ein OpenAI-kompatibler Dienst
+  const byId = (id) => s.settings.ai_providers.find((p) => p.id === id) || s.settings.ai_providers[0];
+  let cur = byId(s.settings.ai_provider);
+  const providerSel = h('select', { 'aria-label': 'Anbieter' }, s.settings.ai_providers.map((p) => h('option', { value: p.id, selected: p.id === cur.id }, p.name)));
+  const keyInput = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false' });
+  const baseInput = h('input', { type: 'url', spellcheck: 'false', placeholder: 'https://…/v1' });
+  const modelList = h('datalist', { id: 'ai-model-list' });
+  const modelInput = h('input', { type: 'text', spellcheck: 'false', list: 'ai-model-list' });
   const keyState = h('span', { class: 'key-state' });
-  const drawKeyState = () => mount(keyState, s.settings.ai_rewrite_configured
-    ? [icon('check', 16), h('span', { class: 'ok-text' }, 'Schlüssel hinterlegt')]
-    : h('span', { class: 'muted' }, 'Noch kein Schlüssel hinterlegt'));
-  drawKeyState();
+  const keyHint = h('small', { class: 'hint' });
+  const modelHint = h('small', { class: 'hint' });
+  const privacy = h('span');
+  const keyField = h('label', { class: 'field' }, h('span', { class: 'field-label' }), keyInput, keyHint);
+  const baseField = field('Server-Adresse', baseInput, 'Adresse der Schnittstelle, meist mit /v1 am Ende.');
+  const loadBtn = h('button', { class: 'btn btn-small', type: 'button', onclick: async () => {
+    loadBtn.disabled = true;
+    try {
+      await saveAi();
+      const r = await post('/api/ai/models', { provider: cur.id });
+      mount(modelList, r.items.map((m) => h('option', { value: m })));
+      toast(r.items.length ? t(`${r.items.length} Modelle gefunden – beim Tippen ins Modellfeld erscheinen sie zur Auswahl.`) : t('Der Dienst nennt keine Modelle. Bitte den Namen selbst eintragen.'), 'info', 5000);
+      modelInput.focus();
+    } catch (e) { errorToast(e); } finally { loadBtn.disabled = false; }
+  } }, icon('refresh', 15), 'Modelle laden');
+  const draw = () => {
+    cur = byId(providerSel.value);
+    keyField.querySelector('.field-label').textContent = t(cur.key_required ? 'API-Schlüssel' : 'API-Schlüssel (falls nötig)');
+    keyInput.value = '';
+    keyInput.placeholder = cur.has_key ? t('•••••••• (gespeichert – zum Ändern neu eingeben)') : (cur.id === 'anthropic' ? 'sk-ant-…' : '');
+    keyHint.textContent = t(cur.key_hint) + ' ' + t('Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.');
+    baseField.hidden = !cur.editable;
+    baseInput.value = cur.editable ? cur.base : '';
+    modelInput.value = cur.model;
+    modelInput.placeholder = t(cur.model_hint);
+    modelHint.textContent = cur.id === 'anthropic'
+      ? t('Standard: claude-opus-5-5. Andere Claude-Modelle sind möglich, z. B. claude-sonnet-5-5 (günstiger) oder claude-haiku-5-5 (am günstigsten).')
+      : t('Tragen Sie den Namen des Modells ein oder wählen Sie ihn nach „Modelle laden“ aus.');
+    mount(modelList);
+    mount(keyState, cur.has_key
+      ? [icon('check', 16), h('span', { class: 'ok-text' }, 'Schlüssel hinterlegt')]
+      : (cur.key_required ? h('span', { class: 'muted' }, 'Noch kein Schlüssel hinterlegt') : null));
+    removeBtn.hidden = !cur.has_key;
+    const host = (() => { try { return new URL(cur.editable ? (baseInput.value || cur.base) : cur.base).host; } catch { return ''; } })();
+    mount(privacy, host
+      ? t(`Datenschutz: Für die KI-Funktionen wird der jeweilige Text bzw. die geöffnete Mail an ${host} übertragen – nur auf Knopfdruck, ohne Anhänge. Ohne Einrichtung findet keine Übertragung statt.`)
+      : t('Datenschutz: Ohne Einrichtung findet keine Übertragung statt.'));
+  };
+  providerSel.addEventListener('change', draw);
   const saveAi = async (removeKey = false) => {
-    const body = { ai_model: modelInput.value.trim() };
-    if (removeKey) body.anthropic_api_key = '';
-    else if (keyInput.value.trim()) body.anthropic_api_key = keyInput.value.trim();
+    const body = { ai_target: cur.id, ai_provider: cur.id, ai_model: modelInput.value.trim() };
+    if (cur.editable) body.ai_base_url = baseInput.value.trim();
+    if (removeKey) body.ai_api_key = '';
+    else if (keyInput.value.trim()) body.ai_api_key = keyInput.value.trim();
     const r = await post('/api/settings', body);
     s.settings = r.settings;
     state.settings = r.settings;
-    keyInput.value = '';
-    keyInput.placeholder = s.settings.ai_rewrite_configured ? t('•••••••• (gespeichert – zum Ändern neu eingeben)') : 'sk-ant-…';
-    drawKeyState();
-    removeBtn.hidden = !s.settings.ai_rewrite_configured;
+    const keep = cur.id;
+    providerSel.value = keep;
+    draw();
   };
-  const removeBtn = h('button', { class: 'btn btn-danger-outline', hidden: !s.settings.ai_rewrite_configured, onclick: async () => {
-    if (!(await confirmDialog('Schlüssel entfernen?', 'Das Umformulieren mit Claude ist danach abgeschaltet.', { okLabel: 'Entfernen', danger: true }))) return;
+  const removeBtn = h('button', { class: 'btn btn-danger-outline', onclick: async () => {
+    if (!(await confirmDialog('Schlüssel entfernen?', 'Die KI-Funktionen sind danach abgeschaltet, bis ein Schlüssel hinterlegt ist.', { okLabel: 'Entfernen', danger: true }))) return;
     try { await saveAi(true); toast('Schlüssel entfernt.', 'success'); } catch (e) { errorToast(e); }
   } }, 'Schlüssel entfernen');
   const testBtn = h('button', { class: 'btn', onclick: async () => {
     testBtn.disabled = true;
     try {
-      if (keyInput.value.trim() || modelInput.value.trim() !== s.settings.ai_model) await saveAi();
+      await saveAi();
       const r = await post('/api/ai/test');
       toast(r.message, 'success', 5000);
     } catch (e) { errorToast(e); } finally { testBtn.disabled = false; }
   } }, 'Verbindung testen');
+  draw();
 
   mount(el,
-    card('Umformulieren mit Claude',
-      h('p', null, 'Beim Schreiben einer E-Mail können Sie Ihren Text mit „Umformulieren“ von Claude überarbeiten lassen – freundlicher, förmlicher, kürzer, korrigiert oder übersetzt. Markieren Sie einen Teil, wird nur dieser geändert. Das Ergebnis können Sie mit einem Klick rückgängig machen.'),
-      h('div', { class: 'banner banner-info' }, icon('shield', 18), h('span', null,
-        'Datenschutz: Beim Umformulieren wird der jeweilige Text (bzw. die Markierung) an Anthropic übertragen. Empfänger, Betreff und Anhänge werden nicht übertragen. Ohne Schlüssel findet keine Übertragung statt.')),
-      field('Anthropic-API-Schlüssel', keyInput, 'Einen Schlüssel erstellen Sie in der Claude Console (console.anthropic.com → API Keys). Ein Claude-Abo (Pro/Max) oder ein Claude-Code-Zugang lässt sich hier nicht verwenden. Der Schlüssel wird verschlüsselt gespeichert und nie wieder angezeigt.'),
+    card('KI im Postfach',
+      h('p', null, 'Umformulieren, Zusammenfassen, Antwortvorschläge, Übersetzen, Termin aus Mail, Ordnervorschlag und Tagesüberblick. Wählen Sie, welche KI das übernimmt: Claude, ChatGPT, Mistral, Gemini, ein Dienst über OpenRouter oder ein eigenes Modell, z. B. mit Ollama.'),
+      h('div', { class: 'banner banner-info' }, icon('shield', 18), privacy),
+      field('Anbieter', providerSel),
+      baseField,
+      keyField,
       keyState,
-      field('Modell', modelInput, 'Standard: claude-opus-5-5. Andere Claude-Modelle sind möglich, z. B. claude-sonnet-5-5 (günstiger) oder claude-haiku-5-5 (am günstigsten).'),
+      h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'Modell'), h('div', { class: 'row-inline' }, modelInput, loadBtn), modelList, modelHint),
       h('div', { class: 'actions' },
         h('button', { class: 'btn btn-primary', onclick: async () => { try { await saveAi(); toast('Gespeichert.', 'success'); } catch (e) { errorToast(e); } } }, 'Speichern'),
         testBtn, removeBtn)),
@@ -1640,7 +1682,7 @@ async function backupTab(el) {
   mount(el,
     card('Sicherung herunterladen',
       h('p', { class: 'muted' }, 'Sichert die Einrichtung als Datei: Einstellungen, Konten (Server, Benutzer, Aliase – ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen.'),
-      h('p', { class: 'muted small' }, 'Nicht enthalten: Passwörter, der Claude-API-Schlüssel, KI-Zugänge und die E-Mails selbst – die liegen auf Ihren Mailservern und werden nach dem Einrichten neu abgerufen.'),
+      h('p', { class: 'muted small' }, 'Nicht enthalten: Passwörter, API-Schlüssel der KI, KI-Zugänge und die E-Mails selbst – die liegen auf Ihren Mailservern und werden nach dem Einrichten neu abgerufen.'),
       h('div', { class: 'actions' }, h('a', { class: 'btn btn-primary', href: BASE + '/api/backup', download: '' }, icon('download', 16), 'Sicherung herunterladen'))),
     card('Sicherung einlesen',
       h('p', { class: 'muted' }, 'Zum Umzug auf einen neuen Server oder nach einer Neuinstallation. Vorhandene Konten, Regeln und Textbausteine bleiben unverändert; neue Konten werden ausgeschaltet angelegt, bis Sie das Passwort eintragen.'),

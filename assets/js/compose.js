@@ -425,11 +425,11 @@ function buildCompose(shell, draft) {
     h('div', null, h('strong', null, pending ? 'Von der KI vorbereitet – wartet auf Ihre Freigabe' : 'Von der KI vorbereitet'),
       draft.ai_note ? h('div', { class: 'small' }, draft.ai_note) : null,
       pending && draft.suggested_send_at && new Date(draft.suggested_send_at) > new Date() ? h('div', { class: 'small ai-suggest-when' },
-        `Claude schlägt als Versandzeitpunkt ${formatWhen(draft.suggested_send_at)} vor. `,
+        `Die KI schlägt als Versandzeitpunkt ${formatWhen(draft.suggested_send_at)} vor. `,
         h('button', { class: 'btn btn-sm', onclick: () => scheduleAt(new Date(draft.suggested_send_at)) }, icon('clock', 14), 'Freigeben & so planen')) : null)) : null;
   const errBanner = draft.error ? h('div', { class: 'banner banner-error' }, icon('alert', 18), h('span', null, 'Letzter Sendeversuch fehlgeschlagen: ' + draft.error)) : null;
 
-  const aiBtn = h('button', { class: 'btn btn-ghost ai-rewrite-btn', title: 'Mit Claude umformulieren', onmousedown: (e) => e.preventDefault(), onclick: (e) => aiMenu(e.currentTarget) }, icon('sparkles', 16), h('span', { class: 'hide-narrow' }, 'Umformulieren'));
+  const aiBtn = h('button', { class: 'btn btn-ghost ai-rewrite-btn', title: 'Mit KI umformulieren', onmousedown: (e) => e.preventDefault(), onclick: (e) => aiMenu(e.currentTarget) }, icon('sparkles', 16), h('span', { class: 'hide-narrow' }, 'Umformulieren'));
   const aiUndo = h('div', { class: 'banner banner-ai ai-undo', hidden: true });
   const sendBtn = h('button', { class: 'btn btn-primary split-main', onclick: () => send() }, icon('send', 16), isAi && pending ? 'Freigeben & senden' : 'Senden');
   const laterBtn = h('button', { class: 'btn btn-primary split-more', title: 'Später senden …', 'aria-label': 'Später senden', onclick: (e) => laterMenu(e.currentTarget) }, icon('down', 16));
@@ -537,7 +537,7 @@ function buildCompose(shell, draft) {
   function aiMenu(anchor) {
     if (!quill || aiBusy) return;
     if (!state.settings.ai_rewrite_configured) {
-      confirmDialog('Claude ist noch nicht eingerichtet', 'Zum Umformulieren wird ein API-Schlüssel von Anthropic benötigt. Jetzt in den Einstellungen hinterlegen? (Der Entwurf bleibt gespeichert.)', { okLabel: 'Zu den Einstellungen' })
+      confirmDialog('Die KI ist noch nicht eingerichtet', 'Zum Umformulieren muss zuerst eine KI eingerichtet werden (Claude, ChatGPT, Mistral, Gemini oder ein eigenes Modell). Jetzt in den Einstellungen einrichten? (Der Entwurf bleibt gespeichert.)', { okLabel: 'Zu den Einstellungen' })
         .then((ok) => { if (ok) { close(true).then(() => { location.hash = '#/settings/ai'; }); } });
       return;
     }
@@ -545,7 +545,7 @@ function buildCompose(shell, draft) {
     const hasSel = !!(sel && sel.length > 0);
     const items = AI_PRESETS.map(([key, label, ic]) => ({ label, icon: ic, onclick: () => aiRun(key, '', sel) }));
     items.push('-', { label: 'Eigene Anweisung …', icon: 'pen', onclick: async () => {
-      const text = await promptDialog('Mit Claude umformulieren', hasSel ? 'Was soll mit dem markierten Text geschehen?' : 'Was soll mit dem Text geschehen?', '');
+      const text = await promptDialog('Mit KI umformulieren', hasSel ? 'Was soll mit dem markierten Text geschehen?' : 'Was soll mit dem Text geschehen?', '');
       if (text && text.trim()) aiRun('custom', text.trim(), sel);
     } });
     items.unshift({ note: hasSel ? 'Nur die Markierung wird umformuliert.' : 'Der ganze Text wird umformuliert. Tipp: Text markieren, um nur einen Teil zu ändern.' });
@@ -564,7 +564,7 @@ function buildCompose(shell, draft) {
     aiBtn.disabled = true;
     quill.enable(false);
     shell.classList.add('ai-working');
-    mount(aiUndo, h('div', { class: 'spinner tiny' }), h('span', null, 'Claude formuliert um …'));
+    mount(aiUndo, h('div', { class: 'spinner tiny' }), h('span', null, 'Die KI formuliert um …'));
     aiUndo.hidden = false;
     try {
       const r = await post('/api/ai/rewrite', { html, preset, instruction, selection: !whole });
@@ -577,7 +577,7 @@ function buildCompose(shell, draft) {
         quill.clipboard.dangerouslyPasteHTML(index, r.html, 'user');
       }
       markDirty();
-      mount(aiUndo, icon('sparkles', 18), h('span', null, 'Mit Claude umformuliert. Bitte prüfen Sie den Text vor dem Senden.'),
+      mount(aiUndo, icon('sparkles', 18), h('span', null, 'Mit KI umformuliert. Bitte prüfen Sie den Text vor dem Senden.'),
         h('div', { class: 'spacer' }),
         h('button', { class: 'btn btn-small', onclick: () => { quill.setContents(before, 'user'); aiUndo.hidden = true; markDirty(); } }, 'Rückgängig'),
         h('button', { class: 'icon-btn', title: 'Hinweis schließen', onclick: () => { aiUndo.hidden = true; } }, icon('close', 16)));

@@ -7,6 +7,7 @@ use App\Calendar\Calendar;
 use App\Mail\SavedSearches;
 use App\Mail\Tags;
 use App\Ai\Claude;
+use App\Ai\Providers;
 use App\App;
 use App\Core\Auth;
 use App\Core\Config;
@@ -163,7 +164,11 @@ final class AppController
             'search_fulltext' => (bool) ($s['search_fulltext'] ?? true),
             'spam_learning' => (bool) ($s['spam_learning'] ?? true),
             'cron_last_run' => $s['cron_last_run'],
-            'ai_rewrite_configured' => (string) ($s['anthropic_api_key'] ?? '') !== '',
+            'ai_rewrite_configured' => Providers::configured(),
+            'ai_provider' => Providers::current(),
+            'ai_label' => Providers::label(),
+            'ai_host' => Providers::host(),
+            'ai_providers' => Providers::publicList(),
             'ai_model' => (string) ($s['ai_model'] ?? '') ?: Claude::DEFAULT_MODEL,
             'sidebar_collapsed' => array_values(array_map('strval', is_array($s['sidebar_collapsed'] ?? null) ? $s['sidebar_collapsed'] : [])),
         ];

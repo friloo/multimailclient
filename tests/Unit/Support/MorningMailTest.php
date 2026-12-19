@@ -65,13 +65,13 @@ final class MorningMailTest extends TestCase
         $now = self::at('2026-12-14 07:05');
         $mail = ['id' => 5, 'subject' => 'Frist', 'from_name' => '', 'from_email' => 'amt@x.example', 'is_newsletter' => false];
         $data = ['list' => ['total' => 9, 'items' => [$mail]], 'mails' => [], 'events' => []];
-        $ai = ['overview' => 'Heute ist ruhig.', 'important' => [['id' => 5, 'why' => 'Frist morgen'], ['id' => 99, 'why' => 'gibt es nicht']], 'todos' => ['Formular abschicken']];
+        $ai = ['overview' => 'Heute ist ruhig.', 'important' => [['id' => 5, 'why' => 'Frist morgen'], ['id' => 99, 'why' => 'gibt es nicht']], 'todos' => ['Formular abschicken'], 'by' => 'Mistral'];
         $r = MorningMail::render($now, $data, $ai, 0, [5 => $mail]);
         $this->assertStringContainsString('Heute ist ruhig.', $r['text']);
         $this->assertStringContainsString('amt@x.example: Frist – Frist morgen', $r['text']);
         $this->assertStringContainsString('… und 8 weitere', $r['text']);
         $this->assertStringContainsString('Formular abschicken', $r['text']);
-        $this->assertStringContainsString('Zusammenfassung von Claude', $r['text']);
+        $this->assertStringContainsString('Zusammenfassung von Mistral', $r['text']);
         $this->assertStringNotContainsString('KI-Entwurf', $r['text']);
     }
 }

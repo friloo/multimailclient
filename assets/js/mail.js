@@ -522,11 +522,11 @@ function renderReader() {
 
   const aiBox = h('div', { class: 'ai-box' });
   const aiTools = h('div', { class: 'ai-tools' },
-    h('button', { class: 'btn btn-ghost btn-small', title: 'Mit Claude zusammenfassen', onclick: () => aiSummarize(d, aiBox) }, icon('sparkles', 15), 'Zusammenfassen'),
-    h('button', { class: 'btn btn-ghost btn-small', title: 'Antwortvorschläge von Claude (berücksichtigt den Verlauf)', onclick: () => aiSuggest(d, aiBox) }, icon('reply', 15), 'Antwort vorschlagen'),
-    h('button', { class: 'btn btn-ghost btn-small', title: LANG === 'en' ? 'Translate into English with Claude' : 'Mit Claude ins Deutsche übersetzen', onclick: () => aiTranslate(d, aiBox) }, icon('translate', 15), 'Übersetzen'),
-    h('button', { class: 'btn btn-ghost btn-small', title: 'Termin aus dieser Mail anlegen – Claude schlägt Datum, Uhrzeit und Ort vor, Sie prüfen und speichern', onclick: () => aiEvent(d, aiBox) }, icon('calendar', 15), 'Termin'),
-    !['trash', 'junk', 'drafts'].includes(d.folder_role) ? h('button', { class: 'btn btn-ghost btn-small', title: 'Wohin damit? Ordnervorschlag aus bisherigen Ablagen bzw. von Claude – verschoben wird erst nach Ihrem Klick', onclick: () => aiFolder(d, aiBox) }, icon('folderMove', 15), 'Ablegen') : null);
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Mit KI zusammenfassen', onclick: () => aiSummarize(d, aiBox) }, icon('sparkles', 15), 'Zusammenfassen'),
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Antwortvorschläge der KI (berücksichtigt den Verlauf)', onclick: () => aiSuggest(d, aiBox) }, icon('reply', 15), 'Antwort vorschlagen'),
+    h('button', { class: 'btn btn-ghost btn-small', title: LANG === 'en' ? 'Translate into English with AI' : 'Mit KI ins Deutsche übersetzen', onclick: () => aiTranslate(d, aiBox) }, icon('translate', 15), 'Übersetzen'),
+    h('button', { class: 'btn btn-ghost btn-small', title: 'Termin aus dieser Mail anlegen – die KI schlägt Datum, Uhrzeit und Ort vor, Sie prüfen und speichern', onclick: () => aiEvent(d, aiBox) }, icon('calendar', 15), 'Termin'),
+    !['trash', 'junk', 'drafts'].includes(d.folder_role) ? h('button', { class: 'btn btn-ghost btn-small', title: 'Wohin damit? Ordnervorschlag aus bisherigen Ablagen bzw. von der KI – verschoben wird erst nach Ihrem Klick', onclick: () => aiFolder(d, aiBox) }, icon('folderMove', 15), 'Ablegen') : null);
   const cached = aiCache.get(d.id);
   if (cached?.summary) aiBox.append(summaryCard(d, cached.summary, aiBox));
   if (cached?.replies) aiBox.append(suggestCard(d, cached.replies, aiBox, cached.hint));
@@ -722,13 +722,13 @@ function threadBox(d) {
   return box;
 }
 
-// ---------------------------------------------------------------- Claude: Zusammenfassen und Antwortvorschläge
+// ---------------------------------------------------------------- KI: Zusammenfassen und Antwortvorschläge
 const aiCache = new Map();
 let aiBusy = false;
 
 function aiReady() {
   if (state.settings.ai_rewrite_configured) return true;
-  confirmDialog('Claude ist noch nicht eingerichtet', 'Für Zusammenfassungen und Antwortvorschläge wird ein API-Schlüssel von Anthropic benötigt. Jetzt in den Einstellungen hinterlegen?', { okLabel: 'Zu den Einstellungen' })
+  confirmDialog('Die KI ist noch nicht eingerichtet', 'Für Zusammenfassungen und Antwortvorschläge muss zuerst eine KI eingerichtet werden (Claude, ChatGPT, Mistral, Gemini oder ein eigenes Modell). Jetzt in den Einstellungen einrichten?', { okLabel: 'Zu den Einstellungen' })
     .then((ok) => { if (ok) location.hash = '#/settings/ai'; });
   return false;
 }
@@ -746,7 +746,7 @@ async function aiCall(d, box, kind, title, url, payload) {
   if (aiBusy || !aiReady()) return null;
   aiBusy = true;
   const card = aiCardShell(kind, title, box);
-  card.append(h('div', { class: 'ai-loading' }, h('div', { class: 'spinner tiny' }), 'Claude liest die Nachricht …'));
+  card.append(h('div', { class: 'ai-loading' }, h('div', { class: 'spinner tiny' }), 'Die KI liest die Nachricht …'));
   try {
     return await post(url, { message_id: d.id, ...payload });
   } catch (e) {
@@ -773,7 +773,7 @@ async function aiSuggest(d, box, hint = '') {
   if (current?.id === d.id) box.querySelector('.ai-card[data-kind="replies"]')?.replaceWith(suggestCard(d, r.replies, box, hint));
 }
 
-/** Termin aus der Mail: Claude schlägt vor, gespeichert wird erst im Termin-Dialog. Ohne Claude nur mit dem Betreff. */
+/** Termin aus der Mail: die KI schlägt vor, gespeichert wird erst im Termin-Dialog. Ohne KI nur mit dem Betreff. */
 async function aiEvent(d, box) {
   const base = {
     account_id: d.account_id,
@@ -781,14 +781,14 @@ async function aiEvent(d, box) {
     description: `Aus der E-Mail von ${d.from.name || d.from.email} vom ${formatFullDate(d.date)}`,
   };
   if (!state.settings.ai_rewrite_configured) {
-    editEvent(null, { prefill: { ...base, note: 'Datum und Uhrzeit bitte selbst eintragen. Mit einem Claude-API-Schlüssel (Einstellungen → KI-Schnittstelle) werden sie aus der Mail vorgeschlagen.' } });
+    editEvent(null, { prefill: { ...base, note: 'Datum und Uhrzeit bitte selbst eintragen. Mit eingerichteter KI (Einstellungen → KI-Schnittstelle) werden sie aus der Mail vorgeschlagen.' } });
     return;
   }
   const r = await aiCall(d, box, 'event', 'Termin', '/api/ai/event', {});
   box.querySelector('.ai-card[data-kind="event"]')?.remove();
   if (!r) return;
   if (!r.found) {
-    toast('Claude hat in dieser Mail keinen Termin gefunden.' + (r.note ? ' ' + r.note : ''), 'info', 6000);
+    toast('Die KI hat in dieser Mail keinen Termin gefunden.' + (r.note ? ' ' + r.note : ''), 'info', 6000);
     editEvent(null, { prefill: { ...base, note: 'Kein Termin erkannt – bitte Datum und Uhrzeit eintragen.' } });
     return;
   }
@@ -798,7 +798,7 @@ async function aiEvent(d, box) {
     start: r.start, end: r.end, all_day: r.all_day,
     location: r.location,
     description: [r.description, base.description].filter(Boolean).join('\n\n'),
-    note: 'Von Claude aus der Mail vorgeschlagen – bitte prüfen.' + (r.note ? ' ' + r.note : ''),
+    note: 'Von der KI aus der Mail vorgeschlagen – bitte prüfen.' + (r.note ? ' ' + r.note : ''),
   } });
 }
 
@@ -866,9 +866,9 @@ function ruleFromMail(d) {
   });
 }
 
-/** Tagesüberblick mit Claude: was ist wichtig, was ist zu tun? */
+/** Tagesüberblick mit der KI: was ist wichtig, was ist zu tun? */
 export async function openBriefing() {
-  const body = h('div', { class: 'briefing' }, h('div', { class: 'ai-loading' }, h('div', { class: 'spinner tiny' }), 'Claude liest Ihre ungelesene Post und die Termine der nächsten Tage …'));
+  const body = h('div', { class: 'briefing' }, h('div', { class: 'ai-loading' }, h('div', { class: 'spinner tiny' }), 'Die KI liest Ihre ungelesene Post und die Termine der nächsten Tage …'));
   const dlg = modal('Tagesüberblick', body, { wide: true });
   try {
     const r = await post('/api/ai/briefing');
@@ -882,14 +882,14 @@ export async function openBriefing() {
       r.todos.length ? h('section', null, h('h3', null, 'Zu tun'), h('ul', { class: 'ai-points ai-todos' }, r.todos.map((todo) => h('li', null, todo)))) : null,
       r.events.length ? h('section', null, h('h3', null, 'Termine'), h('ul', { class: 'ai-points' }, r.events.map((e) => h('li', null, `${e.when}: ${e.summary}${e.location ? ' (' + e.location + ')' : ''}${e.status ? ' – ' + e.status : ''}`))),
         h('a', { class: 'link-btn small', href: '#/calendar', onclick: () => dlg.close() }, 'Zum Kalender')) : null,
-      h('p', { class: 'ai-note muted small' }, `Grundlage: ${r.unread} ungelesene Nachricht(en) (nur Absender, Betreff und Vorschau) und Ihre Termine. Von Claude erstellt – bitte im Zweifel prüfen.`));
+      h('p', { class: 'ai-note muted small' }, `Grundlage: ${r.unread} ungelesene Nachricht(en) (nur Absender, Betreff und Vorschau) und Ihre Termine. Von der KI erstellt – bitte im Zweifel prüfen.`));
   } catch (e) {
-    if (e.data?.not_configured) mount(body, h('p', null, 'Für den Tagesüberblick braucht es einen Claude-API-Schlüssel. ', h('a', { href: '#/settings/ai', onclick: () => dlg.close() }, 'Jetzt einrichten')));
+    if (e.data?.not_configured) mount(body, h('p', null, 'Für den Tagesüberblick braucht es eine eingerichtete KI. ', h('a', { href: '#/settings/ai', onclick: () => dlg.close() }, 'Jetzt einrichten')));
     else mount(body, h('p', { class: 'error' }, e.message));
   }
 }
 
-/** „Wohin damit?“ – Ordnervorschlag. Funktioniert auch ohne Claude (aus bisherigen Ablagen). */
+/** „Wohin damit?“ – Ordnervorschlag. Funktioniert auch ohne KI (aus bisherigen Ablagen). */
 let folderBusy = false;
 async function aiFolder(d, box) {
   if (folderBusy) return;
@@ -918,7 +918,7 @@ async function aiFolder(d, box) {
     fresh.append(h('p', { class: 'ai-folder-main' }, 'Vorschlag: ', h('strong', null, r.folder.path)));
     if (r.reason) fresh.append(h('p', { class: 'muted small' }, r.reason));
   } else if (!r.new_folder) {
-    fresh.append(h('p', null, r.source === 'ai' ? 'Claude hat keinen passenden Ordner gefunden.' : 'Noch kein passender Ordner bekannt – legen Sie ähnliche Mails ein paarmal ab, dann lernt der Vorschlag mit.'));
+    fresh.append(h('p', null, r.source === 'ai' ? 'Die KI hat keinen passenden Ordner gefunden.' : 'Noch kein passender Ordner bekannt – legen Sie ähnliche Mails ein paarmal ab, dann lernt der Vorschlag mit.'));
     if (r.reason) fresh.append(h('p', { class: 'muted small' }, r.reason));
   }
   const actions = h('div', { class: 'ai-sugg-actions' });
@@ -936,7 +936,7 @@ async function aiFolder(d, box) {
   }
   actions.append(h('button', { class: 'btn btn-small btn-ghost', onclick: () => { fresh.remove(); moveDialog([d.id]); } }, 'Anderer Ordner …'));
   fresh.append(actions);
-  const note = [r.source === 'ai' ? 'Von Claude vorgeschlagen.' : (r.folder ? 'Aus Ihren bisherigen Ablagen.' : ''), r.note].filter(Boolean).join(' ');
+  const note = [r.source === 'ai' ? 'Von der KI vorgeschlagen.' : (r.folder ? 'Aus Ihren bisherigen Ablagen.' : ''), r.note].filter(Boolean).join(' ');
   if (note) fresh.append(h('p', { class: 'ai-note muted small' }, note));
 }
 
@@ -950,7 +950,7 @@ async function aiTranslate(d, box) {
 function translationCard(d, r, box) {
   const card = aiCardShell('translation', r.language ? `Übersetzung aus dem ${r.language.replace(/^(\w+)$/, '$1en')}` : 'Übersetzung', box, () => { const c = aiCache.get(d.id); if (c) delete c.translation; });
   card.append(h('div', { class: 'ai-translation' }, r.text));
-  card.append(h('p', { class: 'ai-note muted small' }, 'Von Claude übersetzt – maßgeblich ist das Original.'));
+  card.append(h('p', { class: 'ai-note muted small' }, 'Von der KI übersetzt – maßgeblich ist das Original.'));
   return card;
 }
 
@@ -962,7 +962,7 @@ function summaryCard(d, r, box) {
     card.append(h('div', { class: 'ai-sub' }, icon('check', 14), 'Zu tun'),
       h('ul', { class: 'ai-points ai-todos' }, r.todos.map((p) => h('li', null, p))));
   }
-  card.append(h('p', { class: 'ai-note muted small' }, 'Von Claude erstellt – wichtige Angaben bitte in der Nachricht prüfen.'));
+  card.append(h('p', { class: 'ai-note muted small' }, 'Von der KI erstellt – wichtige Angaben bitte in der Nachricht prüfen.'));
   return card;
 }
 

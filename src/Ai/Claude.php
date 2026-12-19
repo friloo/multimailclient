@@ -13,7 +13,7 @@ use App\Core\Settings;
  * Bewusst ohne SDK: Die Anwendung hat keine Laufzeit-Abhängigkeiten (kein vendor/ auf dem
  * Server, vendor/ ist zudem vor dem Updater geschützt). Der Aufruf ist ein einzelner HTTPS-POST.
  */
-final class Claude
+final class Claude implements Model
 {
     public const API_VERSION = '2026-10-21';
     public const DEFAULT_MODEL = 'claude-opus-5-5';
@@ -58,6 +58,28 @@ final class Claude
     public function model(): string
     {
         return $this->model;
+    }
+
+    public function label(): string
+    {
+        return 'Claude';
+    }
+
+    /** Modelle des Kontos (GET /v1/models), neueste zuerst. */
+    public function models(): array
+    {
+        $res = ($this->transport)('GET', $this->baseUrl . '/v1/models?limit=100', $this->headers(false), null);
+        if ($res['status'] !== 200) {
+            throw self::httpError($res['status'], $res['body']);
+        }
+        $data = json_decode($res['body'], true);
+        $out = [];
+        foreach ((array) ($data['data'] ?? []) as $m) {
+            if (is_array($m) && is_string($m['id'] ?? null)) {
+                $out[] = $m['id'];
+            }
+        }
+        return $out;
     }
 
     /** Baut den Anfragekörper. Bewusst ohne temperature/top_p/top_k und ohne „thinking: disabled“ – beides lehnt die API ab. */

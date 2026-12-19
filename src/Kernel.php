@@ -283,6 +283,7 @@ final class Kernel
         $r->post('/api/ai/folder', [$ai, 'folder']);
         $r->post('/api/ai/briefing', [$ai, 'briefing']);
         $r->post('/api/ai/test', [$ai, 'test']);
+        $r->post('/api/ai/models', [$ai, 'models']);
         $r->post('/api/security/password', [$settings, 'changePassword']);
         $r->post('/api/security/totp/setup', [$settings, 'totpSetup']);
         $r->post('/api/security/totp/enable', [$settings, 'totpEnable']);

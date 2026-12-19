@@ -6,7 +6,7 @@ namespace App\Ai;
 use App\Mail\HtmlSanitizer;
 use App\Mail\TextToHtml;
 
-/** Formuliert E-Mail-Entwürfe mit Claude um. Das Ergebnis läuft immer durch den HTML-Filter. */
+/** Formuliert E-Mail-Entwürfe mit der KI um. Das Ergebnis läuft immer durch den HTML-Filter. */
 final class Rewriter
 {
     public const MAX_INPUT = 60000;
@@ -23,7 +23,7 @@ final class Rewriter
         'de' => ['Ins Deutsche übersetzen', 'Übersetze den Text ins Deutsche. Passe Anrede und Grußformel an deutsche Gepflogenheiten an.'],
     ];
 
-    public function __construct(private Claude $claude)
+    public function __construct(private Model $claude)
     {
     }
 
@@ -95,7 +95,7 @@ TXT;
         $clean = (new HtmlSanitizer())->sanitize($out, ['allow_remote' => false]);
         $html = TextToHtml::spaceParagraphs(trim($clean['html']));
         if ($html === '') {
-            throw new AiException('Claude hat keinen verwendbaren Text geliefert.');
+            throw new AiException('Die KI hat keinen verwendbaren Text geliefert.');
         }
         return $html;
     }

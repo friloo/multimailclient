@@ -5,6 +5,7 @@ namespace App\Http;
 
 use App\Support\Backup;
 use App\Ai\Claude;
+use App\Ai\Providers;
 use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\Crypto;
@@ -336,26 +337,50 @@ final class SettingsController
             // Ausgeschaltet: gespeicherte Texte nicht liegen lassen
             SearchIndex::clear();
         }
-        // Claude-API-Schlüssel: nur verschlüsselt speichern, nie zurückgeben.
-        if (array_key_exists('anthropic_api_key', $in)) {
-            $key = trim((string) $in['anthropic_api_key']);
+        // KI-Anbieter: Schlüssel nur verschlüsselt speichern, nie zurückgeben. Jeder Anbieter hat eigene Werte.
+        // „anthropic_api_key“ ohne Anbieterangabe bleibt für ältere Oberflächen gültig.
+        $prov = array_key_exists('ai_target', $in) ? (string) $in['ai_target'] : (array_key_exists('anthropic_api_key', $in) ? 'anthropic' : Providers::current());
+        if (!Providers::exists($prov)) {
+            return Response::error('Unbekannter KI-Anbieter.', 422);
+        }
+        $keyIn = array_key_exists('ai_api_key', $in) ? $in['ai_api_key'] : ($in['anthropic_api_key'] ?? null);
+        if ($keyIn !== null) {
+            $key = trim((string) $keyIn);
             if ($key === '') {
-                Settings::set('anthropic_api_key', '');
-                Audit::log('ai.key_removed');
+                Settings::set(Providers::keySetting($prov), '');
+                Audit::log('ai.key_removed', ['provider' => $prov]);
             } else {
                 if (strlen($key) > 500 || preg_match('/\s/', $key)) {
                     return Response::error('Der API-Schlüssel sieht ungültig aus.', 422);
                 }
-                Settings::set('anthropic_api_key', Crypto::fromConfig()->encrypt($key));
-                Audit::log('ai.key_saved');
+                Settings::set(Providers::keySetting($prov), Crypto::fromConfig()->encrypt($key));
+                Audit::log('ai.key_saved', ['provider' => $prov]);
             }
         }
         if (array_key_exists('ai_model', $in)) {
             $m = trim((string) $in['ai_model']);
-            if ($m !== '' && !Claude::validModel($m)) {
+            if ($m !== '' && !Providers::validModel($prov, $m)) {
                 return Response::error('Ungültiger Modellname.', 422);
             }
-            Settings::set('ai_model', $m === '' ? Claude::DEFAULT_MODEL : $m);
+            Settings::set(Providers::modelSetting($prov), $m === '' && $prov === 'anthropic' ? Claude::DEFAULT_MODEL : $m);
+        }
+        if (array_key_exists('ai_base_url', $in) && Providers::LIST[$prov]['editable']) {
+            $raw = trim((string) $in['ai_base_url']);
+            $url = $raw === '' ? '' : Providers::cleanBaseUrl($raw);
+            if ($url === null) {
+                return Response::error('Die Server-Adresse muss mit http:// oder https:// beginnen, z. B. https://ki.example.de/v1', 422);
+            }
+            Settings::set('ai_base_' . $prov, $url);
+        }
+        if (array_key_exists('ai_provider', $in)) {
+            $p = (string) $in['ai_provider'];
+            if (!Providers::exists($p)) {
+                return Response::error('Unbekannter KI-Anbieter.', 422);
+            }
+            if ($p !== Providers::current()) {
+                Settings::set('ai_provider', $p);
+                Audit::log('ai.provider', ['provider' => $p]);
+            }
         }
         return Response::json(['ok' => true, 'settings' => AppController::publicSettings()]);
     }

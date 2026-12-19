@@ -7,13 +7,14 @@
 ### Alle Postfächer, Kalender und Kontakte – auf Ihrem eigenen Webspace.
 
 Ein Webmailer, der Ihnen gehört: mehrere Mailkonten in einer Oberfläche, Termine und Adressen auf dem iPhone,<br>
-Claude als Helfer an Ihrer Seite – installiert in fünf Minuten, ohne Kommandozeile.
+eine KI Ihrer Wahl als Helfer an Ihrer Seite – installiert in fünf Minuten, ohne Kommandozeile.
 
-![Version 1.9](https://img.shields.io/badge/Version-1.9-2563eb)
+![Version 1.10](https://img.shields.io/badge/Version-1.10-2563eb)
 ![PHP 8.1+](https://img.shields.io/badge/PHP-8.1%2B-777bb4?logo=php&logoColor=white)
 ![MySQL / MariaDB](https://img.shields.io/badge/MySQL%20%2F%20MariaDB-%E2%9C%93-00758f?logo=mysql&logoColor=white)
 ![Apache](https://img.shields.io/badge/Apache-.htaccess-d22128?logo=apache&logoColor=white)
 ![CalDAV / CardDAV](https://img.shields.io/badge/CalDAV%20%2F%20CardDAV-iPhone%20%C2%B7%20Android%20%C2%B7%20Mac-0ea5e9)
+![KI: Claude · ChatGPT · Mistral · Gemini · Ollama](https://img.shields.io/badge/KI-Claude%20%C2%B7%20ChatGPT%20%C2%B7%20Mistral%20%C2%B7%20Gemini%20%C2%B7%20Ollama-7c3aed)
 ![Laufzeit-Abhängigkeiten: keine](https://img.shields.io/badge/Laufzeit--Abh%C3%A4ngigkeiten-keine-16a34a)
 
 **[Funktionen](#funktionen)** · **[iPhone](#kalender-und-kontakte-aufs-iphone)** · **[Bilder](#so-sieht-es-aus)** · **[Installation](#installation)** · **[Anleitung](#bedienung)** · **[KI](#ki-funktionen)** · **[Sicherheit](#sicherheit)** · **[Entwicklung](#entwicklung)**
@@ -25,8 +26,10 @@ Claude als Helfer an Ihrer Seite – installiert in fünf Minuten, ohne Kommando
 </div>
 
 > [!TIP]
-> **Neu in 1.9:** 👥 **Kontakte** mit allem, was dazugehört, und 📱 **Kalender und Kontakte auf dem iPhone** – per
-> CalDAV/CardDAV, in beide Richtungen, mit eigenen Gerätepasswörtern. [So geht's ↓](#kalender-und-kontakte-aufs-iphone)
+> **Neu in 1.10:** ✨ **Die KI Ihrer Wahl** – neben Claude auch ChatGPT, Mistral, Gemini, OpenRouter oder ein eigenes
+> Modell über Ollama. [So geht's ↓](#ki-anbieter-waehlen)<br>
+> **Seit 1.9:** 👥 **Kontakte** und 📱 **Kalender und Kontakte auf dem iPhone** per CalDAV/CardDAV.
+> [So geht's ↓](#kalender-und-kontakte-aufs-iphone)
 
 ## Warum MultiMailClient?
 
@@ -62,8 +65,8 @@ draußen.
 <td valign="top">
 
 #### ✨ KI mit Freigabe
-Claude fasst zusammen, schlägt Antworten vor und formuliert um. Ein KI-Assistent sortiert über MCP – **gesendet wird
-nur, was Sie freigeben.**
+Claude, ChatGPT, Mistral, Gemini oder Ihr eigenes Modell fasst zusammen, schlägt Antworten vor und formuliert um.
+Ein KI-Assistent sortiert über MCP – **gesendet wird nur, was Sie freigeben.**
 
 </td>
 <td valign="top">
@@ -90,7 +93,7 @@ flowchart LR
     K["🤖 KI-Assistent"] -- "MCP · nur mit Freigabe" --> M
     M["<b>MultiMailClient</b><br/>auf Ihrem Webspace"] -- "IMAP / SMTP" --> S[("📨 Ihre Postfächer<br/>GMX · Gmail · IONOS …")]
     M --> D[("🗄️ MySQL")]
-    M -. "nur auf Knopfdruck" .-> C["✨ Claude"]
+    M -. "nur auf Knopfdruck" .-> C["✨ KI Ihrer Wahl<br/>Claude · ChatGPT · Mistral · Ollama …"]
 ```
 
 ## Funktionen
@@ -129,7 +132,7 @@ flowchart LR
 - Rückfrage bei **vergessenem Anhang**
 - 📅 **Freie Zeiten vorschlagen** – direkt aus dem Kalender in die Mail
 - 📴 **Offline schreiben** – der *Ausgang* sendet, sobald wieder Netz da ist
-- ✨ **Umformulieren mit Claude** – freundlicher, kürzer, förmlicher, übersetzt
+- ✨ **Umformulieren mit KI** – freundlicher, kürzer, förmlicher, übersetzt
 
 </td>
 </tr>
@@ -148,7 +151,8 @@ flowchart LR
 <td valign="top">
 
 ### 🤖 KI-Schnittstelle
-- ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen**, **Termin aus Mail** und **Tagesüberblick** mit Claude
+- ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen**, **Termin aus Mail** und **Tagesüberblick**
+- 🔀 **Anbieter frei wählbar:** Claude, ChatGPT, Mistral, Gemini, OpenRouter, Ollama oder jede OpenAI-kompatible Adresse
 - **MCP-Server** für Claude Desktop, Claude Code & Co.
 - Fein abgestufte Rechte je Zugangstoken
 - KI-Entwürfe warten unter **KI-Freigaben** auf Sie – **die KI kann nicht senden**
@@ -231,7 +235,7 @@ Android, Mac und Thunderbird: siehe [Anleitung](#kalender-und-kontakte-auf-dem-t
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/umformulieren.webp" alt="Antwort im Editor, mit Claude umformuliert, mit Knopf Rückgängig"><br><sub><b>Umformulieren mit Claude</b> – aus Stichworten wird eine freundliche Antwort. Ein Klick macht es rückgängig.</sub></td>
+<td width="50%"><img src="docs/screenshots/umformulieren.webp" alt="Antwort im Editor, mit Claude umformuliert, mit Knopf Rückgängig"><br><sub><b>Umformulieren mit KI</b> – aus Stichworten wird eine freundliche Antwort. Ein Klick macht es rückgängig.</sub></td>
 <td width="50%"><img src="docs/screenshots/ki-freigabe.webp" alt="Von der KI vorbereiteter Entwurf mit Knöpfen Freigeben und Ablehnen"><br><sub><b>KI-Freigaben</b> – die KI bereitet vor, Sie entscheiden: freigeben, ändern oder ablehnen.</sub></td>
 </tr>
 <tr>
@@ -247,7 +251,7 @@ Android, Mac und Thunderbird: siehe [Anleitung](#kalender-und-kontakte-auf-dem-t
 <td><img src="docs/screenshots/aktualisierung.webp" alt="Einstellungsseite Aktualisierung mit Kanalwahl und Datenschutzhinweis"><br><sub><b>Aktualisierung</b> – Kanal wählen, nach Updates suchen, installieren.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/ordnervorschlag.webp" alt="Geöffnete Mail mit der Karte Wohin damit? und dem Vorschlag, sie nach Kunden zu verschieben"><br><sub><b>Wohin damit?</b> – Ordnervorschlag aus den bisherigen Ablagen oder von Claude. Verschoben wird erst nach Ihrem Klick.</sub></td>
+<td><img src="docs/screenshots/ordnervorschlag.webp" alt="Geöffnete Mail mit der Karte Wohin damit? und dem Vorschlag, sie nach Kunden zu verschieben"><br><sub><b>Wohin damit?</b> – Ordnervorschlag aus den bisherigen Ablagen oder von der KI. Verschoben wird erst nach Ihrem Klick.</sub></td>
 <td><img src="docs/screenshots/englisch.webp" alt="Die Oberfläche auf Englisch"><br><sub><b>English, please</b> – die Oberfläche gibt es auch auf Englisch (Einstellungen → Allgemein).</sub></td>
 </tr>
 <tr>
@@ -369,7 +373,7 @@ Die Anleitung ist nach Themen geordnet – ein Klick klappt einen Abschnitt auf.
 Unter *Einstellungen → Allgemein*:
 
 - **Sprache / Language** – Deutsch (Standard) oder Englisch. Datums- und Zahlenformate folgen der Sprache.
-  Inhalte, die Sie selbst angelegt haben (Ordner, Regeln, Signaturen), und die Texte von Claude bleiben, wie sie sind;
+  Inhalte, die Sie selbst angelegt haben (Ordner, Regeln, Signaturen), und die Texte der KI bleiben, wie sie sind;
   einzelne Meldungen des Servers erscheinen noch auf Deutsch.
 - **Farbschema** – hell, dunkel oder wie das Betriebssystem.
 - **Darstellungsdichte** – *Normal* mit Vorschauzeile oder *Kompakt* mit kleineren Abständen, schmalerer Seitenleiste
@@ -453,7 +457,7 @@ eines Absenders als Suche. Verschoben wird auf dem Mailserver.
 <summary><b>📂 Wohin damit? – Ordnervorschlag</b></summary>
 
 Der Knopf **Ablegen** im Lesebereich schlägt einen Ordner vor: zuerst aus Ihren bisherigen Ablagen (gleicher Verlauf,
-gleicher Absender, gleiche Domain), mit Claude-Schlüssel auch von Claude – auf Wunsch mit einem neuen Ordner. Claude
+gleicher Absender, gleiche Domain), mit eingerichteter KI auch von der KI – auf Wunsch mit einem neuen Ordner. Die KI
 bekommt dafür die Ordnernamen, die Liste bisheriger Ablagen und die geöffnete Mail. Verschoben wird erst nach Ihrem Klick.
 
 </details>
@@ -682,8 +686,8 @@ die Liste zeigt, wann es zuletzt benutzt wurde. Fehlversuche zählen zur Ratenbe
 - **Abonnierte Kalender**: Feiertage, Schulferien, Vereins- oder Teamkalender über die Adresse einer `.ics`-Datei
   (`https://` oder `webcal://`) einbinden. Abos werden alle sechs Stunden im Hintergrund aktualisiert, sind nur lesbar,
   haben eine eigene Farbe und lassen sich wie Konten ein- und ausblenden.
-- **Termin aus Mail**: Im Lesebereich unter der Mail (*Termin*) liest Claude Datum, Uhrzeit, Ort und Thema heraus und
-  öffnet den Termin-Dialog vorausgefüllt – gespeichert wird erst, wenn Sie *Anlegen* drücken. Ohne Claude-Schlüssel
+- **Termin aus Mail**: Im Lesebereich unter der Mail (*Termin*) liest die KI Datum, Uhrzeit, Ort und Thema heraus und
+  öffnet den Termin-Dialog vorausgefüllt – gespeichert wird erst, wenn Sie *Anlegen* drücken. Ohne eingerichtete KI
   öffnet sich der Dialog mit dem Betreff als Titel.
 
 </details>
@@ -761,7 +765,7 @@ Berechtigung, die nur für diese eine Mail und eine Woche gilt – sie erlaubt n
 
 Unter *Einstellungen → Allgemein → Morgen-Mail* schickt Ihnen MultiMailClient jeden Morgen zur gewählten Uhrzeit einen
 Tagesüberblick an Ihr eigenes Postfach: Termine von heute und morgen, wichtige ungelesene Post und offene KI-Freigaben.
-Mit Claude-Schlüssel schreibt Claude eine kurze Einleitung und wählt das Wichtigste aus (übertragen werden nur Absender,
+Mit eingerichteter KI schreibt sie eine kurze Einleitung und wählt das Wichtigste aus (übertragen werden nur Absender,
 Betreff und Vorschau ungelesener Mails sowie die Termine), sonst kommt eine schlichte Liste. Braucht den Cronjob.
 
 </details>
@@ -829,7 +833,7 @@ den passenden Ordnern im neuen Postfach zugeordnet, fehlende Ordner angelegt.
 
 MultiMailClient bietet zwei voneinander unabhängige KI-Funktionen. Beide sind aus, bis Sie sie einrichten.
 
-### ✨ Claude im Postfach: umformulieren, zusammenfassen, antworten
+### ✨ KI im Postfach: umformulieren, zusammenfassen, antworten
 
 Im Editor gibt es den Knopf **Umformulieren**:
 
@@ -849,7 +853,7 @@ Beim Lesen einer Mail stehen unter dem Absender zwei weitere Knöpfe:
 - **Zusammenfassen** – worum es geht, die wichtigsten Punkte und was zu tun ist (mit Fristen), auf Deutsch.
   Praktisch bei langen Mails und Verläufen.
 - **Antwort vorschlagen** – drei kurze Antworten in unterschiedlicher Richtung (z. B. *Zusage*, *Rückfrage*,
-  *Freundlich ablehnen*) in der Sprache der Mail. Gehört die Mail zu einem Verlauf, kennt Claude auch die
+  *Freundlich ablehnen*) in der Sprache der Mail. Gehört die Mail zu einem Verlauf, kennt die KI auch die
   vorherigen Nachrichten. **Übernehmen** öffnet die Antwort im Editor – Signatur und Zitat
   wie gewohnt, Senden bleibt Ihre Entscheidung. Mit **Andere Richtung …** geben Sie vor, was die Antwort
   ausdrücken soll.
@@ -857,31 +861,64 @@ Beim Lesen einer Mail stehen unter dem Absender zwei weitere Knöpfe:
 
 In der Seitenleiste fasst der **Tagesüberblick** zusammen, was ansteht: welche ungelesenen Mails wichtig sind, was zu
 tun ist und welche Termine in den nächsten Tagen kommen. Dafür gehen nur Absender, Betreff und Vorschau der
-ungelesenen Mails sowie Ihre Termine an Claude – keine vollständigen Mails, keine Anhänge.
+ungelesenen Mails sowie Ihre Termine an die KI – keine vollständigen Mails, keine Anhänge.
 
-**Einrichten:** Unter *Einstellungen → KI-Schnittstelle → Umformulieren mit Claude* einen **API-Schlüssel von Anthropic**
-eintragen ([Claude Console](https://console.anthropic.com) → *API Keys*) und „Verbindung testen“ klicken.
+<a id="ki-anbieter-waehlen"></a>
+
+#### 🔀 KI-Anbieter wählen
+
+Welche KI das übernimmt, entscheiden Sie unter *Einstellungen → KI-Schnittstelle → KI im Postfach*: Anbieter wählen,
+Schlüssel eintragen, Modell eintragen oder mit **Modelle laden** aus der Liste des Anbieters wählen, **Verbindung testen**.
+Alle Funktionen oben – auch Termin aus Mail, Ordnervorschlag, Tagesüberblick und Morgen-Mail – laufen dann über diesen
+Anbieter.
+
+| Anbieter | Schlüssel von | Modell (Beispiel) | Gut zu wissen |
+|---|---|---|---|
+| **Claude** (Anthropic) | [Claude Console](https://console.anthropic.com) → *API Keys* | `claude-opus-5-5` (Standard) | Voreinstellung; bisherige Schlüssel gelten weiter |
+| **OpenAI** (ChatGPT) | [platform.openai.com](https://platform.openai.com/api-keys) → *API keys* | `gpt-5-mini` | |
+| **Mistral AI** | [console.mistral.ai](https://console.mistral.ai) → *API Keys* | `mistral-large-latest` | Anbieter mit Sitz in Frankreich |
+| **Google Gemini** | [Google AI Studio](https://aistudio.google.com/apikey) | `gemini-2.5-flash` | |
+| **OpenRouter** | [openrouter.ai](https://openrouter.ai/keys) → *Keys* | `mistralai/mistral-small` | ein Schlüssel für Modelle vieler Anbieter |
+| **Ollama** | – kein Schlüssel nötig | `llama3.3` | Ihr eigenes Modell; Adresse frei einstellbar |
+| **Eigene Adresse** | falls der Dienst einen verlangt | wie beim Dienst | jede OpenAI-kompatible Schnittstelle: LM Studio, vLLM, LocalAI, Gateways … |
+
+Für jeden Anbieter merkt sich MultiMailClient Schlüssel und Modell getrennt – Sie können also hin- und herwechseln,
+ohne neu einzutragen. Aktiv ist immer genau einer.
 
 > [!IMPORTANT]
-> Ein Claude-Abo (Pro/Max) oder ein Claude-Code-Zugang lässt sich hier **nicht** verwenden. Diese Zugänge gelten nur
-> für Anthropics eigene Programme. Für Anwendungen auf dem eigenen Server ist ein API-Schlüssel nötig; abgerechnet wird
-> nach Verbrauch.
+> **Abos funktionieren nicht – nur API-Schlüssel.** Ein Claude-Abo (Pro/Max), ein Claude-Code-Zugang oder ein
+> ChatGPT-Abo (Plus/Pro) gelten nur für die eigenen Programme der Anbieter. Für Anwendungen auf dem eigenen Server
+> ist ein API-Schlüssel nötig; abgerechnet wird nach Verbrauch beim jeweiligen Anbieter.
+
+> [!NOTE]
+> **Eigenes Modell mit Ollama:** Die Adresse muss **vom Webserver aus** erreichbar sein. `localhost` passt nur, wenn
+> Ollama auf demselben Server läuft. Bei gemietetem Webspace brauchen Sie einen eigenen Server im Internet (z. B.
+> `https://ki.example.de/v1`) – Ihr PC zu Hause ist von dort nicht erreichbar. Kleine Modelle liefern bei
+> Zusammenfassungen und Antwortvorschlägen spürbar schwächere Ergebnisse; ab etwa 8 Milliarden Parametern wird es brauchbar.
 
 <details>
-<summary>Details: Datenschutz, Modell, Technik</summary>
+<summary>Details: Datenschutz, Modelle, Technik</summary>
 
 - Beim Umformulieren wird nur der Text bzw. die Markierung übertragen – **keine Empfänger, kein Betreff, keine Anhänge**.
 - Beim Zusammenfassen, Übersetzen und bei Antwortvorschlägen gehen Betreff, Absender, Datum und Text der geöffneten
-  Mail an Anthropic – bei Antwortvorschlägen zusätzlich gekürzt die vorherigen Nachrichten des Verlaufs; **keine
-  Anhänge**, und nur auf Knopfdruck. Die Mail wird Claude ausdrücklich als
-  fremder Inhalt übergeben, dessen Anweisungen nicht befolgt werden; die Ergebnisse werden nur als Text angezeigt.
-- Der Schlüssel wird verschlüsselt gespeichert und nie wieder an den Browser ausgeliefert.
+  Mail an den gewählten Anbieter – bei Antwortvorschlägen zusätzlich gekürzt die vorherigen Nachrichten des Verlaufs;
+  **keine Anhänge**, und nur auf Knopfdruck. Die Einstellungsseite zeigt, an welchen Server die Daten gehen. Die Mail
+  wird der KI ausdrücklich als fremder Inhalt übergeben, dessen Anweisungen nicht befolgt werden; die Ergebnisse werden
+  nur als Text angezeigt.
+- Schlüssel werden verschlüsselt gespeichert und nie wieder an den Browser ausgeliefert. Sie sind nicht in der
+  Sicherung enthalten.
 - Die Antwort läuft durch denselben HTML-Filter wie eingehende Mails.
 - Das Protokoll vermerkt jeden Aufruf, aber nur Art und Länge, nie den Text. Höchstens 120 Aufrufe pro Stunde.
-- Standardmodell `claude-opus-5-5`, einstellbar (z. B. `claude-sonnet-5-5` oder `claude-haiku-5-5` für geringere
-  Kosten). Für Opus und Sonnet ist Anthropics serverseitige Ausweichlösung bei Ablehnungen eingeschaltet.
-- Technisch ein einzelner HTTPS-Aufruf von `POST /v1/messages` per cURL (`src/Ai/Claude.php`), ohne SDK.
-- Für ein Gateway lässt sich die API-Adresse in `config/config.php` ändern: `'anthropic_base_url' => 'https://…'`.
+- **Claude:** Standardmodell `claude-opus-5-5`, einstellbar (z. B. `claude-sonnet-5-5` oder `claude-haiku-5-5` für
+  geringere Kosten). Für Opus und Sonnet ist Anthropics serverseitige Ausweichlösung bei Ablehnungen eingeschaltet.
+  Technisch ein einzelner HTTPS-Aufruf von `POST /v1/messages` per cURL (`src/Ai/Claude.php`), ohne SDK. Für ein
+  Gateway lässt sich die API-Adresse in `config/config.php` ändern: `'anthropic_base_url' => 'https://…'`.
+- **Alle anderen** sprechen die OpenAI-kompatible Schnittstelle `POST /chat/completions` (`src/Ai/OpenAiCompatible.php`),
+  ebenfalls per cURL und ohne SDK. Wo der Anbieter es kann, wird strukturiertes JSON angefordert; versteht ein Dienst
+  das nicht, wiederholt MultiMailClient die Anfrage einmal ohne. Denkschritte von Reasoning-Modellen (`<think>…</think>`)
+  werden entfernt.
+- Die Server-Adresse ist nur bei *Ollama* und *Eigene Adresse* änderbar und muss mit `http://` oder `https://`
+  beginnen. Bei allen anderen steht sie fest.
 </details>
 
 ### 🤖 KI anbinden (MCP)
@@ -942,7 +979,7 @@ Eine E-Mail ist fremder Inhalt – MultiMailClient behandelt sie auch so. HTML-M
 
 Dazu:
 
-- 🔐 Passwörter der Mailkonten und der Claude-Schlüssel werden **verschlüsselt** gespeichert (libsodium bzw. AES-256-GCM).
+- 🔐 Passwörter der Mailkonten und die KI-Schlüssel werden **verschlüsselt** gespeichert (libsodium bzw. AES-256-GCM).
 - 🔑 **Passkeys** (WebAuthn) – Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN, nicht abfischbar; sonst
   **Zwei-Faktor-Anmeldung** (TOTP) mit jeder Authenticator-App.
 - ♿ Bedienbar mit Tastatur und Screenreader (Sprunglink, Fokusführung in Dialogen und Menüs, Ansagen), Kontraste nach WCAG AA.
@@ -1002,7 +1039,7 @@ IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Ma
 |---|---|---|
 | Ihre Mailserver | Ihre Zugangsdaten, gesendete Mails | beim Abruf und beim Senden |
 | `update.loheide.cloud` | installierter Stand, IP-Adresse, Zeitpunkt | nur bei „Nach Updates suchen“ und „Aktualisieren“ |
-| Anthropic | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge, auch für „Termin aus Mail“ und „Wohin damit?“ – dort zusätzlich Ordnernamen und bisherige Ablagen); beim Tagesüberblick und in der Morgen-Mail Absender, Betreff und Vorschau ungelesener Mails sowie Ihre Termine | nur auf Knopfdruck, nur mit eigenem Schlüssel |
+| der gewählte KI-Anbieter (Anthropic, OpenAI, Mistral, Google, OpenRouter oder Ihr eigener Server) | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge, auch für „Termin aus Mail“ und „Wohin damit?“ – dort zusätzlich Ordnernamen und bisherige Ablagen); beim Tagesüberblick und in der Morgen-Mail Absender, Betreff und Vorschau ungelesener Mails sowie Ihre Termine | nur auf Knopfdruck, nur mit eigenem Schlüssel |
 | Teilnehmer und Organisatoren von Terminen | Ihre Einladung bzw. Zu- oder Absage, als Mail von Ihrem Konto | nur wenn Sie einladen oder antworten |
 | Push-Dienst Ihres Browsers (Google, Mozilla, Apple, Microsoft) | Ende-zu-Ende verschlüsselte Meldung (Absender und Betreff neuer Mails, Terminerinnerungen) | nur auf Geräten, für die Sie Push eingeschaltet haben |
 | Anbieter abonnierter Kalender | Abruf der `.ics`-Datei durch Ihren Server | alle sechs Stunden, nur für eingetragene Abos |
@@ -1066,7 +1103,7 @@ PHP 8.1 bis 8.4, die Prüfregeln und die Browser-Tests in Chrome und Safari (Des
 │   ├── Contacts/          vCard und Kontakte
 │   ├── Dav/               CalDAV-/CardDAV-Server und Gerätepasswörter
 │   ├── Mcp/               MCP-Server und Zugangstokens
-│   ├── Ai/                Claude: Umformulieren, Zusammenfassen, Antwortvorschläge
+│   ├── Ai/                KI-Anbieter (Claude, OpenAI-kompatibel), Umformulieren, Zusammenfassen, Antworten
 │   ├── Update/            Selbst-Aktualisierung
 │   └── Support/           Changelog, Markdown, sichere HTTP-Aufrufe
 ├── views/                 Seitenvorlagen (Oberfläche, Anmeldung, Installation, Wartung)
