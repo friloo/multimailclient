@@ -5,6 +5,7 @@ import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
 import { renderCalendar, load as reloadCalendar } from './calendar.js';
 import { renderAttachments, load as reloadAttachments } from './attachments.js';
+import { routeContacts } from './contacts.js';
 import { renderCleanup, load as reloadCleanup } from './cleanup.js';
 import { checkNewMail, notifyEnabled, showReminders, setBadge, pushSupported, enablePush, deviceLabel, needsHomeScreen } from './notify.js';
 import { initOffline, clearOfflineData, outbox, flushOutbox, dropFromOutbox } from './offline.js';
@@ -228,6 +229,7 @@ export function renderSidebar() {
       navItem('Newsletter', 'newspaper', '#/v/newsletters', 0),
       navItem('Gesendet', 'send', '#/v/sent', 0),
       navItem('Kalender', 'calendar', '#/calendar', u.invites || 0, { prefix: '#/calendar', highlight: true }),
+      navItem('Kontakte', 'users', '#/contacts', 0, { prefix: '#/contacts' }),
       navItem('Anhänge', 'paperclip', '#/attachments', 0),
       navItem('Aufräumen', 'archive', '#/cleanup', 0, { muted: true }),
       navItem(u.scheduled ? `Entwürfe · ${u.scheduled} geplant` : 'Entwürfe', 'file', '#/drafts', u.drafts + (u.scheduled || 0), { muted: true }),
@@ -435,6 +437,7 @@ export function route() {
   else if (parts[0] === 't' && parts[1]) { r.view = 'tag:' + decodeURIComponent(parts[1]); r.tag = decodeURIComponent(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 'calendar') { r.name = 'calendar'; r.sub = parts[1] || null; }
   else if (parts[0] === 'attachments') { r.name = 'attachments'; }
+  else if (parts[0] === 'contacts') { r.name = 'contacts'; r.sub = parts[1] || null; }
   else if (parts[0] === 'cleanup') { r.name = 'cleanup'; }
   else if (POPOUT && parts[0] === 'm') { r.name = 'message'; r.messageId = parts[1] ? Number(parts[1]) : null; }
   else if (POPOUT && parts[0] === 'compose') { r.name = 'compose'; r.sub = parts[1] || null; r.refId = parts[2] ? Number(parts[2]) : null; }
@@ -447,7 +450,7 @@ export function route() {
     return;
   }
   renderSidebar();
-  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar' || r.name === 'attachments' || r.name === 'cleanup');
+  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar' || r.name === 'attachments' || r.name === 'cleanup' || r.name === 'contacts');
   app.classList.toggle('show-reader', !!r.messageId);
 
   if (r.name === 'settings') {
@@ -456,6 +459,10 @@ export function route() {
   }
   if (r.name === 'attachments') {
     if (prev.name !== 'attachments') renderAttachments(ui.page);
+    return;
+  }
+  if (r.name === 'contacts') {
+    routeContacts(ui.page, r.sub, prev.name);
     return;
   }
   if (r.name === 'cleanup') {

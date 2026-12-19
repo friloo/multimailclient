@@ -405,7 +405,17 @@ final class MailController
         }
         Session::release();
         Contacts::backfill(); // einmalig, danach sofort zurück
-        return Response::json(['items' => Contacts::suggest($q, 8)]);
+        // Echte Kontakte zuerst, dann gelernte Adressen (ohne doppelte)
+        $items = [];
+        $seen = [];
+        foreach (array_merge(\App\Contacts\AddressBook::suggest($q, 8), Contacts::suggest($q, 8)) as $s) {
+            $key = mb_strtolower($s['email']);
+            if (!isset($seen[$key])) {
+                $seen[$key] = true;
+                $items[] = $s;
+            }
+        }
+        return Response::json(['items' => array_slice($items, 0, 8)]);
     }
 
     public function createFolder(Request $req): Response

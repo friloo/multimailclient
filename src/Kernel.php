@@ -234,6 +234,16 @@ final class Kernel
         $r->post('/api/accounts/{id:\d+}/auto-reply', [$settings, 'saveAutoReply']);
         $r->get('/api/accounts/{id:\d+}/vacation', [$settings, 'vacation']);
         $r->post('/api/accounts/{id:\d+}/vacation', [$settings, 'saveVacation']);
+        $cards = new \App\Http\ContactsController();
+        $r->get('/api/cards', [$cards, 'index']);
+        $r->post('/api/cards', [$cards, 'save']);
+        $r->post('/api/cards/import', [$cards, 'import']);
+        $r->post('/api/cards/from-address', [$cards, 'fromAddress']);
+        $r->get('/api/cards/{id:\d+}', [$cards, 'show']);
+        $r->post('/api/cards/{id:\d+}', [$cards, 'save']);
+        $r->post('/api/cards/{id:\d+}/delete', [$cards, 'delete']);
+        $r->get('/api/cards/{id:\d+}/photo', [$cards, 'photo']);
+        $r->get('/contacts/cards.vcf', [$cards, 'export']);
         $r->get('/api/contacts', [$settings, 'contacts']);
         $r->post('/api/contacts', [$settings, 'saveContact']);
         $r->post('/api/contacts/{id:\d+}', [$settings, 'saveContact']);

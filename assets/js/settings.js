@@ -1,6 +1,6 @@
 // MultiMailClient – Einstellungen: Konten, Allgemein, KI-Schnittstelle, Sicherheit, Aktualisierung, Protokoll.
 import { signatureEditor } from './sigeditor.js';
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, copyText, modal, formatFullDate, debounce, formatSize, LOCALE, t } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, copyText, modal, formatFullDate, formatSize, LOCALE, t } from './lib.js';
 import { offlineSupported, offlineEnabled, setOffline, offlineUsage } from './offline.js';
 import { registerQuillFormats, resetComposeCaches, labelQuill } from './compose.js';
 import { state, applyCounts, applyTheme, toggleDrawer, route, accountById } from './app.js';
@@ -10,7 +10,7 @@ const TABS = [
   ['accounts', 'Konten', 'mail'],
   ['general', 'Allgemein', 'settings'],
   ['rules', 'Regeln', 'filter'],
-  ['contacts', 'Adressbuch', 'users'],
+  ['devices', 'Geräte & Abgleich', 'refresh'],
   ['snippets', 'Textbausteine', 'snippet'],
   ['tags', 'Schlagworte & Suchen', 'tag'],
   ['ai', 'KI-Schnittstelle', 'bot'],
@@ -22,6 +22,8 @@ const TABS = [
 ];
 
 export function renderSettings(pane, tab, sub) {
+  // Das Adressbuch ist jetzt eine eigene Seite
+  if (tab === 'contacts') { location.replace('#/contacts/suggestions'); return; }
   const content = h('div', { class: 'settings-content' });
   const tabs = TABS.filter(([id]) => !['update', 'audit', 'backup'].includes(id) || state.user.is_admin);
   // Auf dem Handy: Bereich per Auswahlliste statt einer langen, seitlich scrollenden Reiterleiste
@@ -46,7 +48,7 @@ export function renderSettings(pane, tab, sub) {
       h('nav', { class: 'settings-tabs' }, tabs.map(([id, label, ic]) =>
         h('a', { href: '#/settings/' + id, class: 'tab' + (id === tab ? ' active' : '') }, icon(ic, 16), label))),
       content));
-  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab, contacts: contactsTab, snippets: snippetsTab, tags: tagsTab, backup: backupTab }[tab] || accountsTab;
+  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab, devices: devicesTab, snippets: snippetsTab, tags: tagsTab, backup: backupTab }[tab] || accountsTab;
   Promise.resolve(fn(content, sub)).catch(errorToast);
 }
 
@@ -1408,64 +1410,9 @@ async function auditTab(el) {
         h('td', { class: 'details' }, x.details && Object.keys(x.details).length ? JSON.stringify(x.details) : ''))))))));
 }
 
-// ---------------------------------------------------------------- Adressbuch
-async function contactsTab(el) {
-  const q = h('input', { type: 'search', placeholder: 'Name oder Adresse suchen …' });
-  const listBox = h('div', { class: 'contacts-list' });
-  const info = h('p', { class: 'muted small' });
-  let offset = 0;
-  const PAGE = 100;
-  const load = async (reset = true) => {
-    if (reset) offset = 0;
-    try {
-      const r = await api(`/api/contacts?limit=${PAGE}&offset=${offset}&q=${encodeURIComponent(q.value.trim())}`);
-      const rows = r.items.map(row);
-      if (reset) mount(listBox, rows.length ? rows : h('p', { class: 'muted' }, q.value ? 'Keine Treffer.' : 'Noch keine Adressen.'));
-      else { listBox.querySelector('.more')?.remove(); listBox.append(...rows); }
-      offset += r.items.length;
-      if (offset < r.total) listBox.append(h('button', { class: 'btn btn-small more', onclick: () => load(false) }, 'Weitere laden'));
-      info.textContent = t(`${r.total} Adresse${r.total === 1 ? '' : 'n'}`);
-    } catch (e) { errorToast(e); }
-  };
-  const row = (c) => h('div', { class: 'contact-row' },
-    h('div', { class: 'avatar small', style: { background: '#64748b' } }, (c.name || c.email).slice(0, 1).toUpperCase()),
-    h('div', { class: 'grow' }, h('strong', null, c.name || c.email), c.name ? h('div', { class: 'muted small' }, c.email) : null),
-    h('span', { class: 'muted small hide-narrow', title: 'Gesendet / empfangen' }, c.sent_count || c.received_count ? `${c.sent_count} gesendet · ${c.received_count} empfangen` : 'von Hand'),
-    h('button', { class: 'icon-btn', title: 'Bearbeiten', onclick: () => edit(c) }, icon('pen', 16)),
-    h('button', { class: 'icon-btn', title: 'Nicht mehr vorschlagen', onclick: async () => {
-      if (!(await confirmDialog('Nicht mehr vorschlagen?', `${c.email} wird aus dem Adressbuch entfernt und beim Schreiben nicht mehr vorgeschlagen – auch nicht, wenn neue Mails von dieser Adresse kommen.`, { okLabel: 'Entfernen', danger: true }))) return;
-      try { await post(`/api/contacts/${c.id}/hide`); load(); } catch (e) { errorToast(e); }
-    } }, icon('trash', 16)));
-  const edit = (c = null) => {
-    const name = h('input', { type: 'text', value: c?.name || '', placeholder: 'Max Mustermann' });
-    const email = h('input', { type: 'email', value: c?.email || '', placeholder: 'max@beispiel.de' });
-    modal(c ? 'Adresse bearbeiten' : 'Adresse hinzufügen', h('div', null, field('Name', name), field('E-Mail-Adresse', email)), {
-      actions: [{ label: 'Abbrechen' }, { label: 'Speichern', primary: true, onclick: async () => {
-        try { await post(c ? `/api/contacts/${c.id}` : '/api/contacts', { name: name.value, email: email.value }); toast('Gespeichert.', 'success'); load(); } catch (e) { errorToast(e); return false; }
-      } }],
-    });
-  };
-  q.addEventListener('input', debounce(() => load(), 250));
-  mount(el, card('Adressbuch',
-    h('p', { class: 'muted' }, 'Das Adressbuch füllt sich von selbst: mit allen, denen Sie schreiben, und mit Absendern, die Ihnen schreiben (ohne Newsletter und automatische Absender). Beim Schreiben werden die häufigsten Kontakte zuerst vorgeschlagen.'),
-    h('div', { class: 'toolbar-row' }, q, h('button', { class: 'btn btn-primary', onclick: () => edit() }, icon('plus', 16), 'Hinzufügen')),
-    info, listBox),
-  card('Importieren und exportieren',
-    h('p', { class: 'muted' }, 'vCard-Dateien (.vcf) aus Outlook, Thunderbird, Apple Kontakte, Google Kontakte oder vom Handy. Übernommen werden Namen und E-Mail-Adressen; vorhandene Einträge bekommen den Namen aus der Datei.'),
-    h('div', { class: 'btn-row' },
-      h('label', { class: 'btn' }, icon('upload', 16), 'vCard importieren …', h('input', { type: 'file', accept: '.vcf,text/vcard,text/x-vcard', hidden: true, onchange: async (e) => {
-        const file = e.target.files[0];
-        e.target.value = '';
-        if (!file) return;
-        if (file.size > 5 * 1024 * 1024) { toast('Die Datei ist zu groß (höchstens 5 MB).', 'error'); return; }
-        try {
-          const r = await post('/api/contacts/import', { vcf: await file.text() });
-          toast(`${r.created} neu, ${r.updated} aktualisiert, ${r.unchanged} unverändert.`, 'success', 6000);
-          load();
-        } catch (err) { errorToast(err); }
-      } })),
-      h('a', { class: 'btn', href: BASE + '/contacts/export.vcf' }, icon('download', 16), 'Als vCard exportieren'))));
-  load();
+// ---------------------------------------------------------------- Geräte & Abgleich (CardDAV/CalDAV)
+async function devicesTab(el) {
+  mount(el, card('Geräte & Abgleich', h('p', { class: 'muted' }, 'Folgt.')));
 }
 
 // ---------------------------------------------------------------- Textbausteine
