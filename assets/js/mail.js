@@ -157,8 +157,11 @@ async function loadMore() {
 
 function drawItems() {
   if (!list.items.length) {
-    const empty = state.query ? 'Keine Treffer.' : (state.accounts.length ? 'Keine Nachrichten.' : 'Richten Sie zuerst ein Konto ein.');
+    const waiting = !state.query && state.route.view === 'waiting';
+    const empty = state.query ? 'Keine Treffer.' : (!state.accounts.length ? 'Richten Sie zuerst ein Konto ein.'
+      : waiting ? 'Niemand wartet auf eine Antwort von Ihnen.' : 'Keine Nachrichten.');
     mount(ui.msgList, h('div', { class: 'empty' }, icon('inbox', 40), h('p', null, empty),
+      waiting ? h('p', { class: 'muted' }, 'Hier stehen Mails von Menschen aus den letzten 30 Tagen, auf die Sie noch nicht geantwortet haben – ohne Newsletter und automatische Mails.') : null,
       !state.accounts.length ? h('a', { class: 'btn', href: '#/settings/accounts' }, 'Konto hinzufügen') : null));
     updateBulkbar();
     return;

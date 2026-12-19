@@ -33,11 +33,16 @@ $mail = static function (string $from, string $subject, string $body, int $minut
         . 'Message-ID: <' . bin2hex(random_bytes(8)) . "@e2e.test>\r\nMIME-Version: 1.0\r\n"
         . "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{$body}\r\n";
 };
-$imap->append('INBOX', $mail('Anna Beispiel <anna@kunde.example>', 'Angebot Gartenbau', "Hallo,\r\n\r\nanbei das Angebot.\r\n\r\nGrüße\r\nAnna", 30));
-$imap->append('INBOX', $mail('Bernd Muster <bernd@lieferant.example>', 'Lieferung Dienstag', 'Die Lieferung kommt am Dienstag.', 20));
-$imap->append('INBOX', $mail('Clara <clara@freunde.example>', 'Grillen am Samstag?', 'Hast du Zeit?', 10));
-$imap->append('E2E-Projekte', $mail('Dora Planer <dora@projekt.example>', 'Projektplan Q1', 'Der Plan steht.', 60), ['\\Seen']);
-$imap->append('E2E-Projekte', $mail('Emil <emil@projekt.example>', 'Rückfragen Projektplan', 'Zwei Fragen …', 50));
+// Eingangsdatum passend zum Date-Kopf, damit die Reihenfolge der Ansichten stimmt
+$put = static function (string $folder, string $from, string $subject, string $body, int $minutesAgo, array $flags = []) use ($imap, $mail): void {
+    $imap->append($folder, $mail($from, $subject, $body, $minutesAgo), $flags, gmdate('d-M-Y H:i:s', time() - $minutesAgo * 60) . ' +0000');
+};
+$put('INBOX', 'Anna Beispiel <anna@kunde.example>', 'Angebot Gartenbau', "Hallo,\r\n\r\nanbei das Angebot.\r\n\r\nGrüße\r\nAnna", 30);
+$put('INBOX', 'Bernd Muster <bernd@lieferant.example>', 'Lieferung Dienstag', 'Die Lieferung kommt am Dienstag.', 20);
+$put('INBOX', 'Clara <clara@freunde.example>', 'Grillen am Samstag?', 'Hast du Zeit?', 10);
+$put('INBOX', 'Shop <noreply@shop.example>', 'Ihre Bestellung ist unterwegs', 'Automatische Versandmeldung.', 40, ['\\Seen']);
+$put('E2E-Projekte', 'Dora Planer <dora@projekt.example>', 'Projektplan Q1', 'Der Plan steht.', 60, ['\\Seen']);
+$put('E2E-Projekte', 'Emil <emil@projekt.example>', 'Rückfragen Projektplan', 'Zwei Fragen …', 50);
 $imap->logout();
 
 $id = Accounts::create([

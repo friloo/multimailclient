@@ -123,9 +123,9 @@ final class McpServer
                 ['type' => 'object', 'properties' => new \stdClass()], ['readOnlyHint' => true]],
             'list_folders' => ['read', 'Ordner auflisten', 'Listet die Ordner eines oder aller Konten mit Rolle (inbox, sent, trash, junk, archive, drafts) und Zählern.',
                 ['type' => 'object', 'properties' => ['account_id' => ['type' => 'integer', 'description' => 'Optional: nur dieses Konto']]], ['readOnlyHint' => true]],
-            'list_messages' => ['read', 'Nachrichten auflisten', 'Listet Nachrichten (neueste zuerst). view: inbox (alle Posteingänge), unread, flagged, newsletters, sent, all; oder folder_id. Optional query mit Suchbegriffen (z. B. "from:shop rechnung", "is:unread", "has:attachment").',
+            'list_messages' => ['read', 'Nachrichten auflisten', 'Listet Nachrichten (neueste zuerst). view: inbox (alle Posteingänge), unread, flagged, waiting (unbeantwortete Mails von Menschen, älteste zuerst), newsletters, sent, all; oder folder_id. Optional query mit Suchbegriffen (z. B. "from:shop rechnung", "is:unread", "has:attachment").',
                 ['type' => 'object', 'properties' => [
-                    'view' => ['type' => 'string', 'enum' => ['inbox', 'unread', 'flagged', 'newsletters', 'sent', 'all'], 'default' => 'inbox'],
+                    'view' => ['type' => 'string', 'enum' => ['inbox', 'unread', 'flagged', 'waiting', 'newsletters', 'sent', 'all'], 'default' => 'inbox'],
                     'folder_id' => ['type' => 'integer'],
                     'account_id' => ['type' => 'integer'],
                     'query' => ['type' => 'string'],

@@ -42,9 +42,12 @@ final class MailService
 
     /**
      * Nachrichtenliste.
-     * $view: inbox | unread | flagged | newsletters | sent | all | folder:<id>
+     * $view: inbox | unread | flagged | waiting | newsletters | sent | all | folder:<id>
      * @return array{items: array, total: int}
      */
+    /** „Wartet auf mich“ betrachtet Mails der letzten so vielen Tage. */
+    public const WAITING_DAYS = 30;
+
     public function list(string $view, string $query = '', int $limit = 50, int $offset = 0, ?int $accountId = null, string $sort = 'date'): array
     {
         [$where, $params] = $this->viewFilter($view, $accountId);
@@ -55,7 +58,11 @@ final class MailService
             $params['snow'] = $this->db->now();
         }
         $match = null;
-        $order = $view === 'snoozed' ? 'm.snoozed_until ASC' : 'm.sort_at DESC';
+        $order = match ($view) {
+            'snoozed' => 'm.snoozed_until ASC',
+            'waiting' => 'm.sort_at ASC', // wer am längsten wartet, steht oben
+            default => 'm.sort_at DESC',
+        };
         if (trim($query) !== '') {
             [$qw, $qp, $match] = self::searchParts($query);
             $where .= ' AND ' . $qw;
@@ -174,6 +181,21 @@ final class MailService
             case $view === 'newsletters':
                 $where = 'm.is_newsletter = 1 AND m.folder_id IN ' . $inList($ids($role('inbox')));
                 break;
+            case $view === 'waiting':
+                // „Wartet auf mich“: Mails von Menschen im Posteingang, auf die noch keine Antwort ging –
+                // keine Newsletter, Verteiler, automatischen Mails oder eigenen Adressen; nur die jüngste
+                // Nachricht eines Verlaufs (danach kam nichts mehr, auch keine eigene Antwort).
+                $own = self::ownAddresses();
+                $where = 'm.folder_id IN ' . $inList($ids($role('inbox')))
+                    . " AND m.answered = 0 AND m.is_newsletter = 0 AND m.auto_submitted = 0 AND COALESCE(m.list_id, '') = '' AND m.from_email <> ''"
+                    . ' AND m.sort_at >= :wsince'
+                    . ($own ? ' AND LOWER(m.from_email) NOT IN ' . $inList($own) : '')
+                    . " AND LOWER(m.from_email) NOT LIKE 'no-reply%' AND LOWER(m.from_email) NOT LIKE 'noreply%' AND LOWER(m.from_email) NOT LIKE 'donotreply%'"
+                    . " AND LOWER(m.from_email) NOT LIKE 'do-not-reply%' AND LOWER(m.from_email) NOT LIKE 'mailer-daemon%' AND LOWER(m.from_email) NOT LIKE 'postmaster@%'"
+                    . " AND NOT EXISTS (SELECT 1 FROM #__messages t WHERE m.thread_key <> '' AND t.thread_key = m.thread_key"
+                    . ' AND t.id <> m.id AND t.sort_at > m.sort_at AND t.folder_id IN ' . $inList($ids($notRole('trash', 'junk'))) . ')';
+                $params['wsince'] = gmdate('Y-m-d H:i:s', time() - self::WAITING_DAYS * 86400);
+                break;
             case $view === 'sent':
                 $where = 'm.folder_id IN ' . $inList($ids($role('sent')));
                 break;
@@ -192,6 +214,27 @@ final class MailService
                 throw new \InvalidArgumentException('Unbekannte Ansicht.');
         }
         return [$where, $params];
+    }
+
+    /** Anzahl Nachrichten einer Ansicht ohne Suche (zurückgestellte zählen nicht mit). */
+    public function countView(string $view): int
+    {
+        [$where, $params] = $this->viewFilter($view, null);
+        $params['snow'] = $this->db->now();
+        return (int) $this->db->value("SELECT COUNT(*) FROM #__messages m WHERE {$where} AND (m.snoozed_until IS NULL OR m.snoozed_until <= :snow)", $params);
+    }
+
+    /** Eigene Adressen aller Konten samt Aliasen, klein geschrieben. @return list<string> */
+    public static function ownAddresses(): array
+    {
+        $out = [];
+        foreach (Accounts::all() as $a) {
+            $out[] = strtolower(trim((string) $a['email']));
+            foreach (Accounts::aliases($a) as $al) {
+                $out[] = strtolower(trim((string) $al['email']));
+            }
+        }
+        return array_values(array_unique(array_filter($out)));
     }
 
     /** @return array<int, ?string> Ordner-ID → Rolle, nur aktive Konten */

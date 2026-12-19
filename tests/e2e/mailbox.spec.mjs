@@ -30,3 +30,17 @@ test('Klick auf den Kontonamen öffnet dessen Posteingang', async ({ page }, tes
   await expect(page).toHaveURL(/#\/f\/\d+/);
   await expect(page.locator('.msg-item', { hasText: 'Angebot Gartenbau' })).toBeVisible();
 });
+
+test('„Wartet auf mich“ zeigt unbeantwortete Mails von Menschen, älteste zuerst', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await openSidebar(page, testInfo);
+  await page.locator('.sidebar a.nav-item', { hasText: 'Wartet auf mich' }).click();
+  await expect(page).toHaveURL(/#\/v\/waiting/);
+  const items = page.locator('.msg-item');
+  await expect(items.first()).toContainText('Angebot Gartenbau');
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(1)).toContainText('Lieferung Dienstag');
+  await expect(items.nth(2)).toContainText('Grillen am Samstag?');
+  // noreply-Absender wartet nicht auf eine Antwort
+  await expect(page.locator('.msg-item', { hasText: 'Ihre Bestellung' })).toHaveCount(0);
+});

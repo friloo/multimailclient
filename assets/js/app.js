@@ -223,6 +223,7 @@ export function renderSidebar() {
       navItem('Alle Posteingänge', 'layers', '#/v/inbox', u.inbox_unread),
       navItem('Ungelesen', 'mail', '#/v/unread', 0),
       navItem('Markiert', 'star', '#/v/flagged', u.flagged, { muted: true }),
+      navItem('Wartet auf mich', 'reply', '#/v/waiting', u.waiting || 0, { muted: true }),
       navItem('Zurückgestellt', 'clock', '#/v/snoozed', u.snoozed, { muted: true }),
       navItem('Newsletter', 'newspaper', '#/v/newsletters', 0),
       navItem('Gesendet', 'send', '#/v/sent', 0),
@@ -532,7 +533,7 @@ export function viewTitle() {
   }
   if (r.searchId) return { title: state.searches.find((x) => x.id === r.searchId)?.name || 'Gespeicherte Suche', sub: 'Gespeicherte Suche' };
   if (r.tag) return { title: state.tags.find((x) => x.keyword === r.tag)?.label || r.tag, sub: 'Schlagwort' };
-  const titles = { inbox: 'Alle Posteingänge', unread: 'Ungelesen', flagged: 'Markiert', snoozed: 'Zurückgestellt', newsletters: 'Newsletter', sent: 'Gesendet', all: 'Alle Nachrichten' };
+  const titles = { inbox: 'Alle Posteingänge', unread: 'Ungelesen', flagged: 'Markiert', snoozed: 'Zurückgestellt', waiting: 'Wartet auf mich', newsletters: 'Newsletter', sent: 'Gesendet', all: 'Alle Nachrichten' };
   return { title: titles[r.view] || 'Nachrichten', sub: '' };
 }
 

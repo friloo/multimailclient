@@ -22,6 +22,7 @@ use App\Mail\Attachments;
 use App\Mail\AutoReply;
 use App\Calendar\Reminders;
 use App\Calendar\Subscriptions;
+use App\Mail\MailService;
 use App\Mail\MailboxMove;
 use App\Mail\SearchIndex;
 use App\Mail\Rules;
@@ -122,13 +123,18 @@ final class AppController
             . ($hiddenAcc ? ' AND e.account_id NOT IN (' . implode(',', array_map('intval', $hiddenAcc)) . ')' : ''),
             ['now' => gmdate('Y-m-d H:i:s')]
         );
+        try {
+            $waiting = (new MailService())->countView('waiting');
+        } catch (\Throwable) {
+            $waiting = 0;
+        }
         return [
             'accounts' => $accounts,
             'searches' => SavedSearches::all(true),
             'tags' => Tags::all(),
             'unified' => [
                 'inbox_unread' => $unifiedUnread, 'flagged' => $flagged, 'pending' => $pending, 'drafts' => $drafts,
-                'scheduled' => $scheduled, 'snoozed' => Snooze::count(), 'invites' => $invites,
+                'scheduled' => $scheduled, 'snoozed' => Snooze::count(), 'invites' => $invites, 'waiting' => $waiting,
             ],
         ];
     }
