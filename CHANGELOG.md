@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.8.0
+
+- Neue Ansicht „Wartet auf mich“: Mails von Menschen aus den letzten 30 Tagen, auf die Sie noch nicht geantwortet haben – älteste zuerst, ohne Newsletter, Verteiler, automatische Mails und eigene Adressen. Mit Zähler in der Seitenleiste; auch für KI-Assistenten über MCP abrufbar.
+- Push-Meldungen mit Knöpfen: *Archivieren*, *Gelesen* und *Später* (bis morgen 8 Uhr) direkt aus der Meldung, ohne die App zu öffnen – auf Android sowie in Chrome und Edge am Computer. iPhone und Safari zeigen keine Knöpfe.
+- Große Anhänge als Download-Link: Dateien ab einer einstellbaren Größe (Standard 10 MB, über 25 MB immer) gehen als Link mit Ablaufdatum vom eigenen Server statt als Anhang. Im Editor je Anhang umschaltbar; aktive Links mit Downloads in den Einstellungen, jederzeit zurückziehbar.
+- Hochgeladene Anhänge werden nicht mehr komplett in den Arbeitsspeicher gelesen; zu große Dateien meldet der Editor schon vor dem Hochladen.
+
 ## 1.7.6
 
 - Automatische Tests: Bei jedem Push prüft GitHub den Code – Unit-Tests unter PHP 8.1 bis 8.4, Prüfregeln für das JavaScript und Browser-Tests in Chrome und Safari (Desktop, Android, iPhone) für Anmeldung, Posteingang, eigene Ordner, Senden mit Absätzen, Einstellungen und Webcron.

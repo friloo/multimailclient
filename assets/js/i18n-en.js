@@ -1,6 +1,36 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Wartet auf mich": "Waiting on me",
+"Niemand wartet auf eine Antwort von Ihnen.": "Nobody is waiting for a reply from you.",
+"Hier stehen Mails von Menschen aus den letzten 30 Tagen, auf die Sie noch nicht geantwortet haben – ohne Newsletter und automatische Mails.": "This shows mail from people in the last 30 days that you have not replied to yet – without newsletters and automatic mail.",
+"Wird als Download-Link gesendet – klicken, um sie als Anhang zu senden": "Will be sent as a download link – click to send it as an attachment",
+"Als Download-Link senden statt als Anhang": "Send as a download link instead of an attachment",
+"Link": "Link",
+"Nie automatisch": "Never automatically",
+"ab 5 MB": "from 5 MB",
+"ab 10 MB": "from 10 MB",
+"ab 15 MB": "from 15 MB",
+"ab 20 MB": "from 20 MB",
+"3 Tage": "3 days",
+"7 Tage": "7 days",
+"14 Tage": "14 days",
+"30 Tage": "30 days",
+"90 Tage": "90 days",
+"Große Anhänge als Download-Link": "Large attachments as download link",
+"Die Datei bleibt auf Ihrem Server, die Mail enthält nur einen Link. Im Editor lässt sich das je Anhang umschalten. Über 25 MB geht immer ein Link.": "The file stays on your server; the mail only contains a link. You can switch this per attachment in the editor. Above 25 MB, a link is always used.",
+"Download-Links gültig für": "Download links valid for",
+"Danach löscht der Cronjob die Dateien.": "After that, the cron job deletes the files.",
+"Download-Links": "Download links",
+"Keine aktiven Download-Links.": "No active download links.",
+"Datei": "File",
+"Mail": "Mail",
+"Gültig bis": "Valid until",
+"Downloads": "Downloads",
+"Zurückziehen": "Withdraw",
+"Download-Link zurückziehen?": "Withdraw download link?",
+"Zurückgezogen.": "Withdrawn.",
+"Lädt …": "Loading …",
 "Dieser Browser:": "This browser:",
 "erlaubt": "allowed",
 "blockiert": "blocked",
@@ -1231,6 +1261,18 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"„{1}“ ist größer als der Server beim Hochladen erlaubt ({2}, upload_max_filesize).",
+"“{1}” is larger than the server allows for uploads ({2}, upload_max_filesize)."
+],
+[
+"„{1}“ ist groß und wird als Download-Link gesendet.",
+"“{1}” is large and will be sent as a download link."
+],
+[
+"„{1}“ wird gelöscht; der Link funktioniert dann nicht mehr.",
+"“{1}” will be deleted; the link will then stop working."
+],
 [
 "Entwürfe · {1} geplant",
 "Drafts · {1} scheduled"

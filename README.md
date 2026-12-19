@@ -44,7 +44,8 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 
 ### 📥 Lesen & Ordnen
 - Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar, in eigener Reihenfolge (in der Seitenleiste ziehen oder im Kontomenü *Nach oben*/*Nach unten*); stehen mehrere Konten derselben Domain hintereinander, zeigt eine kleine Beschriftung die Domain. Ein Klick auf den Kontonamen öffnet direkt dessen Posteingang; welche Konten eingeklappt sind, merkt sich der Client geräteübergreifend
-- Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Zurückgestellt*, *Newsletter*, *Gesendet*
+- Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Wartet auf mich*, *Zurückgestellt*, *Newsletter*, *Gesendet*
+- ⏳ **Wartet auf mich** – Mails von Menschen, auf die Sie noch nicht geantwortet haben, die älteste zuerst
 - Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
 - **Volltextsuche** über alle Konten – auch im Nachrichtentext, auf Wunsch nach **Relevanz** sortiert; Filter wie `von:` `betreff:` `ist:ungelesen` `hat:anhang` `tag:` `älter_als:6m` `nach:01.12.2026` `größer:5m` – häufige Suchen **speichern**
 - 🧹 **Postfach aufräumen** – größte Absender, größte Nachrichten und alte Mails auf einen Blick, mit einem Klick archivieren oder löschen
@@ -57,7 +58,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Zurückstellen** – Mail kommt zum gewählten Zeitpunkt wieder, auf Wunsch nur ohne Antwort
 - **Drucken / PDF** und Export als `.eml`
 - **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren, Schlagworte setzen oder (nach Freigabe) weiterleiten; aus einer Mail per **„Immer so behandeln …“**
-- **Benachrichtigungen** bei neuen Mails – per **Web-Push** auch bei geschlossenem Browser; Anzahl ungelesener Mails im Tab-Titel
+- **Benachrichtigungen** bei neuen Mails – per **Web-Push** auch bei geschlossenem Browser, mit Knöpfen *Archivieren*, *Gelesen* und *Später* direkt in der Meldung; Anzahl ungelesener Mails im Tab-Titel
 - **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
 - ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen**, **Termin aus Mail** und **Tagesüberblick** mit Claude
 - Anhänge sicher herunterladen, **PDF und Bilder in einer Vorschau** direkt über dem Postfach (mit ← → blättern)
@@ -74,7 +75,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Mehrere Signaturen je Konto** – per **Baukasten**, visuell oder als HTML, mit **Logo-Upload**; Logo wird eingebettet mitgeschickt
 - **Aliase** – weitere Absenderadressen je Konto (info@, rechnung@ …)
 - Antworten, Allen antworten, Weiterleiten – mit Zitat
-- Anhänge per Knopf oder **Drag & Drop**
+- Anhänge per Knopf oder **Drag & Drop** – große Dateien gehen als **Download-Link mit Ablaufdatum** vom eigenen Server
 - **Automatisches Speichern** als Entwurf
 - **Adressbuch**, das sich selbst füllt – Vorschläge nach Häufigkeit; **vCard-Import und -Export**
 - **Textbausteine** mit Kürzel (`#kürzel` + Tab) und **Vorlagen** mit Betreff und Empfängern
@@ -322,6 +323,11 @@ dort gibt es Push. Als App vom Home-Bildschirm zeigt das Symbol die Zahl ungeles
 App (iPhone und Android). Damit Mails ankommen, während MultiMailClient nirgends geöffnet ist, braucht der Server den
 [Abruf im Hintergrund](#abruf-im-hintergrund-empfohlen); ob er läuft, steht unter den Push-Einstellungen.
 
+**Knöpfe in der Meldung:** Meldungen zu einer einzelnen Mail tragen *Archivieren*, *Gelesen* und *Später* (zurückstellen
+bis morgen 8 Uhr) – erledigt, ohne die App zu öffnen. Das zeigen Android sowie Chrome und Edge am Computer, meist die
+ersten zwei Knöpfe; **iPhone und Safari zeigen keine Knöpfe**, dort öffnet ein Tipp die Mail. Jede Meldung trägt eine
+Berechtigung, die nur für diese eine Mail und eine Woche gilt – sie erlaubt nichts anderes und braucht keine Anmeldung.
+
 > [!NOTE]
 > Benachrichtigungen brauchen HTTPS. Auf dem iPhone funktionieren sie nur, wenn MultiMailClient als Web-App zum
 > Home-Bildschirm hinzugefügt wurde (iOS 16.4 oder neuer). Push braucht außerdem den Cronjob.
@@ -354,6 +360,27 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
   [Cronjob](#abruf-im-hintergrund-empfohlen) – ohne ihn nur, solange MultiMailClient geöffnet ist.
 - **Erinnern, falls keine Antwort** – die Glocke im Editor. Kommt bis zum gewählten Tag keine Antwort, erscheint die
   gesendete Nachricht wieder oben im Posteingang, markiert mit *Keine Antwort*.
+
+### Große Anhänge als Download-Link
+
+Dateien ab einer einstellbaren Größe (*Einstellungen → Allgemein → Senden*, Standard 10 MB) gehen nicht als Anhang,
+sondern als Link mit Ablaufdatum (Standard 14 Tage): Die Datei bleibt auf Ihrem Server, die Mail enthält einen Kasten mit
+Dateiname, Größe und Gültigkeit. Was zusammen über 25 MB käme, geht immer als Link. Im Editor lässt sich jeder Anhang
+mit dem Wolken-Knopf umschalten.
+
+- Die Empfänger laden die Datei ohne Anmeldung unter `…/d/<zufälliger Schlüssel>` – immer als Download, nie im Browser
+  angezeigt. Der Schlüssel ist nicht zu erraten; wer den Link hat, kann die Datei laden, bis er abläuft.
+- Unter *Einstellungen → Allgemein → Download-Links* stehen alle aktiven Links mit Anzahl der Downloads; *Zurückziehen*
+  löscht die Datei sofort. Abgelaufene Dateien löscht der [Cronjob](#abruf-im-hintergrund-empfohlen).
+- Wie groß eine Datei sein darf, bestimmt der Hoster (`upload_max_filesize`, `post_max_size` – oft 64 bis 512 MB);
+  MultiMailClient sagt vor dem Hochladen Bescheid, wenn eine Datei darüber liegt.
+
+### „Wartet auf mich“
+
+Die Ansicht in der Seitenleiste zeigt Mails aus den letzten 30 Tagen, auf die noch eine Antwort von Ihnen aussteht –
+die älteste zuerst. Mitgezählt werden nur Mails von Menschen: keine Newsletter, Verteiler, automatischen Mails,
+„noreply“-Absender oder eigenen Adressen. Sobald Sie antworten (hier oder in einem anderen Programm) oder im Verlauf
+eine neuere Nachricht liegt, verschwindet die Mail aus der Liste. Die Zahl daneben zeigt, wie viele es sind.
 
 ### Zurückstellen und Verlauf
 
