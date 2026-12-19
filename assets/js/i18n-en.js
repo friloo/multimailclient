@@ -1,6 +1,7 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"noch nicht verbunden": "not connected yet",
 "Privat": "Home",
 "Arbeit": "Work",
 "Andere": "Other",
@@ -19,7 +20,7 @@ export const EN = {
 "(ohne Namen)": "(no name)",
 "Noch keine Kontakte. Legen Sie einen an, importieren Sie eine vCard-Datei oder übernehmen Sie Adressen aus „Gelernte Adressen“.": "No contacts yet. Create one, import a vCard file or take over addresses from “Learned addresses”.",
 "Wählen Sie einen Kontakt aus.": "Select a contact.",
-"Kontakte lassen sich mit iPhone, Android und anderen Programmen abgleichen – siehe Einstellungen → Geräte.": "Contacts can be synced with iPhone, Android and other apps – see Settings → Devices.",
+"Kontakte lassen sich mit iPhone, Android und anderen Programmen abgleichen – siehe Einstellungen → Geräte & Abgleich.": "Contacts can be synced with iPhone, Android and other apps – see Settings → Devices & sync.",
 "Kontakt löschen?": "Delete contact?",
 "Gelöscht.": "Deleted.",
 "Adresse": "Address",
@@ -1365,6 +1366,14 @@ export const EN = {
 
 export const EN_PATTERNS = [
 [
+"zuletzt verbunden {1}",
+"last connected {1}"
+],
+[
+"erstellt {1}",
+"created {1}"
+],
+[
 "{#1} neu, {#2} aktualisiert",
 "{1} new, {2} updated"
 ],
@@ -1383,14 +1392,6 @@ export const EN_PATTERNS = [
 [
 "„{1}“ kann danach Kalender und Kontakte nicht mehr abgleichen.",
 "“{1}” will no longer be able to sync calendar and contacts."
-],
-[
-"erstellt {1} · zuletzt verbunden {2}",
-"created {1} · last connected {2}"
-],
-[
-"erstellt {1} · noch nicht verbunden",
-"created {1} · not connected yet"
 ],
 [
 "Ungültige E-Mail-Adresse: {1}",

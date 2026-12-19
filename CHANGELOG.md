@@ -2,6 +2,12 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.9.1
+
+- Kontakte: Die Buchstaben in der Liste passen jetzt zur Sortierung nach Nachnamen (vorher stand z. B. „Ben Albrecht“ unter B).
+- Geräte & Abgleich: Jedes Gerät zeigt übersichtlich, wann es zuletzt verbunden war und wann es erstellt wurde.
+- Neue Anleitung: Startseite mit Überblick, Schaubild, eigenem Abschnitt „Kalender und Kontakte aufs iPhone“ und neuen Bildern; die ausführliche Bedienung ist nach Themen zum Aufklappen geordnet.
+
 ## 1.9.0
 
 - Kontaktverwaltung: Kontakte mit mehreren E-Mail-Adressen und Telefonnummern, Anschrift, Firma, Position, Website, Geburtstag und Notizen – mit Suche, Alphabet und Filtern, auch auf dem Handy. Gespeichert als vCard; Felder, die ein Telefon zusätzlich mitschickt, bleiben erhalten. Die Adressvorschläge beim Schreiben kennen die Kontakte.

@@ -1,20 +1,22 @@
 <div align="center">
 
-<img src="assets/img/icon.svg" width="88" height="88" alt="">
+<img src="assets/img/icon.svg" width="96" height="96" alt="">
 
 # MultiMailClient
 
-**Ihr eigener Webmailer für alle Postfächer – sicher, schnell und mit KI an Ihrer Seite.**
+### Alle Postfächer, Kalender und Kontakte – auf Ihrem eigenen Webspace.
 
-Mehrere Mailkonten in einer Oberfläche · läuft auf jedem gewöhnlichen Webhosting · ohne Kommandozeile installiert
+Ein Webmailer, der Ihnen gehört: mehrere Mailkonten in einer Oberfläche, Termine und Adressen auf dem iPhone,<br>
+Claude als Helfer an Ihrer Seite – installiert in fünf Minuten, ohne Kommandozeile.
 
+![Version 1.9](https://img.shields.io/badge/Version-1.9-2563eb)
 ![PHP 8.1+](https://img.shields.io/badge/PHP-8.1%2B-777bb4?logo=php&logoColor=white)
 ![MySQL / MariaDB](https://img.shields.io/badge/MySQL%20%2F%20MariaDB-%E2%9C%93-00758f?logo=mysql&logoColor=white)
 ![Apache](https://img.shields.io/badge/Apache-.htaccess-d22128?logo=apache&logoColor=white)
+![CalDAV / CardDAV](https://img.shields.io/badge/CalDAV%20%2F%20CardDAV-iPhone%20%C2%B7%20Android%20%C2%B7%20Mac-0ea5e9)
 ![Laufzeit-Abhängigkeiten: keine](https://img.shields.io/badge/Laufzeit--Abh%C3%A4ngigkeiten-keine-16a34a)
-![Build-Schritt: keiner](https://img.shields.io/badge/Build--Schritt-keiner-16a34a)
 
-[Funktionen](#funktionen) · [Bilder](#so-sieht-es-aus) · [Installation](#installation) · [KI](#ki-funktionen) · [Sicherheit](#sicherheit) · [Aktualisierung](#aktualisierung) · [Entwicklung](#entwicklung)
+**[Funktionen](#funktionen)** · **[iPhone](#kalender-und-kontakte-aufs-iphone)** · **[Bilder](#so-sieht-es-aus)** · **[Installation](#installation)** · **[Anleitung](#bedienung)** · **[KI](#ki-funktionen)** · **[Sicherheit](#sicherheit)** · **[Entwicklung](#entwicklung)**
 
 <br>
 
@@ -22,7 +24,9 @@ Mehrere Mailkonten in einer Oberfläche · läuft auf jedem gewöhnlichen Webhos
 
 </div>
 
----
+> [!TIP]
+> **Neu in 1.9:** 👥 **Kontakte** mit allem, was dazugehört, und 📱 **Kalender und Kontakte auf dem iPhone** – per
+> CalDAV/CardDAV, in beide Richtungen, mit eigenen Gerätepasswörtern. [So geht's ↓](#kalender-und-kontakte-aufs-iphone)
 
 ## Warum MultiMailClient?
 
@@ -30,11 +34,64 @@ Dienstliche und private Adressen, das alte Postfach beim Hoster, die Vereinsadre
 Weboberfläche. MultiMailClient holt alle Konten in **eine** aufgeräumte Oberfläche, die Ihnen gehört: auf Ihrem
 Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 
-- 📬 **Alle Postfächer an einem Ort** – jedes Konto mit eigenem Ordnerbaum, dazu gemeinsame Ansichten über alle Konten.
-- 🛡️ **Sicher von Grund auf** – HTML-Mails werden mehrstufig entschärft. Eine bösartige Mail kann keinen Code ausführen.
-- ✨ **KI, die mitdenkt, aber nicht eigenmächtig handelt** – Claude formuliert Texte um, ein KI-Assistent kann über MCP Mails sortieren und Antworten vorbereiten. **Gesendet wird nur nach Ihrer Freigabe.**
-- 📱 **Auf jedem Gerät** – Desktop, Tablet und Smartphone, hell oder dunkel, luftig oder kompakt.
-- 🚀 **In fünf Minuten startklar** – Dateien hochladen, Assistent durchklicken, fertig. Updates kommen per Knopfdruck.
+<table>
+<tr>
+<td width="33%" valign="top">
+
+#### 📬 Alles an einem Ort
+Jedes Konto mit eigenem Ordnerbaum, dazu gemeinsame Ansichten über alle Konten – *Alle Posteingänge*, *Ungelesen*,
+*Wartet auf mich*.
+
+</td>
+<td width="33%" valign="top">
+
+#### 📱 Auch auf dem Telefon
+Als Web-App auf dem Home-Bildschirm, mit Push. Kalender und Kontakte erscheinen direkt in den Apps von iPhone und
+Android.
+
+</td>
+<td width="33%" valign="top">
+
+#### 🛡️ Sicher von Grund auf
+HTML-Mails passieren vier Schutzschichten. Eine bösartige Mail kann keinen Code ausführen, Tracking-Pixel bleiben
+draußen.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+#### ✨ KI mit Freigabe
+Claude fasst zusammen, schlägt Antworten vor und formuliert um. Ein KI-Assistent sortiert über MCP – **gesendet wird
+nur, was Sie freigeben.**
+
+</td>
+<td valign="top">
+
+#### 🏠 Ihr Server, Ihre Daten
+Läuft auf gewöhnlichem Webhosting mit PHP und MySQL. Keine fremde Cloud, keine Lizenzprüfung, keine Telemetrie.
+
+</td>
+<td valign="top">
+
+#### 🚀 In fünf Minuten startklar
+Dateien hochladen, Assistent durchklicken, fertig. Updates kommen per Knopfdruck, Migrationen laufen von selbst.
+
+</td>
+</tr>
+</table>
+
+### So hängt alles zusammen
+
+```mermaid
+flowchart LR
+    B["💻 Browser<br/>Computer · Tablet · Handy"] --> M
+    P["📱 iPhone · Android · Mac<br/>Kalender und Kontakte"] -- "CalDAV / CardDAV" --> M
+    K["🤖 KI-Assistent"] -- "MCP · nur mit Freigabe" --> M
+    M["<b>MultiMailClient</b><br/>auf Ihrem Webspace"] -- "IMAP / SMTP" --> S[("📨 Ihre Postfächer<br/>GMX · Gmail · IONOS …")]
+    M --> D[("🗄️ MySQL")]
+    M -. "nur auf Knopfdruck" .-> C["✨ Claude"]
+```
 
 ## Funktionen
 
@@ -43,60 +100,72 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 <td width="50%" valign="top">
 
 ### 📥 Lesen & Ordnen
-- Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar, in eigener Reihenfolge (in der Seitenleiste ziehen oder im Kontomenü *Nach oben*/*Nach unten*); stehen mehrere Konten derselben Domain hintereinander, zeigt eine kleine Beschriftung die Domain. Ein Klick auf den Kontonamen öffnet direkt dessen Posteingang; welche Konten eingeklappt sind, merkt sich der Client geräteübergreifend
+- Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar, in eigener Reihenfolge
 - Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Wartet auf mich*, *Zurückgestellt*, *Newsletter*, *Gesendet*
-- ⏳ **Wartet auf mich** – Mails von Menschen, auf die Sie noch nicht geantwortet haben, die älteste zuerst
-- Ordner anlegen, verschieben, archivieren, Papierkorb – per Klick, Wischgeste oder Tastatur
-- **Volltextsuche** über alle Konten – auch im Nachrichtentext, auf Wunsch nach **Relevanz** sortiert; Filter wie `von:` `betreff:` `ist:ungelesen` `hat:anhang` `tag:` `älter_als:6m` `nach:01.12.2026` `größer:5m` – häufige Suchen **speichern**
-- 🧹 **Postfach aufräumen** – größte Absender, größte Nachrichten und alte Mails auf einen Blick, mit einem Klick archivieren oder löschen
-- **Schlagworte** mit Farben – auf dem Mailserver gespeichert, also auch in anderen Programmen sichtbar
-- 📅 **Kalender** mit Terminen aus allen Postfächern, je Konto ausblendbar; **Einladungen** annehmen, ablehnen oder selbst verschicken; Termine per **Ziehen** verschieben, **einzelne Termine einer Serie** ändern oder absagen, **Erinnerungen** und **abonnierte Kalender** (.ics)
-- 🛡️ **Phishing-Warnung** und **Absender blockieren**
-- 📎 **Anhänge-Übersicht** über alle Postfächer
-- Mehrfachauswahl für Stapelaktionen – auf Wunsch über **alle Treffer** einer Suche
-- **Verlauf** – die ganze Unterhaltung im Blick, auch die eigenen Antworten
-- **Zurückstellen** – Mail kommt zum gewählten Zeitpunkt wieder, auf Wunsch nur ohne Antwort
-- **Drucken / PDF** und Export als `.eml`
-- **Filterregeln** – z. B. Rechnungen der Druckerei automatisch nach *Rechnungen* sortieren, Schlagworte setzen oder (nach Freigabe) weiterleiten; aus einer Mail per **„Immer so behandeln …“**
-- **Benachrichtigungen** bei neuen Mails – per **Web-Push** auch bei geschlossenem Browser, mit Knöpfen *Archivieren*, *Gelesen* und *Später* direkt in der Meldung; Anzahl ungelesener Mails im Tab-Titel
-- **Logos der Absender** – das Website-Symbol der Absenderfirma statt nur Initialen
-- ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen**, **Termin aus Mail** und **Tagesüberblick** mit Claude
-- Anhänge sicher herunterladen, **PDF und Bilder in einer Vorschau** direkt über dem Postfach (mit ← → blättern)
-- 📂 **„Wohin damit?“** – Ordnervorschlag aus Ihren bisherigen Ablagen oder von Claude, verschoben wird erst auf Klick
-- 🧠 **Lernender Spamfilter** – merkt sich „Spam“ und „Kein Spam“ und sortiert ähnliche Post selbst aus
-- 🔏 **Signierte und verschlüsselte Mails** (S/MIME, PGP) werden erkannt, S/MIME-Signaturen geprüft
-- 🪟 Mails und Editor auf Wunsch **in eigenem Fenster** (Doppelklick)
+- ⏳ **Wartet auf mich** – Mails von Menschen, auf die Sie noch nicht geantwortet haben
+- 🔎 **Volltextsuche** über alle Konten, nach **Relevanz** sortierbar, mit Filtern wie `von:` `hat:anhang` `älter_als:6m` – Suchen **speichern**
+- **Filterregeln** – auch aus einer Mail per **„Immer so behandeln …“**
+- **Schlagworte** mit Farben, direkt auf dem Mailserver
+- **Zurückstellen**, **Verlauf** der ganzen Unterhaltung, **Mehrfachauswahl** über alle Treffer
+- 🧹 **Postfach aufräumen** – größte Absender und Nachrichten auf einen Blick
+- 📂 **„Wohin damit?“** – Ordnervorschlag, verschoben wird erst auf Klick
+- 🧠 **Lernender Spamfilter**, 🛡️ **Phishing-Warnung**, **Absender blockieren**
+- 🔏 **S/MIME und PGP** erkennen, S/MIME-Signaturen prüfen
+- 📎 Vorschau für **PDF und Bilder**, **Anhänge-Übersicht**, **Drucken / PDF**, Export als `.eml`
+- 🔔 **Web-Push** mit Knöpfen *Archivieren*, *Gelesen*, *Später* – auch bei geschlossenem Browser
+- 🪟 Mails und Editor **in eigenem Fenster**
 
 </td>
 <td width="50%" valign="top">
 
 ### ✍️ Schreiben
 - **Komfortabler Editor** mit Formatierung, Listen, Zitaten, Links und Bildern
-- **Mehrere Signaturen je Konto** – per **Baukasten**, visuell oder als HTML, mit **Logo-Upload**; Logo wird eingebettet mitgeschickt
-- **Aliase** – weitere Absenderadressen je Konto (info@, rechnung@ …)
-- Antworten, Allen antworten, Weiterleiten – mit Zitat
-- Anhänge per Knopf oder **Drag & Drop** – große Dateien gehen als **Download-Link mit Ablaufdatum** vom eigenen Server
-- **Automatisches Speichern** als Entwurf
-- **Adressbuch**, das sich selbst füllt – Vorschläge nach Häufigkeit; **vCard-Import und -Export**
-- 👥 **Kontakte** mit Telefonnummern, Anschrift, Firma, Geburtstag und Notizen
-- **Textbausteine** mit Kürzel (`#kürzel` + Tab) und **Vorlagen** mit Betreff und Empfängern
-- **Senden rückgängig**, **später senden** und **erinnern, falls keine Antwort kommt**
+- **Mehrere Signaturen je Konto** – per Baukasten, visuell oder als HTML, mit eingebettetem **Logo**
+- **Aliase** – weitere Absenderadressen je Konto
+- Anhänge per **Drag & Drop** – große Dateien als **Download-Link mit Ablaufdatum**
+- **Senden rückgängig**, **später senden**, **erinnern, falls keine Antwort kommt**
+- **Textbausteine** mit Kürzel (`#termin` + Tab) und **Vorlagen**
+- Adressvorschläge aus Kontakten und allem, was Sie schreiben
 - Rückfrage bei **vergessenem Anhang**
-- 📅 **Freie Zeiten vorschlagen** – passende Termine aus dem Kalender mit einem Klick in die Mail
-- 📴 **Offline schreiben** – Mails landen im *Ausgang* und gehen raus, sobald wieder Netz da ist
-- ✨ **Umformulieren mit Claude**
+- 📅 **Freie Zeiten vorschlagen** – direkt aus dem Kalender in die Mail
+- 📴 **Offline schreiben** – der *Ausgang* sendet, sobald wieder Netz da ist
+- ✨ **Umformulieren mit Claude** – freundlicher, kürzer, förmlicher, übersetzt
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
+### 📅 Kalender & 👥 Kontakte
+- **Kalender** mit Monat, Woche, Tag und Liste – Termine aus allen Postfächern
+- **Einladungen** annehmen, ablehnen oder selbst verschicken (Outlook, Google, Apple, Teams …)
+- **Serientermine** und einzelne Ausnahmen, **Ziehen** zum Verschieben, **Erinnerungen** per Push und Mail
+- **Abonnierte Kalender** (.ics) – Feiertage, Schulferien, Vereinskalender
+- 👥 **Kontakte** mit Telefon, Anschrift, Firma, Geburtstag, Notizen; vCard-Import und -Export
+- 📱 **Abgleich mit iPhone, iPad, Mac, Android und Thunderbird** – in beide Richtungen, per CalDAV/CardDAV
+
+</td>
+<td valign="top">
+
 ### 🤖 KI-Schnittstelle
+- ✨ **Zusammenfassen**, **Antwortvorschläge**, **Übersetzen**, **Termin aus Mail** und **Tagesüberblick** mit Claude
 - **MCP-Server** für Claude Desktop, Claude Code & Co.
 - Fein abgestufte Rechte je Zugangstoken
-- KI-Entwürfe landen unter **KI-Freigaben** und warten auf Sie
+- KI-Entwürfe warten unter **KI-Freigaben** auf Sie – **die KI kann nicht senden**
 - **Newsletter automatisch abbestellen** lassen
 - Mail-Inhalte werden der KI als *nicht vertrauenswürdig* markiert
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 🔐 Sicherheit & Datenschutz
+- Anmeldung mit **Passkey** oder Passwort mit **Zwei-Faktor-Code** (TOTP)
+- Vier Schutzschichten für HTML-Mails, externe Bilder blockiert
+- Zugangsdaten **verschlüsselt** gespeichert
+- Telefone nur mit widerrufbaren **Gerätepasswörtern**
+- **Protokoll** aller Änderungen – auch der Zugriffe der KI
 
 </td>
 <td valign="top">
@@ -104,24 +173,59 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 ### ⚙️ Betrieb
 - **Installationsassistent** – ohne SSH, ohne Composer
 - **Selbst-Aktualisierung** mit den Kanälen *stable* und *development*
-- Automatische Datenbank-Migrationen
-- Anmeldung mit **Passkey** (Fingerabdruck, Gesicht, Geräte-PIN) oder Passwort mit Zwei-Faktor-Code (TOTP), Protokoll aller Änderungen
-- ☀️ **Morgen-Mail** – Tagesüberblick mit Terminen und wichtiger Post jeden Morgen im Postfach
-- 🌍 Oberfläche auf **Deutsch** oder **Englisch**; mit Tastatur und Screenreader bedienbar
+- Abruf im Hintergrund per **Cronjob** oder **Webcron**
+- ☀️ **Morgen-Mail**, **automatische Antworten**, **Abwesenheitsnotiz** (Sieve)
+- **Sicherung** der Einrichtung, **Postfach-Umzug** im Hintergrund
+- 🌍 **Deutsch** oder **Englisch**, mit Tastatur und Screenreader bedienbar
 - Auch mit **100 000 Mails** im Postfach flott
-- Abruf im Hintergrund per Cronjob oder Webcron
-- **Automatische Antworten** je Postfach – verschickt per Cronjob, funktioniert mit jedem Anbieter
-- **Abwesenheitsnotiz** direkt auf dem Mailserver (Sieve)
-- **Sicherung** der Einrichtung zum Umzug (ohne Passwörter)
-- **Postfach-Umzug** – altes Postfach samt Ordnern in ein neues kopieren, im Hintergrund
-- Auf dem Smartphone als **Web-App** installierbar – auf Wunsch mit **Offline-Lesen** für unterwegs
-- 📱 **Kalender und Kontakte aufs iPhone** (und Android, Mac, Thunderbird) per **CalDAV/CardDAV** – in beide Richtungen, mit eigenen Gerätepasswörtern
 
 </td>
 </tr>
 </table>
 
-> MultiMailClient macht E-Mail – und das gründlich. Kalender und Kontakte sind dabei, weil sie zur Post gehören.
+## Kalender und Kontakte aufs iPhone
+
+MultiMailClient ist zugleich **CalDAV- und CardDAV-Server**. Ihre Termine und Kontakte erscheinen in den
+Kalender- und Kontakte-Apps von iPhone, iPad und Mac, unter Android (mit DAVx⁵) oder in Thunderbird. Was Sie dort
+anlegen, ändern oder löschen, kommt zurück.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/kontakte.webp" alt="Kontakte mit Liste und geöffneter Visitenkarte"><br><sub><b>Kontakte</b> – mehrere Adressen und Nummern, Anschrift, Firma, Geburtstag, Notizen. Ein Klick auf die Adresse öffnet eine neue Mail.</sub></td>
+<td width="50%"><img src="docs/screenshots/kalender.webp" alt="Wochenansicht des Kalenders mit Terminen aus zwei Konten"><br><sub><b>Kalender</b> – je Konto eine Farbe, ganztägige Termine oben, die aktuelle Uhrzeit als rote Linie.</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="56%" valign="top">
+
+**In drei Schritten aufs iPhone**
+
+1. Im Browser *Einstellungen → Geräte & Abgleich* öffnen und **Gerätepasswort erstellen** – zur Bestätigung mit
+   Ihrem Anmeldepasswort. Das Gerätepasswort wird nur einmal angezeigt.
+2. Dieselbe Seite auf dem iPhone in Safari öffnen und **Profil laden** tippen.
+3. *Einstellungen → Profil geladen → Installieren* und das Gerätepasswort eingeben. Fertig – Kalender und Kontakte
+   gleichen sich ab.
+
+Lieber von Hand? Server-Adresse und Benutzername stehen auf derselben Seite, zum Kopieren.
+Android, Mac und Thunderbird: siehe [Anleitung](#kalender-und-kontakte-auf-dem-telefon-caldavcarddav).
+
+> [!NOTE]
+> Das Telefon bekommt nie Ihr Anmeldepasswort. Jedes Gerät erhält ein eigenes Passwort, das sich einzeln widerrufen
+> lässt – etwa wenn ein Handy verloren geht.
+
+</td>
+<td width="44%" valign="top"><img src="docs/screenshots/abgleich.webp" alt="Einstellungen Geräte und Abgleich mit Server-Adresse, Benutzername und drei Geräten"><br><sub><b>Geräte &amp; Abgleich</b> – Server-Adresse, Benutzername und alle verbundenen Geräte.</sub></td>
+</tr>
+</table>
+
+<p align="center">
+<img src="docs/screenshots/handy-kalender.webp" width="30%" alt="Smartphone: Kalender als Monat mit Punkten und den Terminen des Tages">&nbsp;
+<img src="docs/screenshots/handy-kontakt.webp" width="30%" alt="Smartphone: geöffneter Kontakt">&nbsp;
+<img src="docs/screenshots/handy-abgleich.webp" width="30%" alt="Smartphone: Anleitung für iPhone und iPad mit Knopf Profil laden">
+<br><sub><b>Unterwegs</b> – Kalender und Kontakte auch im Browser des Handys; das Einrichtungsprofil lädt mit einem Tipp.</sub>
+</p>
 
 ## So sieht es aus
 
@@ -240,7 +344,9 @@ Postfach-Einstellungen erst eingeschaltet wird (z. B. GMX, WEB.DE).
 
 ## Bedienung
 
-### Tastenkürzel
+Die Anleitung ist nach Themen geordnet – ein Klick klappt einen Abschnitt auf.
+
+### ⌨️ Tastenkürzel
 
 | Taste | Aktion | | Taste | Aktion |
 |:---:|---|---|:---:|---|
@@ -255,7 +361,10 @@ Postfach-Einstellungen erst eingeschaltet wird (z. B. GMX, WEB.DE).
 | <kbd>Strg</kbd>+<kbd>Enter</kbd> | Senden (im Editor) | | <kbd>?</kbd> | Alle Tastenkürzel anzeigen |
 | `#kürzel` + <kbd>Tab</kbd> | Textbaustein einfügen (im Editor) | | <kbd>Umschalt</kbd>+Klick | Mehrere auswählen |
 
-### Darstellung
+### 📥 Lesen & Ordnen
+
+<details>
+<summary><b>🎨 Darstellung</b></summary>
 
 Unter *Einstellungen → Allgemein*:
 
@@ -273,67 +382,145 @@ Unter *Einstellungen → Allgemein*:
   30 Tage; Ihr Browser fragt nie bei fremden Seiten an. Adressen von Gmail, GMX, Outlook & Co. bekommen bewusst kein
   Logo – das wäre ja nicht die Person. Abschaltbar mit *Logos der Absender anzeigen*.
 
-### Filterregeln
+</details>
 
-Unter *Einstellungen → Regeln* – oder direkt aus einer Mail über **⋯ → Immer so behandeln …**: Dort wählen Sie, ob die
-Regel für diese Adresse, die ganze Domain, den Verteiler oder den Betreff gelten soll, und was passieren soll; auf
-Wunsch wird sie gleich auf die Posteingänge angewendet. Für alles Weitere öffnet *Im Regel-Editor öffnen …* den
-vollständigen Editor.
+<details>
+<summary><b>🔎 Suche</b></summary>
 
-| Wenn … | dann … |
+Das Suchfeld durchsucht Betreff, Absender und Empfänger und – sobald im Hintergrund indexiert – den **ganzen Text**
+der Nachrichten (MySQL-Volltextindex; Zitate früherer Mails zählen nicht mit). Bei einer Suche lässt sich nach
+**Relevanz** statt nach Datum sortieren. Das Trichter-Symbol zeigt alle Filter, ein Klick fügt sie ein:
+
+| Filter | Bedeutung |
 |---|---|
-| **Absender**, **Empfänger**, **Betreff** oder **Verteiler** *enthält* / *enthält nicht* / *ist genau* / *endet auf* … | **verschieben** (eigener Ordner, Archiv, Papierkorb, Spam), **als gelesen markieren**, **markieren** |
-| **hat Anhang** *ja* / *nein* | **Schlagwort setzen** |
-| **Größe** *größer als* / *kleiner als* (z. B. `5m`, `500k`) | **weiterleiten an** eine Adresse – erst nach Freigabe, siehe unten |
+| `von:anna`, `an:team@`, `betreff:rechnung`, `absender:info@firma.de` | Absender, Empfänger, Betreff, genaue Absenderadresse |
+| `ist:ungelesen`, `ist:markiert`, `ist:newsletter`, `hat:anhang`, `tag:wichtig` | Zustand, Anhang, Schlagwort |
+| `älter_als:6m`, `neuer_als:2w` | Alter in Tagen (`d`/`t`), Wochen (`w`), Monaten (`m`) oder Jahren (`y`/`j`) |
+| `vor:01.01.2026`, `nach:2026-12-01` | vor bzw. ab einem Datum |
+| `größer:5m`, `kleiner:100k` | Größe der Mail |
+| `"genauer Satz"` | Wörter in Anführungszeichen gehören zusammen |
 
-Beispiel: *Absender endet auf `@druckerei.de`* → *nach „Rechnungen“ verschieben* und *als gelesen markieren*.
+Die englischen Formen (`from:`, `is:unread`, `older_than:`, `larger:` …) gehen ebenso. Den Volltext schalten Sie unter
+*Einstellungen → Allgemein → Suche* ab (der Index wird dann gelöscht) oder bauen ihn dort neu auf.
 
-- Regeln greifen bei **neu eingehenden** Mails im Posteingang, sobald sie abgerufen werden – auch per Cronjob, also
-  ohne geöffneten Browser. Beim allerersten Abruf eines Kontos bleiben vorhandene Mails unangetastet.
-- **Jetzt auf Posteingänge anwenden** sortiert einmalig den Bestand (die neuesten 2000 Mails).
-- Mehrere Regeln laufen von oben nach unten: Markierungen aller passenden Regeln werden gesetzt, verschoben wird nach
-  der ersten passenden Regel mit Ziel. Jede Regel zeigt, wie oft sie gegriffen hat.
-- Die Mails werden auf dem Mailserver verschoben – Ihr Handy-Mailprogramm sieht dieselbe Ordnung.
-- **Weiterleiten** schickt Mails ohne Ihr Zutun an eine fremde Adresse. Deshalb tut eine Regel das erst, wenn Sie
-  die Zieladresse einmal mit Ihrem **Passwort freigegeben** haben (Knopf *Freigeben …* an der Regel). Ändert sich die
-  Adresse, ist eine neue Freigabe nötig. Weitergeleitet wird als Anhang (`WG: …`, Original als `.eml`) über das
-  Konto, in dem die Mail einging – höchstens 60 Mails pro Stunde, nie an eigene Adressen. Die Regel-Seite zeigt die
-  letzten Weiterleitungen, jede steht im Protokoll.
+</details>
 
-### Benachrichtigungen
+<details>
+<summary><b>⏳ „Wartet auf mich“</b></summary>
 
-Unter *Einstellungen → Allgemein → Benachrichtigungen* für **diesen Browser** einschalten. MultiMailClient meldet dann
-neue Mails im Posteingang mit Absender und Betreff – auch wenn der Tab im Hintergrund liegt, solange er geöffnet ist.
-Ein Klick auf die Meldung öffnet die Mail. Die Zahl ungelesener Mails steht außerdem immer im Tab-Titel, z. B.
-„(3) MultiMailClient“.
+Die Ansicht in der Seitenleiste zeigt Mails aus den letzten 30 Tagen, auf die noch eine Antwort von Ihnen aussteht –
+die älteste zuerst. Mitgezählt werden nur Mails von Menschen: keine Newsletter, Verteiler, automatischen Mails,
+„noreply“-Absender oder eigenen Adressen. Sobald Sie antworten (hier oder in einem anderen Programm) oder im Verlauf
+eine neuere Nachricht liegt, verschwindet die Mail aus der Liste. Die Zahl daneben zeigt, wie viele es sind.
 
-**Push – auch bei geschlossenem Browser:** Darunter lässt sich je Gerät *Push-Benachrichtigungen auf diesem Gerät*
-einschalten. Dann meldet der Server selbst neue Post und Terminerinnerungen – über den Push-Dienst des Browsers
-(Google, Mozilla, Apple oder Microsoft), sobald der Cronjob neue Mails abgerufen hat. Wählbar: alle neuen Mails im
-Posteingang, nur Mails von Absendern, denen Sie schon geschrieben haben, oder nur Erinnerungen. Newsletter und
-automatische Nachrichten werden nie gemeldet.
+</details>
 
-- Der Inhalt jeder Meldung ist nach RFC 8291 **Ende-zu-Ende verschlüsselt**; der Push-Dienst sieht nur, dass etwas
-  ankommt. Der Server meldet sich mit einem eigenen Schlüssel (VAPID) an, der verschlüsselt in der Datenbank liegt.
-- Gesendet wird nur an die bekannten Push-Dienste der großen Browser. Angemeldete Geräte stehen in der Liste und lassen
-  sich einzeln abmelden; abgelaufene Anmeldungen räumt der Server selbst auf.
+<details>
+<summary><b>🕑 Zurückstellen und Verlauf</b></summary>
 
-**Auf dem Handy:** Beim ersten Öffnen fragt MultiMailClient einmal, ob es Push für dieses Handy einschalten soll. Auf dem
-iPhone im Browser erklärt es stattdessen, wie es auf den Home-Bildschirm kommt (*Teilen → Zum Home-Bildschirm*) – erst
-dort gibt es Push. Als App vom Home-Bildschirm zeigt das Symbol die Zahl ungelesener Mails, auch bei geschlossener
-App (iPhone und Android). Damit Mails ankommen, während MultiMailClient nirgends geöffnet ist, braucht der Server den
-[Abruf im Hintergrund](#abruf-im-hintergrund-empfohlen); ob er läuft, steht unter den Push-Einstellungen.
+- **Zurückstellen** (Uhr-Symbol oder <kbd>b</kbd>) – die Mail verschwindet aus dem Posteingang und taucht zum
+  gewählten Zeitpunkt wieder oben auf. Mit *Zeitpunkt wählen …* auch „nur falls bis dahin keine Antwort kam“.
+  Alles Zurückgestellte steht unter *Zurückgestellt*.
+- **Verlauf** – gehört eine Mail zu einer Unterhaltung, zeigt der Lesebereich *Verlauf (n)* mit allen Nachrichten,
+  auch den eigenen Antworten aus *Gesendet* und aus anderen Konten.
 
-**Knöpfe in der Meldung:** Meldungen zu einer einzelnen Mail tragen *Archivieren*, *Gelesen* und *Später* (zurückstellen
-bis morgen 8 Uhr) – erledigt, ohne die App zu öffnen. Das zeigen Android sowie Chrome und Edge am Computer, meist die
-ersten zwei Knöpfe; **iPhone und Safari zeigen keine Knöpfe**, dort öffnet ein Tipp die Mail. Jede Meldung trägt eine
-Berechtigung, die nur für diese eine Mail und eine Woche gilt – sie erlaubt nichts anderes und braucht keine Anmeldung.
+</details>
 
-> [!NOTE]
-> Benachrichtigungen brauchen HTTPS. Auf dem iPhone funktionieren sie nur, wenn MultiMailClient als Web-App zum
-> Home-Bildschirm hinzugefügt wurde (iOS 16.4 oder neuer). Push braucht außerdem den Cronjob.
+<details>
+<summary><b>🏷️ Schlagworte, gespeicherte Suchen, Anhänge</b></summary>
 
-### Signaturen
+- **Schlagworte** (Taste <kbd>t</kbd> oder Knopf im Lesebereich) legen Sie unter *Einstellungen → Schlagworte & Suchen*
+  mit Farbe an. Sie werden als IMAP-Schlüsselwort auf dem Server gespeichert. In der Seitenleiste zeigt ein Klick alle
+  Mails mit dem Schlagwort; in der Suche geht `tag:rechnung`.
+- Eine Suche lässt sich über das Lesezeichen im Suchfeld **speichern** und erscheint mit Anzahl ungelesener Treffer
+  in der Seitenleiste.
+- **Anhänge** in der Seitenleiste listet alle Dateien aus allen Postfächern, mit Suche nach Dateiname, Betreff oder
+  Absender und Filtern für PDF, Bilder, Office-Dateien und Archive. Ältere Mails werden im Hintergrund nachgetragen.
+
+</details>
+
+<details>
+<summary><b>🧹 Postfach aufräumen</b></summary>
+
+*Aufräumen* in der Seitenleiste zeigt, was Platz belegt: Nachrichten älter als ein, zwei oder fünf Jahre, die
+**größten Absender** (nach Größe oder Anzahl) und die **größten Nachrichten**. Alte Mails lassen sich gesammelt
+archivieren oder in den Papierkorb legen – auf Wunsch nur gelesene und ohne markierte; *Anzeigen* öffnet alle Mails
+eines Absenders als Suche. Verschoben wird auf dem Mailserver.
+
+</details>
+
+<details>
+<summary><b>📂 Wohin damit? – Ordnervorschlag</b></summary>
+
+Der Knopf **Ablegen** im Lesebereich schlägt einen Ordner vor: zuerst aus Ihren bisherigen Ablagen (gleicher Verlauf,
+gleicher Absender, gleiche Domain), mit Claude-Schlüssel auch von Claude – auf Wunsch mit einem neuen Ordner. Claude
+bekommt dafür die Ordnernamen, die Liste bisheriger Ablagen und die geöffnete Mail. Verschoben wird erst nach Ihrem Klick.
+
+</details>
+
+<details>
+<summary><b>🧠 Lernender Spamfilter</b></summary>
+
+*Als Spam verschieben* und *Kein Spam* im Mail-Menü bringen dem Filter bei, was Sie wollen (*Einstellungen → Sicherheit → Lernender
+Spamfilter*). Neue Post landet danach im Spam-Ordner, wenn der Absender schon Spam geschickt hat oder die Nachricht
+gelerntem Spam sehr ähnlich ist; Absender, denen Sie geschrieben oder die Sie als *Kein Spam* markiert haben, nie.
+Gelernt wird nur auf Ihrem Server. *Gelerntes vergessen …* setzt den Filter zurück.
+
+</details>
+
+<details>
+<summary><b>🛡️ Schutz vor Phishing</b></summary>
+
+Über verdächtigen Mails steht ein Warnhinweis – etwa wenn der eigene Mailserver den Absender nicht bestätigen konnte
+(DMARC/SPF), der Anzeigename eine andere Adresse vortäuscht, die Domain einer bekannten zum Verwechseln ähnelt oder
+Links woanders hinführen, als ihr Text zeigt. Mit **Absender blockieren** landen künftige Mails dieser Adresse oder
+Domain direkt im Spam-Ordner; die Regel steht unter *Filterregeln* und lässt sich dort wieder löschen.
+
+</details>
+
+<details>
+<summary><b>🔏 Signierte und verschlüsselte Mails</b></summary>
+
+Mit S/MIME oder PGP signierte bzw. verschlüsselte Mails tragen in der Liste ein Schild- oder Schloss-Symbol und im
+Lesebereich einen Hinweis. S/MIME-Signaturen werden geprüft: gültig, Aussteller unbekannt, abgelaufen oder verändert –
+und ob die Signatur zum Absender passt. Entschlüsseln kann MultiMailClient nicht; dafür braucht es Ihren privaten
+Schlüssel in einem anderen Programm.
+
+</details>
+
+<details>
+<summary><b>🪟 In eigenem Fenster</b></summary>
+
+Ein **Doppelklick** auf eine Mail in der Liste (oder der Knopf mit dem Pfeil-Symbol oben) öffnet sie in einem eigenen
+Browserfenster – praktisch, um eine Mail neben einer anderen offen zu halten. Antworten, Archivieren und Löschen gehen
+dort genauso; was Sie im Fenster erledigen, sieht das Hauptfenster sofort. Auch der Editor lässt sich über
+*In eigenem Fenster öffnen* herauslösen; der Entwurf wird vorher gespeichert. <kbd>Esc</kbd> schließt das Fenster.
+
+</details>
+
+<details>
+<summary><b>📴 Offline und Ausgang</b></summary>
+
+Unter *Einstellungen → Allgemein → Offline* lässt sich **je Gerät** einschalten, dass zuletzt geöffnete Listen,
+Nachrichten und der Kalender für unterwegs gespeichert werden. Ohne Netz zeigt ein Hinweis oben, dass Sie offline
+lesen. Was Sie offline schreiben und senden, wartet im **Ausgang** (Seitenleiste) und geht automatisch raus, sobald
+die Verbindung zurück ist; scheitert der Versand, bleibt die Mail als Entwurf erhalten. Beim Abmelden werden die
+gespeicherten Daten vom Gerät gelöscht.
+
+</details>
+
+<details>
+<summary><b>💾 Speicherplatz</b></summary>
+
+Meldet der Mailserver ein Kontingent (IMAP QUOTA), zeigt *Einstellungen → Konten* die Belegung. Ab 90 % erscheint in der
+Seitenleiste ein Hinweis neben dem Konto.
+
+</details>
+
+### ✍️ Schreiben
+
+<details>
+<summary><b>✒️ Signaturen</b></summary>
 
 Unter *Einstellungen → Konten → (Konto) → Signaturen*. Jedes Konto kann **mehrere Signaturen** haben – etwa eine
 ausführliche für neue Nachrichten und eine kurze für Antworten. Oben legen Sie fest, welche jeweils voreingestellt ist;
@@ -352,7 +539,10 @@ Drei Arten, eine Signatur zu bauen:
 Empfänger sehen sie sofort, ohne „Bilder nachladen“. Die übliche Trennzeile `-- ` über der Signatur lässt sich je
 Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ beginnt.
 
-### Senden rückgängig, später senden, erinnern
+</details>
+
+<details>
+<summary><b>↩️ Senden rückgängig, später senden, erinnern</b></summary>
 
 - **Senden rückgängig** – nach *Senden* wartet MultiMailClient einige Sekunden (*Einstellungen → Allgemein → Senden*,
   Standard 10). In dieser Zeit holt **Rückgängig** die Nachricht zurück in den Editor.
@@ -362,7 +552,10 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
 - **Erinnern, falls keine Antwort** – die Glocke im Editor. Kommt bis zum gewählten Tag keine Antwort, erscheint die
   gesendete Nachricht wieder oben im Posteingang, markiert mit *Keine Antwort*.
 
-### Große Anhänge als Download-Link
+</details>
+
+<details>
+<summary><b>☁️ Große Anhänge als Download-Link</b></summary>
 
 Dateien ab einer einstellbaren Größe (*Einstellungen → Allgemein → Senden*, Standard 10 MB) gehen nicht als Anhang,
 sondern als Link mit Ablaufdatum (Standard 14 Tage): Die Datei bleibt auf Ihrem Server, die Mail enthält einen Kasten mit
@@ -376,22 +569,10 @@ mit dem Wolken-Knopf umschalten.
 - Wie groß eine Datei sein darf, bestimmt der Hoster (`upload_max_filesize`, `post_max_size` – oft 64 bis 512 MB);
   MultiMailClient sagt vor dem Hochladen Bescheid, wenn eine Datei darüber liegt.
 
-### „Wartet auf mich“
+</details>
 
-Die Ansicht in der Seitenleiste zeigt Mails aus den letzten 30 Tagen, auf die noch eine Antwort von Ihnen aussteht –
-die älteste zuerst. Mitgezählt werden nur Mails von Menschen: keine Newsletter, Verteiler, automatischen Mails,
-„noreply“-Absender oder eigenen Adressen. Sobald Sie antworten (hier oder in einem anderen Programm) oder im Verlauf
-eine neuere Nachricht liegt, verschwindet die Mail aus der Liste. Die Zahl daneben zeigt, wie viele es sind.
-
-### Zurückstellen und Verlauf
-
-- **Zurückstellen** (Uhr-Symbol oder <kbd>b</kbd>) – die Mail verschwindet aus dem Posteingang und taucht zum
-  gewählten Zeitpunkt wieder oben auf. Mit *Zeitpunkt wählen …* auch „nur falls bis dahin keine Antwort kam“.
-  Alles Zurückgestellte steht unter *Zurückgestellt*.
-- **Verlauf** – gehört eine Mail zu einer Unterhaltung, zeigt der Lesebereich *Verlauf (n)* mit allen Nachrichten,
-  auch den eigenen Antworten aus *Gesendet* und aus anderen Konten.
-
-### Adressbuch und Textbausteine
+<details>
+<summary><b>📇 Adressbuch und Textbausteine</b></summary>
 
 - Das **Adressbuch** (*Einstellungen → Adressbuch*) füllt sich selbst: mit allen, denen Sie schreiben, und mit
   Absendern, die Ihnen schreiben – ohne Newsletter und `noreply`-Adressen. Beim Schreiben kommen die häufigsten Kontakte
@@ -403,7 +584,26 @@ eine neuere Nachricht liegt, verschwindet die Mail aus der Liste. Die Zahl daneb
 - **vCard**: Kontakte aus Outlook, Thunderbird, Apple, Google oder vom Handy lassen sich als `.vcf` importieren (Namen
   und E-Mail-Adressen) und das Adressbuch als `.vcf` exportieren.
 
-### Kontakte
+</details>
+
+<details>
+<summary><b>🪪 Mehrere Absenderadressen (Aliase)</b></summary>
+
+Laufen mehrere Adressen über ein Postfach (z. B. `info@` und `rechnung@`), tragen Sie sie im Konto unter
+*Weitere Absenderadressen* ein – eine pro Zeile, gern mit Namen: `Rechnungen <rechnung@firma.de>`.
+
+- Beim Schreiben stehen sie in der Absenderauswahl.
+- **Antworten gehen automatisch von der Adresse aus, an die die Mail ging.** Bei *Allen antworten* werden die eigenen
+  Adressen nicht erneut angeschrieben.
+- Der Mailserver muss das Senden mit diesen Adressen erlauben (bei den meisten Hostern für Aliase derselben Domain
+  der Fall).
+
+</details>
+
+### 📅 Kalender & Kontakte
+
+<details>
+<summary><b>👥 Kontakte</b></summary>
 
 - **Kontakte** (Personen-Symbol in der Seitenleiste) verwalten vollständige Visitenkarten: mehrere E-Mail-Adressen und
   Telefonnummern, Anschrift, Firma und Position, Website, Geburtstag und Notizen. Suche, Alphabet und Filter
@@ -413,7 +613,11 @@ eine neuere Nachricht liegt, verschwindet die Mail aus der Liste. Die Zahl daneb
 - Die Adressvorschläge beim Schreiben kennen Ihre Kontakte; die selbstgelernten Adressen aus dem Adressbuch bleiben
   daneben bestehen.
 
-### Kalender und Kontakte auf dem Telefon (CalDAV/CardDAV)
+</details>
+
+<a id="kalender-und-kontakte-auf-dem-telefon-caldavcarddav"></a>
+<details>
+<summary><b>📱 Kalender und Kontakte auf dem Telefon (CalDAV/CardDAV)</b></summary>
 
 MultiMailClient ist zugleich CalDAV- und CardDAV-Server. Termine und Kontakte erscheinen auf dem iPhone, iPad, Mac,
 unter Android (z. B. mit DAVx⁵) oder in Thunderbird – und was Sie dort anlegen, ändern oder löschen, kommt zurück.
@@ -445,7 +649,10 @@ Der Abgleich braucht **https**.
 Zwei-Faktor-Codes verstehen Kalender-Apps nicht. Jedes Gerät bekommt ein eigenes, das sich einzeln widerrufen lässt;
 die Liste zeigt, wann es zuletzt benutzt wurde. Fehlversuche zählen zur Ratenbegrenzung der Anmeldung.
 
-### Kalender und Einladungen
+</details>
+
+<details>
+<summary><b>📅 Kalender und Einladungen</b></summary>
 
 - Der **Kalender** zeigt die Termine aus allen Postfächern – aus Einladungen, die per Mail kommen (Outlook, Google,
   Apple, Teams …), und Ihre eigenen. Oben lässt sich jedes Konto mit einem Klick aus- und wieder einblenden.
@@ -479,96 +686,88 @@ die Liste zeigt, wann es zuletzt benutzt wurde. Fehlversuche zählen zur Ratenbe
   öffnet den Termin-Dialog vorausgefüllt – gespeichert wird erst, wenn Sie *Anlegen* drücken. Ohne Claude-Schlüssel
   öffnet sich der Dialog mit dem Betreff als Titel.
 
-### Suche
+</details>
 
-Das Suchfeld durchsucht Betreff, Absender und Empfänger und – sobald im Hintergrund indexiert – den **ganzen Text**
-der Nachrichten (MySQL-Volltextindex; Zitate früherer Mails zählen nicht mit). Bei einer Suche lässt sich nach
-**Relevanz** statt nach Datum sortieren. Das Trichter-Symbol zeigt alle Filter, ein Klick fügt sie ein:
+### ⚡ Automatisch im Hintergrund
 
-| Filter | Bedeutung |
+<details>
+<summary><b>🧭 Filterregeln</b></summary>
+
+Unter *Einstellungen → Regeln* – oder direkt aus einer Mail über **⋯ → Immer so behandeln …**: Dort wählen Sie, ob die
+Regel für diese Adresse, die ganze Domain, den Verteiler oder den Betreff gelten soll, und was passieren soll; auf
+Wunsch wird sie gleich auf die Posteingänge angewendet. Für alles Weitere öffnet *Im Regel-Editor öffnen …* den
+vollständigen Editor.
+
+| Wenn … | dann … |
 |---|---|
-| `von:anna`, `an:team@`, `betreff:rechnung`, `absender:info@firma.de` | Absender, Empfänger, Betreff, genaue Absenderadresse |
-| `ist:ungelesen`, `ist:markiert`, `ist:newsletter`, `hat:anhang`, `tag:wichtig` | Zustand, Anhang, Schlagwort |
-| `älter_als:6m`, `neuer_als:2w` | Alter in Tagen (`d`/`t`), Wochen (`w`), Monaten (`m`) oder Jahren (`y`/`j`) |
-| `vor:01.01.2026`, `nach:2026-12-01` | vor bzw. ab einem Datum |
-| `größer:5m`, `kleiner:100k` | Größe der Mail |
-| `"genauer Satz"` | Wörter in Anführungszeichen gehören zusammen |
+| **Absender**, **Empfänger**, **Betreff** oder **Verteiler** *enthält* / *enthält nicht* / *ist genau* / *endet auf* … | **verschieben** (eigener Ordner, Archiv, Papierkorb, Spam), **als gelesen markieren**, **markieren** |
+| **hat Anhang** *ja* / *nein* | **Schlagwort setzen** |
+| **Größe** *größer als* / *kleiner als* (z. B. `5m`, `500k`) | **weiterleiten an** eine Adresse – erst nach Freigabe, siehe unten |
 
-Die englischen Formen (`from:`, `is:unread`, `older_than:`, `larger:` …) gehen ebenso. Den Volltext schalten Sie unter
-*Einstellungen → Allgemein → Suche* ab (der Index wird dann gelöscht) oder bauen ihn dort neu auf.
+Beispiel: *Absender endet auf `@druckerei.de`* → *nach „Rechnungen“ verschieben* und *als gelesen markieren*.
 
-### Postfach aufräumen
+- Regeln greifen bei **neu eingehenden** Mails im Posteingang, sobald sie abgerufen werden – auch per Cronjob, also
+  ohne geöffneten Browser. Beim allerersten Abruf eines Kontos bleiben vorhandene Mails unangetastet.
+- **Jetzt auf Posteingänge anwenden** sortiert einmalig den Bestand (die neuesten 2000 Mails).
+- Mehrere Regeln laufen von oben nach unten: Markierungen aller passenden Regeln werden gesetzt, verschoben wird nach
+  der ersten passenden Regel mit Ziel. Jede Regel zeigt, wie oft sie gegriffen hat.
+- Die Mails werden auf dem Mailserver verschoben – Ihr Handy-Mailprogramm sieht dieselbe Ordnung.
+- **Weiterleiten** schickt Mails ohne Ihr Zutun an eine fremde Adresse. Deshalb tut eine Regel das erst, wenn Sie
+  die Zieladresse einmal mit Ihrem **Passwort freigegeben** haben (Knopf *Freigeben …* an der Regel). Ändert sich die
+  Adresse, ist eine neue Freigabe nötig. Weitergeleitet wird als Anhang (`WG: …`, Original als `.eml`) über das
+  Konto, in dem die Mail einging – höchstens 60 Mails pro Stunde, nie an eigene Adressen. Die Regel-Seite zeigt die
+  letzten Weiterleitungen, jede steht im Protokoll.
 
-*Aufräumen* in der Seitenleiste zeigt, was Platz belegt: Nachrichten älter als ein, zwei oder fünf Jahre, die
-**größten Absender** (nach Größe oder Anzahl) und die **größten Nachrichten**. Alte Mails lassen sich gesammelt
-archivieren oder in den Papierkorb legen – auf Wunsch nur gelesene und ohne markierte; *Anzeigen* öffnet alle Mails
-eines Absenders als Suche. Verschoben wird auf dem Mailserver.
+</details>
 
-### Offline und Ausgang
+<details>
+<summary><b>🔔 Benachrichtigungen</b></summary>
 
-Unter *Einstellungen → Allgemein → Offline* lässt sich **je Gerät** einschalten, dass zuletzt geöffnete Listen,
-Nachrichten und der Kalender für unterwegs gespeichert werden. Ohne Netz zeigt ein Hinweis oben, dass Sie offline
-lesen. Was Sie offline schreiben und senden, wartet im **Ausgang** (Seitenleiste) und geht automatisch raus, sobald
-die Verbindung zurück ist; scheitert der Versand, bleibt die Mail als Entwurf erhalten. Beim Abmelden werden die
-gespeicherten Daten vom Gerät gelöscht.
+Unter *Einstellungen → Allgemein → Benachrichtigungen* für **diesen Browser** einschalten. MultiMailClient meldet dann
+neue Mails im Posteingang mit Absender und Betreff – auch wenn der Tab im Hintergrund liegt, solange er geöffnet ist.
+Ein Klick auf die Meldung öffnet die Mail. Die Zahl ungelesener Mails steht außerdem immer im Tab-Titel, z. B.
+„(3) MultiMailClient“.
 
-### In eigenem Fenster
+**Push – auch bei geschlossenem Browser:** Darunter lässt sich je Gerät *Push-Benachrichtigungen auf diesem Gerät*
+einschalten. Dann meldet der Server selbst neue Post und Terminerinnerungen – über den Push-Dienst des Browsers
+(Google, Mozilla, Apple oder Microsoft), sobald der Cronjob neue Mails abgerufen hat. Wählbar: alle neuen Mails im
+Posteingang, nur Mails von Absendern, denen Sie schon geschrieben haben, oder nur Erinnerungen. Newsletter und
+automatische Nachrichten werden nie gemeldet.
 
-Ein **Doppelklick** auf eine Mail in der Liste (oder der Knopf mit dem Pfeil-Symbol oben) öffnet sie in einem eigenen
-Browserfenster – praktisch, um eine Mail neben einer anderen offen zu halten. Antworten, Archivieren und Löschen gehen
-dort genauso; was Sie im Fenster erledigen, sieht das Hauptfenster sofort. Auch der Editor lässt sich über
-*In eigenem Fenster öffnen* herauslösen; der Entwurf wird vorher gespeichert. <kbd>Esc</kbd> schließt das Fenster.
+- Der Inhalt jeder Meldung ist nach RFC 8291 **Ende-zu-Ende verschlüsselt**; der Push-Dienst sieht nur, dass etwas
+  ankommt. Der Server meldet sich mit einem eigenen Schlüssel (VAPID) an, der verschlüsselt in der Datenbank liegt.
+- Gesendet wird nur an die bekannten Push-Dienste der großen Browser. Angemeldete Geräte stehen in der Liste und lassen
+  sich einzeln abmelden; abgelaufene Anmeldungen räumt der Server selbst auf.
 
-### Wohin damit? – Ordnervorschlag
+**Auf dem Handy:** Beim ersten Öffnen fragt MultiMailClient einmal, ob es Push für dieses Handy einschalten soll. Auf dem
+iPhone im Browser erklärt es stattdessen, wie es auf den Home-Bildschirm kommt (*Teilen → Zum Home-Bildschirm*) – erst
+dort gibt es Push. Als App vom Home-Bildschirm zeigt das Symbol die Zahl ungelesener Mails, auch bei geschlossener
+App (iPhone und Android). Damit Mails ankommen, während MultiMailClient nirgends geöffnet ist, braucht der Server den
+[Abruf im Hintergrund](#abruf-im-hintergrund-empfohlen); ob er läuft, steht unter den Push-Einstellungen.
 
-Der Knopf **Ablegen** im Lesebereich schlägt einen Ordner vor: zuerst aus Ihren bisherigen Ablagen (gleicher Verlauf,
-gleicher Absender, gleiche Domain), mit Claude-Schlüssel auch von Claude – auf Wunsch mit einem neuen Ordner. Claude
-bekommt dafür die Ordnernamen, die Liste bisheriger Ablagen und die geöffnete Mail. Verschoben wird erst nach Ihrem Klick.
+**Knöpfe in der Meldung:** Meldungen zu einer einzelnen Mail tragen *Archivieren*, *Gelesen* und *Später* (zurückstellen
+bis morgen 8 Uhr) – erledigt, ohne die App zu öffnen. Das zeigen Android sowie Chrome und Edge am Computer, meist die
+ersten zwei Knöpfe; **iPhone und Safari zeigen keine Knöpfe**, dort öffnet ein Tipp die Mail. Jede Meldung trägt eine
+Berechtigung, die nur für diese eine Mail und eine Woche gilt – sie erlaubt nichts anderes und braucht keine Anmeldung.
 
-### Lernender Spamfilter
+> [!NOTE]
+> Benachrichtigungen brauchen HTTPS. Auf dem iPhone funktionieren sie nur, wenn MultiMailClient als Web-App zum
+> Home-Bildschirm hinzugefügt wurde (iOS 16.4 oder neuer). Push braucht außerdem den Cronjob.
 
-*Als Spam verschieben* und *Kein Spam* im Mail-Menü bringen dem Filter bei, was Sie wollen (*Einstellungen → Sicherheit → Lernender
-Spamfilter*). Neue Post landet danach im Spam-Ordner, wenn der Absender schon Spam geschickt hat oder die Nachricht
-gelerntem Spam sehr ähnlich ist; Absender, denen Sie geschrieben oder die Sie als *Kein Spam* markiert haben, nie.
-Gelernt wird nur auf Ihrem Server. *Gelerntes vergessen …* setzt den Filter zurück.
+</details>
 
-### Signierte und verschlüsselte Mails
-
-Mit S/MIME oder PGP signierte bzw. verschlüsselte Mails tragen in der Liste ein Schild- oder Schloss-Symbol und im
-Lesebereich einen Hinweis. S/MIME-Signaturen werden geprüft: gültig, Aussteller unbekannt, abgelaufen oder verändert –
-und ob die Signatur zum Absender passt. Entschlüsseln kann MultiMailClient nicht; dafür braucht es Ihren privaten
-Schlüssel in einem anderen Programm.
-
-### Morgen-Mail
+<details>
+<summary><b>☀️ Morgen-Mail</b></summary>
 
 Unter *Einstellungen → Allgemein → Morgen-Mail* schickt Ihnen MultiMailClient jeden Morgen zur gewählten Uhrzeit einen
 Tagesüberblick an Ihr eigenes Postfach: Termine von heute und morgen, wichtige ungelesene Post und offene KI-Freigaben.
 Mit Claude-Schlüssel schreibt Claude eine kurze Einleitung und wählt das Wichtigste aus (übertragen werden nur Absender,
 Betreff und Vorschau ungelesener Mails sowie die Termine), sonst kommt eine schlichte Liste. Braucht den Cronjob.
 
-### Schlagworte, gespeicherte Suchen, Anhänge
+</details>
 
-- **Schlagworte** (Taste <kbd>t</kbd> oder Knopf im Lesebereich) legen Sie unter *Einstellungen → Schlagworte & Suchen*
-  mit Farbe an. Sie werden als IMAP-Schlüsselwort auf dem Server gespeichert. In der Seitenleiste zeigt ein Klick alle
-  Mails mit dem Schlagwort; in der Suche geht `tag:rechnung`.
-- Eine Suche lässt sich über das Lesezeichen im Suchfeld **speichern** und erscheint mit Anzahl ungelesener Treffer
-  in der Seitenleiste.
-- **Anhänge** in der Seitenleiste listet alle Dateien aus allen Postfächern, mit Suche nach Dateiname, Betreff oder
-  Absender und Filtern für PDF, Bilder, Office-Dateien und Archive. Ältere Mails werden im Hintergrund nachgetragen.
-
-### Schutz vor Phishing
-
-Über verdächtigen Mails steht ein Warnhinweis – etwa wenn der eigene Mailserver den Absender nicht bestätigen konnte
-(DMARC/SPF), der Anzeigename eine andere Adresse vortäuscht, die Domain einer bekannten zum Verwechseln ähnelt oder
-Links woanders hinführen, als ihr Text zeigt. Mit **Absender blockieren** landen künftige Mails dieser Adresse oder
-Domain direkt im Spam-Ordner; die Regel steht unter *Filterregeln* und lässt sich dort wieder löschen.
-
-### Speicherplatz
-
-Meldet der Mailserver ein Kontingent (IMAP QUOTA), zeigt *Einstellungen → Konten* die Belegung. Ab 90 % erscheint in der
-Seitenleiste ein Hinweis neben dem Konto.
-
-### Automatische Antwort
+<details>
+<summary><b>💬 Automatische Antwort</b></summary>
 
 Unter *Einstellungen → Konten → (Konto) → Automatische Antwort*. MultiMailClient beantwortet neue Nachrichten an dieses
 Postfach selbst – beim Abruf durch den [Cronjob](#abruf-im-hintergrund-empfohlen), also auch bei geschlossener
@@ -583,7 +782,10 @@ Spam, Papierkorb und eigene Adressen; höchstens 30 Antworten pro Stunde und Pos
 `Auto-Submitted: auto-replied` und gehen an *Reply-To*, sonst an den Absender – von der Adresse bzw. dem Alias, an den
 die Mail ging. Die Karte zeigt, wem zuletzt geantwortet wurde; jede Antwort steht im Protokoll.
 
-### Abwesenheitsnotiz auf dem Mailserver
+</details>
+
+<details>
+<summary><b>🏖️ Abwesenheitsnotiz auf dem Mailserver</b></summary>
 
 Unter *Einstellungen → Konten → (Konto) → Abwesenheitsnotiz auf dem Mailserver*. Sie läuft **direkt auf dem Mailserver** (Sieve/
 ManageSieve, Port 4190) und antwortet daher auch, wenn MultiMailClient geschlossen ist – optional nur in einem
@@ -591,7 +793,12 @@ Zeitraum und je Absender höchstens alle *n* Tage. Ist auf dem Server schon ein 
 wird beim Ausschalten wieder allein aktiviert. Bietet der Anbieter kein ManageSieve an, sagt die Seite das. Sind
 beide Varianten eingeschaltet, warnt die Seite – Absender bekämen sonst zwei Antworten.
 
-### Sicherung
+</details>
+
+### 🧳 Daten & Umzug
+
+<details>
+<summary><b>🗄️ Sicherung</b></summary>
 
 *Einstellungen → Sicherung* (nur für Administratoren) lädt die Einrichtung als JSON-Datei herunter: Einstellungen,
 Konten (ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen – inklusive der neueren
@@ -599,7 +806,10 @@ Einstellungen wie Volltextsuche, Kalender-Erinnerungen und Push per E-Mail. Pass
 KI-Zugänge und Mails sind **nicht** enthalten. Auf einem neuen Server eingelesen, kommen Konten ausgeschaltet an –
 Passwort eintragen, *Konto aktiv* einschalten, fertig. Vorhandenes wird nie überschrieben.
 
-### Postfach-Umzug
+</details>
+
+<details>
+<summary><b>🚚 Postfach-Umzug</b></summary>
 
 Neuer Anbieter, altes Postfach? Beide Konten einrichten, dann unter *Einstellungen → Konten → Postfach-Umzug* Quelle und
 Ziel wählen. MultiMailClient kopiert alle Ordner mit allen Nachrichten – samt Gelesen-Status, Markierungen,
@@ -613,16 +823,7 @@ den passenden Ordnern im neuen Postfach zugeordnet, fehlende Ordner angelegt.
 - Übersprungen werden Nachrichten, die zum Löschen markiert sind, und einzelne Nachrichten über 40 MB. Ein Ordner, den
   der alte Server nicht öffnen kann, wird übersprungen und gemeldet.
 
-### Mehrere Absenderadressen (Aliase)
-
-Laufen mehrere Adressen über ein Postfach (z. B. `info@` und `rechnung@`), tragen Sie sie im Konto unter
-*Weitere Absenderadressen* ein – eine pro Zeile, gern mit Namen: `Rechnungen <rechnung@firma.de>`.
-
-- Beim Schreiben stehen sie in der Absenderauswahl.
-- **Antworten gehen automatisch von der Adresse aus, an die die Mail ging.** Bei *Allen antworten* werden die eigenen
-  Adressen nicht erneut angeschrieben.
-- Der Mailserver muss das Senden mit diesen Adressen erlauben (bei den meisten Hostern für Aliase derselben Domain
-  der Fall).
+</details>
 
 ## KI-Funktionen
 
@@ -805,6 +1006,7 @@ IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Ma
 | Teilnehmer und Organisatoren von Terminen | Ihre Einladung bzw. Zu- oder Absage, als Mail von Ihrem Konto | nur wenn Sie einladen oder antworten |
 | Push-Dienst Ihres Browsers (Google, Mozilla, Apple, Microsoft) | Ende-zu-Ende verschlüsselte Meldung (Absender und Betreff neuer Mails, Terminerinnerungen) | nur auf Geräten, für die Sie Push eingeschaltet haben |
 | Anbieter abonnierter Kalender | Abruf der `.ics`-Datei durch Ihren Server | alle sechs Stunden, nur für eingetragene Abos |
+| Ihre Telefone und Programme (CalDAV/CardDAV) | Termine und Kontakte | nur an Geräte, für die Sie ein Gerätepasswort erstellt haben |
 | Ihr KI-Assistent (MCP) | was das Token erlaubt | nur wenn Sie ein Token erzeugt haben |
 | Absender von Newslettern | die Abmeldung | nur wenn Sie oder die KI abbestellen |
 | Websites der Absender-Domains | Abruf des Website-Symbols durch Ihren Server (ohne Mailadresse) | einmal je Domain und Monat, abschaltbar |
@@ -851,7 +1053,7 @@ PHP 8.1 bis 8.4, die Prüfregeln und die Browser-Tests in Chrome und Safari (Des
 ├── cron.php               Abruf im Hintergrund
 ├── assets/
 │   ├── css/app.css        gesamtes Design (hell/dunkel, normal/kompakt, mobil)
-│   ├── js/                ES-Module: main, app, mail, compose, settings, notify, lib, i18n (+ sw.js für Offline und Push)
+│   ├── js/                ES-Module: main, app, mail, compose, calendar, contacts, settings, notify, lib, i18n (+ sw.js für Offline und Push)
 │   └── vendor/            Quill (Editor), qrcode-generator
 ├── config/channels.php    Update-Kanäle
 ├── docs/screenshots/      Bilder für diese Anleitung
@@ -860,6 +1062,9 @@ PHP 8.1 bis 8.4, die Prüfregeln und die Browser-Tests in Chrome und Safari (Des
 │   ├── Core/              Router, Request/Response, Sitzung, Datenbank, Verschlüsselung, Einstellungen
 │   ├── Http/              Controller (Oberfläche, Mail, Verfassen, Einstellungen, Installation, Update, KI)
 │   ├── Mail/              eigener IMAP- und SMTP-Client, MIME-Parser, HTML-Filter, Abgleich, Filterregeln
+│   ├── Calendar/          iCalendar-Parser, Termine, Einladungen, Erinnerungen, Abos
+│   ├── Contacts/          vCard und Kontakte
+│   ├── Dav/               CalDAV-/CardDAV-Server und Gerätepasswörter
 │   ├── Mcp/               MCP-Server und Zugangstokens
 │   ├── Ai/                Claude: Umformulieren, Zusammenfassen, Antwortvorschläge
 │   ├── Update/            Selbst-Aktualisierung

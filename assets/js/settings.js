@@ -1453,8 +1453,10 @@ async function devicesTab(el) {
   };
   const draw = () => mount(list,
     info.items.length ? h('ul', { class: 'passkey-list' }, info.items.map((d) => h('li', null,
-      h('span', { class: 'passkey-name' }, icon('key', 16), ' ', d.name),
-      h('small', { class: 'muted' }, 'erstellt ' + formatFullDate(d.created_at) + (d.last_used_at ? ' · zuletzt verbunden ' + formatFullDate(d.last_used_at) : ' · noch nicht verbunden')),
+      h('span', { class: 'device-info' },
+        h('span', { class: 'passkey-name' }, icon('key', 16), ' ', d.name),
+        h('small', { class: 'muted' }, d.last_used_at ? 'zuletzt verbunden ' + formatFullDate(d.last_used_at) : 'noch nicht verbunden'),
+        h('small', { class: 'muted' }, 'erstellt ' + formatFullDate(d.created_at))),
       h('span', { class: 'passkey-actions' }, h('button', { class: 'btn btn-small btn-danger-outline', onclick: () => revoke(d) }, 'Widerrufen'))))) : h('p', { class: 'muted small' }, 'Noch kein Gerät eingerichtet.'),
     h('button', { class: 'btn btn-primary', onclick: create }, icon('plus', 16), 'Gerätepasswort erstellen'));
   draw();

@@ -1249,6 +1249,7 @@ body.is-offline .offline-note { display: flex; }
 .passkey-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
 .passkey-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .passkey-actions { margin-left: auto; display: flex; gap: 6px; }
+.device-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; }
 .row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
 
 /* ---------------------------------------------------------------- Eigenes Fenster (?popout=1) */

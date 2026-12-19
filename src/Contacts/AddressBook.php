@@ -116,12 +116,21 @@ final class AddressBook
         return [
             'id' => (int) $r['id'],
             'fn' => $r['fn'],
+            'letter' => self::letter((string) ($r['sort_key'] ?? '')),
             'org' => $r['org'],
             'email' => $emails[0] ?? '',
             'phone' => trim(explode(' | ', (string) $r['phones'])[0] ?? ''),
             'has_photo' => (bool) $r['has_photo'],
             'etag' => $r['etag'],
         ];
+    }
+
+    /** Buchstabe für die Gliederung der Liste – passend zur Sortierung (Nachname zuerst, Ä wie A). */
+    public static function letter(string $sortKey): string
+    {
+        $c = mb_strtoupper(mb_substr(trim($sortKey), 0, 1));
+        $c = strtr($c, ['Ä' => 'A', 'Ö' => 'O', 'Ü' => 'U']);
+        return preg_match('/^\p{L}$/u', $c) ? $c : '#';
     }
 
     /** Ein Kontakt mit allen Feldern für den Bearbeiten-Dialog. */

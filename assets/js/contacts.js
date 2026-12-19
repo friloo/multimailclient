@@ -81,7 +81,7 @@ function drawList() {
   let letter = '';
   const rows = [];
   for (const c of st.items) {
-    const l = (c.fn || '#').slice(0, 1).toUpperCase();
+    const l = c.letter || (c.fn || '#').slice(0, 1).toUpperCase();
     if (!st.q && l !== letter) { letter = l; rows.push(h('div', { class: 'contacts-letter', 'aria-hidden': 'true' }, l)); }
     rows.push(h('a', { class: 'contact-item' + (st.sel === c.id ? ' active' : ''), href: '#/contacts/' + c.id, role: 'listitem', 'data-id': c.id },
       avatar(c, 'small'),
@@ -98,7 +98,7 @@ async function openSub(sub) {
   if (sub === 'new') { editForm(null); return; }
   if (!st.sel) {
     mount(st.detail, h('div', { class: 'reader-empty' }, icon('users', 56), h('p', null, 'Wählen Sie einen Kontakt aus.'),
-      h('p', { class: 'muted small' }, 'Kontakte lassen sich mit iPhone, Android und anderen Programmen abgleichen – siehe Einstellungen → Geräte.')));
+      h('p', { class: 'muted small' }, 'Kontakte lassen sich mit iPhone, Android und anderen Programmen abgleichen – siehe Einstellungen → Geräte & Abgleich.')));
     return;
   }
   try {
