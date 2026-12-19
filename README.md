@@ -235,11 +235,11 @@ Android, Mac und Thunderbird: siehe [Anleitung](#kalender-und-kontakte-auf-dem-t
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/umformulieren.webp" alt="Antwort im Editor, mit Claude umformuliert, mit Knopf Rückgängig"><br><sub><b>Umformulieren mit KI</b> – aus Stichworten wird eine freundliche Antwort. Ein Klick macht es rückgängig.</sub></td>
+<td width="50%"><img src="docs/screenshots/umformulieren.webp" alt="Antwort im Editor, mit KI umformuliert, mit Knopf Rückgängig"><br><sub><b>Umformulieren mit KI</b> – aus Stichworten wird eine freundliche Antwort. Ein Klick macht es rückgängig.</sub></td>
 <td width="50%"><img src="docs/screenshots/ki-freigabe.webp" alt="Von der KI vorbereiteter Entwurf mit Knöpfen Freigeben und Ablehnen"><br><sub><b>KI-Freigaben</b> – die KI bereitet vor, Sie entscheiden: freigeben, ändern oder ablehnen.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/ki-lesehilfe.webp" alt="Geöffnete Mail mit Zusammenfassung und drei Antwortvorschlägen von Claude"><br><sub><b>Zusammenfassen &amp; Antwortvorschläge</b> – das Wichtigste auf einen Blick, drei Antworten zur Auswahl.</sub></td>
+<td><img src="docs/screenshots/ki-lesehilfe.webp" alt="Geöffnete Mail mit Zusammenfassung und drei Antwortvorschlägen der KI"><br><sub><b>Zusammenfassen &amp; Antwortvorschläge</b> – das Wichtigste auf einen Blick, drei Antworten zur Auswahl.</sub></td>
 <td><img src="docs/screenshots/regeln.webp" alt="Einstellungsseite mit drei Filterregeln"><br><sub><b>Filterregeln</b> – Rechnungen, Newsletter &amp; Co. sortieren sich selbst ein.</sub></td>
 </tr>
 <tr>
