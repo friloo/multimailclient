@@ -78,6 +78,7 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - Anhänge per Knopf oder **Drag & Drop** – große Dateien gehen als **Download-Link mit Ablaufdatum** vom eigenen Server
 - **Automatisches Speichern** als Entwurf
 - **Adressbuch**, das sich selbst füllt – Vorschläge nach Häufigkeit; **vCard-Import und -Export**
+- 👥 **Kontakte** mit Telefonnummern, Anschrift, Firma, Geburtstag und Notizen
 - **Textbausteine** mit Kürzel (`#kürzel` + Tab) und **Vorlagen** mit Betreff und Empfängern
 - **Senden rückgängig**, **später senden** und **erinnern, falls keine Antwort kommt**
 - Rückfrage bei **vergessenem Anhang**
@@ -114,13 +115,13 @@ Webspace, mit Ihrer Datenbank, ohne Werbung und ohne fremde Cloud.
 - **Sicherung** der Einrichtung zum Umzug (ohne Passwörter)
 - **Postfach-Umzug** – altes Postfach samt Ordnern in ein neues kopieren, im Hintergrund
 - Auf dem Smartphone als **Web-App** installierbar – auf Wunsch mit **Offline-Lesen** für unterwegs
+- 📱 **Kalender und Kontakte aufs iPhone** (und Android, Mac, Thunderbird) per **CalDAV/CardDAV** – in beide Richtungen, mit eigenen Gerätepasswörtern
 
 </td>
 </tr>
 </table>
 
-> Bewusst **nicht** enthalten: eine ausgewachsene Kontaktverwaltung und CalDAV/CardDAV – das Adressbuch dient den Adressvorschlägen.
-> MultiMailClient macht E-Mail – und das gründlich.
+> MultiMailClient macht E-Mail – und das gründlich. Kalender und Kontakte sind dabei, weil sie zur Post gehören.
 
 ## So sieht es aus
 
@@ -401,6 +402,48 @@ eine neuere Nachricht liegt, verschwindet die Mail aus der Liste. Die Zahl daneb
   Menü; die Empfänger werden ergänzt, ein schon eingetragener Betreff wird nur nach Rückfrage ersetzt.
 - **vCard**: Kontakte aus Outlook, Thunderbird, Apple, Google oder vom Handy lassen sich als `.vcf` importieren (Namen
   und E-Mail-Adressen) und das Adressbuch als `.vcf` exportieren.
+
+### Kontakte
+
+- **Kontakte** (Personen-Symbol in der Seitenleiste) verwalten vollständige Visitenkarten: mehrere E-Mail-Adressen und
+  Telefonnummern, Anschrift, Firma und Position, Website, Geburtstag und Notizen. Suche, Alphabet und Filter
+  (*Alle*, *Mit Telefon*, *Firmen*) helfen beim Finden; ein Klick auf eine Adresse öffnet eine neue Mail.
+- Gespeichert wird als vCard – was ein Telefon zusätzlich mitschickt (Foto, Spitznamen, weitere Felder), bleibt
+  erhalten, auch wenn Sie den Kontakt im Browser bearbeiten.
+- Die Adressvorschläge beim Schreiben kennen Ihre Kontakte; die selbstgelernten Adressen aus dem Adressbuch bleiben
+  daneben bestehen.
+
+### Kalender und Kontakte auf dem Telefon (CalDAV/CardDAV)
+
+MultiMailClient ist zugleich CalDAV- und CardDAV-Server. Termine und Kontakte erscheinen auf dem iPhone, iPad, Mac,
+unter Android (z. B. mit DAVx⁵) oder in Thunderbird – und was Sie dort anlegen, ändern oder löschen, kommt zurück.
+
+**Einrichten am iPhone:**
+
+1. Im Browser *Einstellungen → Geräte & Abgleich* öffnen und **Gerätepasswort erstellen** (Name z. B. „iPhone“,
+   zur Bestätigung Ihr Anmeldepasswort). Das Gerätepasswort wird **nur einmal** angezeigt.
+2. Auf dem iPhone in Safari **Profil laden** antippen, dann *Einstellungen → Profil geladen → Installieren* und das
+   Gerätepasswort eingeben, wenn danach gefragt wird.
+3. Alternativ von Hand: *Einstellungen → Apps → Kalender → Kalenderaccounts → Account hinzufügen → Andere →
+   CalDAV-Account* mit Server, Benutzername und Gerätepasswort – für Kontakte dasselbe unter *Kontakte* als
+   CardDAV-Account.
+
+**Was abgeglichen wird:**
+
+- Je Mailkonto ein Kalender mit den eigenen Terminen und den Einladungen; neue Termine vom Telefon landen im Kalender
+  des ersten Kontos (oder in dem, den Sie am Telefon wählen). Serien, Ausnahmen, Ganztägiges und Erinnerungen werden
+  übernommen; was das Telefon selbst mitschickt, bleibt unverändert erhalten.
+- Bei **Einladungen** übernimmt MultiMailClient vom Telefon nur Ihre Antwort (Zusage, Absage, Vielleicht) – die geht
+  wie gewohnt per Mail an den Organisator – und die Erinnerung. Löschen am Telefon blendet die Einladung aus.
+- Ein Adressbuch mit allen **Kontakten**.
+
+**Grenzen:** Einladungen an andere verschickt nur der Browser – ein am Telefon mit Teilnehmern angelegter Termin
+geht nicht per Mail hinaus. Abonnierte Kalender und das selbstgelernte Adressbuch werden nicht abgeglichen.
+Der Abgleich braucht **https**.
+
+**Sicherheit:** Telefone melden sich nur mit **Gerätepasswörtern** an, nie mit Ihrem Anmeldepasswort – Passkeys und
+Zwei-Faktor-Codes verstehen Kalender-Apps nicht. Jedes Gerät bekommt ein eigenes, das sich einzeln widerrufen lässt;
+die Liste zeigt, wann es zuletzt benutzt wurde. Fehlversuche zählen zur Ratenbegrenzung der Anmeldung.
 
 ### Kalender und Einladungen
 
@@ -703,6 +746,7 @@ Dazu:
   **Zwei-Faktor-Anmeldung** (TOTP) mit jeder Authenticator-App.
 - ♿ Bedienbar mit Tastatur und Screenreader (Sprunglink, Fokusführung in Dialogen und Menüs, Ansagen), Kontraste nach WCAG AA.
 - 🧱 CSRF-Schutz, Ratenbegrenzung bei der Anmeldung, sichere Sitzungs-Cookies.
+- 📱 CalDAV/CardDAV nur mit widerrufbaren **Gerätepasswörtern**, nie mit dem Anmeldepasswort.
 - 📎 Anhänge werden heruntergeladen statt im Browser geöffnet (außer unbedenkliche Bilder und PDF).
 - 🌐 **SSRF-Schutz** bei Abmelde-Links: nur HTTPS, nur öffentliche Adressen, Weiterleitungen einzeln geprüft.
 - 📋 **Protokoll** aller Änderungen – auch der Zugriffe der KI.

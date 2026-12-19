@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.9.0
+
+- Kontaktverwaltung: Kontakte mit mehreren E-Mail-Adressen und Telefonnummern, Anschrift, Firma, Position, Website, Geburtstag und Notizen – mit Suche, Alphabet und Filtern, auch auf dem Handy. Gespeichert als vCard; Felder, die ein Telefon zusätzlich mitschickt, bleiben erhalten. Die Adressvorschläge beim Schreiben kennen die Kontakte.
+- Kalender und Kontakte auf dem Telefon: MultiMailClient ist jetzt CalDAV- und CardDAV-Server. iPhone, iPad, Mac, Android (DAVx⁵) und Thunderbird gleichen Termine und Kontakte in beide Richtungen ab – je Mailkonto ein Kalender, Serien, Ausnahmen und Erinnerungen inklusive. Bei Einladungen geht die Antwort vom Telefon wie gewohnt per Mail an den Organisator.
+- Gerätepasswörter: Telefone melden sich mit eigenen, einzeln widerrufbaren Passwörtern an (Einstellungen → Geräte & Abgleich), nie mit dem Anmeldepasswort. Fürs iPhone gibt es ein Profil zum Herunterladen, das beide Konten auf einmal einrichtet.
+- KI-Schnittstelle: `search_contacts` findet auch Kontakte mit Telefonnummer und Firma.
+
 ## 1.8.0
 
 - Neue Ansicht „Wartet auf mich“: Mails von Menschen aus den letzten 30 Tagen, auf die Sie noch nicht geantwortet haben – älteste zuerst, ohne Newsletter, Verteiler, automatische Mails und eigene Adressen. Mit Zähler in der Seitenleiste; auch für KI-Assistenten über MCP abrufbar.

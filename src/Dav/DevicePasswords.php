@@ -112,6 +112,10 @@ final class DevicePasswords
                     if ($row['last_used_at'] === null || strtotime($row['last_used_at'] . ' UTC') < time() - 60) {
                         $db->update('dav_passwords', ['last_used_at' => $db->now(), 'last_ip' => mb_substr($ip, 0, 64)], 'id = :id', ['id' => (int) $row['id']]);
                     }
+                    // Wie bei der normalen Anmeldung: Erfolg löscht frühere Fehlversuche dieser Adresse
+                    if ((int) $db->value('SELECT COUNT(*) FROM #__login_attempts WHERE ip = :ip AND success = 0', ['ip' => $ip]) > 0) {
+                        RateLimiter::hit($ip, true);
+                    }
                     $user['device'] = (int) $row['id'];
                     return ['ok', $user];
                 }
