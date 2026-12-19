@@ -112,7 +112,12 @@ self.addEventListener('push', (e) => {
       tag: d.tag || undefined,
       icon: appBase() + 'assets/img/icon-192.png',
       badge: appBase() + 'assets/img/icon-192.png',
-      data: { url, app: appBase() },
+      data: { url, app: appBase(), id: Number(d.id) || 0, act: typeof d.act === 'string' ? d.act : '' },
+      // Knöpfe (Android, Chrome/Edge am Desktop); so viele, wie das System zeigt
+      actions: d.id && d.act && Array.isArray(d.actions)
+        ? d.actions.filter((a) => a && typeof a.action === 'string').slice(0, self.Notification?.maxActions || 2)
+          .map((a) => ({ action: a.action, title: String(a.title || a.action).slice(0, 40) }))
+        : [],
     });
   })());
 });
@@ -120,6 +125,11 @@ self.addEventListener('push', (e) => {
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const data = e.notification.data || {};
+  if (e.action && data.id && data.act) {
+    // Knopf in der Meldung: erledigen, ohne die App zu öffnen
+    e.waitUntil(notificationAction(data, e.action));
+    return;
+  }
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const app = wins.find((w) => data.app && w.url.startsWith(data.app)) || wins[0];
@@ -132,3 +142,29 @@ self.addEventListener('notificationclick', (e) => {
     if (data.app) await self.clients.openWindow(data.app + (data.id ? '#/v/inbox/' + data.id : (data.url || '')));
   })());
 });
+
+async function notificationAction(data, action) {
+  try {
+    const res = await fetch(data.app + 'push/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify({ id: data.id, action, token: data.act }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || 'HTTP ' + res.status);
+    if (typeof out.unread === 'number' && 'setAppBadge' in self.navigator) {
+      try { await (out.unread > 0 ? self.navigator.setAppBadge(out.unread) : self.navigator.clearAppBadge()); } catch { /* egal */ }
+    }
+    // Offene Fenster aktualisieren ihre Liste
+    for (const w of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) w.postMessage({ mmcRefresh: true });
+  } catch (err) {
+    // Fehlgeschlagen: Meldung erneut zeigen, damit die Mail nicht untergeht
+    await self.registration.showNotification('MultiMailClient', {
+      body: String(err.message || err).slice(0, 200),
+      tag: 'mail-' + data.id,
+      icon: data.app + 'assets/img/icon-192.png',
+      data: { url: '#/v/inbox/' + data.id, app: data.app, id: data.id },
+    });
+  }
+}

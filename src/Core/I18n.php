@@ -37,6 +37,9 @@ final class I18n
         'Dieser Passkey wurde möglicherweise kopiert. Anmeldung abgelehnt.' => 'This passkey may have been copied. Sign-in rejected.',
         'Dieser Passkey-Typ wird nicht unterstützt.' => 'This passkey type is not supported.',
         'Für MultiMailClient wird JavaScript benötigt.' => 'MultiMailClient requires JavaScript.',
+        'Archivieren' => 'Archive',
+        'Gelesen' => 'Mark read',
+        'Später' => 'Later',
     ];
 
     private static ?string $lang = null;

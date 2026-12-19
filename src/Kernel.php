@@ -299,6 +299,7 @@ final class Kernel
         $r->add(['POST', 'GET', 'DELETE'], '/mcp/t/{token}', [$mcp, 'handle'], $stateless);
 
         // Webcron
+        $r->post('/push/action', [new \App\Http\PushController(), 'action'], $stateless);
         $r->get('/cron', [$app, 'webcron'], $stateless);
         $r->get('/cron/{key}', [$app, 'webcron'], $stateless);
         return $r;

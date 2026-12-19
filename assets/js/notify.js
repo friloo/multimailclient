@@ -40,6 +40,8 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
     if (e.data?.mmcOpen && onOpen) onOpen(e.data.mmcOpen);
     else if (typeof e.data?.mmcHash === 'string' && e.data.mmcHash.startsWith('#/')) location.hash = e.data.mmcHash;
+    // Knopf in einer Push-Meldung hat etwas erledigt → offene App holt den neuen Stand
+    else if (e.data?.mmcRefresh) window.dispatchEvent(new CustomEvent('mmc:refresh'));
   });
 }
 

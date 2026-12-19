@@ -6,6 +6,7 @@ namespace App\Support;
 use App\Core\Config;
 use App\Core\Crypto;
 use App\Core\Database;
+use App\Core\I18n;
 use App\Core\Log;
 use App\Core\Settings;
 
@@ -361,6 +362,10 @@ final class Push
                     'url' => '#/v/inbox/' . $m['id'],
                     'tag' => 'mail-' . $m['id'],
                     'kind' => 'mail',
+                    // Knöpfe in der Meldung (Android, Chrome/Edge am Desktop; iOS zeigt keine)
+                    'id' => (int) $m['id'],
+                    'act' => self::actionToken((int) $m['id']),
+                    'actions' => self::actionLabels(),
                     'unread' => self::inboxUnread(),
                 ], 6 * 3600);
             }
@@ -375,6 +380,79 @@ final class Push
             'kind' => 'mail',
             'unread' => self::inboxUnread(),
         ], 6 * 3600);
+    }
+
+    /** Aktionen aus der Meldung heraus: Schlüssel → Beschriftung (in der Reihenfolge der Knöpfe). */
+    public const ACTIONS = ['archive' => 'Archivieren', 'read' => 'Gelesen', 'snooze' => 'Später'];
+
+    /** Wie lange die Knöpfe einer Meldung funktionieren. */
+    public const ACTION_TTL = 7 * 86400;
+
+    /** @return list<array{action: string, title: string}> */
+    public static function actionLabels(): array
+    {
+        $out = [];
+        foreach (self::ACTIONS as $key => $label) {
+            $out[] = ['action' => $key, 'title' => I18n::t($label)];
+        }
+        return $out;
+    }
+
+    /**
+     * Berechtigung für die Knöpfe einer Meldung: gilt nur für diese eine Nachricht und eine Woche.
+     * Der Service Worker schickt sie ohne Anmeldung zurück – deshalb signiert statt Sitzungs-Cookie.
+     */
+    public static function actionToken(int $messageId, ?int $now = null): string
+    {
+        $exp = ($now ?? time()) + self::ACTION_TTL;
+        return $exp . '.' . self::actionSignature($messageId, $exp);
+    }
+
+    public static function verifyActionToken(int $messageId, string $token, ?int $now = null): bool
+    {
+        if (!preg_match('/^(\d{9,12})\.([a-f0-9]{40})$/', $token, $m)) {
+            return false;
+        }
+        $exp = (int) $m[1];
+        return $exp >= ($now ?? time()) && $exp <= ($now ?? time()) + self::ACTION_TTL
+            && hash_equals(self::actionSignature($messageId, $exp), $m[2]);
+    }
+
+    private static function actionSignature(int $messageId, int $exp): string
+    {
+        $secret = (string) Settings::get('push_action_secret', '');
+        if (strlen($secret) < 32) {
+            $secret = bin2hex(random_bytes(32));
+            Settings::set('push_action_secret', $secret);
+        }
+        return substr(hash_hmac('sha256', 'push-action|' . $messageId . '|' . $exp, $secret), 0, 40);
+    }
+
+    /** Knopf aus der Meldung ausführen. @return string Rückmeldung für den Service Worker */
+    public static function runAction(int $messageId, string $action, ?\DateTimeImmutable $now = null): string
+    {
+        $ms = new \App\Mail\MailService();
+        switch ($action) {
+            case 'read':
+                $ms->setFlag([$messageId], 'seen', true);
+                return 'Als gelesen markiert.';
+            case 'archive':
+                $ms->setFlag([$messageId], 'seen', true);
+                $ms->moveToRole([$messageId], 'archive');
+                return 'Archiviert.';
+            case 'snooze':
+                \App\Mail\Snooze::set([$messageId], self::snoozeUntil($now)->format(DATE_ATOM));
+                return 'Bis morgen früh zurückgestellt.';
+        }
+        throw new \InvalidArgumentException('Unbekannte Aktion.');
+    }
+
+    /** „Später“ = morgen um 8 Uhr in der Zeitzone der Einstellungen. */
+    public static function snoozeUntil(?\DateTimeImmutable $now = null): \DateTimeImmutable
+    {
+        $tz = \App\Calendar\Ics::zone(\App\Calendar\Calendar::timezone()) ?? new \DateTimeZone('UTC');
+        $now = ($now ?? new \DateTimeImmutable('now'))->setTimezone($tz);
+        return $now->modify('+1 day')->setTime(8, 0);
     }
 
     /** Ungelesene Mails in allen Posteingängen – für die Zahl am App-Symbol. */

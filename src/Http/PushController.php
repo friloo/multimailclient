@@ -75,4 +75,26 @@ final class PushController
         $n = Push::sendAll(['title' => 'MultiMailClient', 'body' => 'Push-Benachrichtigungen funktionieren.', 'url' => '#/', 'tag' => 'test'], 300);
         return Response::json(['delivered' => $n, 'devices' => Push::devices()]);
     }
+
+    /**
+     * Knopf in einer Push-Meldung (Archivieren/Gelesen/Später). Ohne Sitzung: Der Service Worker
+     * schickt das signierte Token aus der Meldung mit, das nur für diese eine Nachricht gilt.
+     */
+    public function action(Request $req): Response
+    {
+        $id = (int) $req->input('id', 0);
+        $action = (string) $req->input('action', '');
+        if ($id <= 0 || !Push::verifyActionToken($id, (string) $req->input('token', ''))) {
+            return Response::json(['error' => 'Die Meldung ist abgelaufen. Bitte die App öffnen.'], 403);
+        }
+        if (!isset(Push::ACTIONS[$action])) {
+            return Response::json(['error' => 'Unbekannte Aktion.'], 422);
+        }
+        try {
+            $message = Push::runAction($id, $action);
+        } catch (\Throwable $e) {
+            return Response::json(['error' => $e->getMessage()], 422);
+        }
+        return Response::json(['ok' => true, 'message' => $message, 'unread' => Push::inboxUnread()]);
+    }
 }

@@ -593,6 +593,7 @@ function startSyncLoop() {
   // Im Hintergrund nur abrufen, wenn Benachrichtigungen eingeschaltet sind
   syncTimer = setInterval(() => { if (!document.hidden || notifyEnabled()) syncNow({ quiet: true }); }, interval);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow({ quiet: true }); });
+  window.addEventListener('mmc:refresh', () => { loadList(false, true); syncNow({ quiet: true }); });
 }
 
 // ---------------------------------------------------------------- Tastenkürzel
