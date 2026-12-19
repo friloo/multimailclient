@@ -84,6 +84,7 @@ final class Drafts
             'filename' => $a['filename'],
             'mime' => $a['mime'],
             'size' => (int) $a['size'],
+            'as_link' => (bool) ($a['as_link'] ?? false),
         ], Database::get()->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d ORDER BY id', ['d' => $draftId]));
     }
 
@@ -393,8 +394,7 @@ final class Drafts
     public static function addAttachmentData(int $draftId, string $filename, string $mime, string $bytes): array
     {
         $db = Database::get();
-        $total = (int) $db->value('SELECT COALESCE(SUM(size), 0) FROM #__draft_attachments WHERE draft_id = :d', ['d' => $draftId]);
-        if ($total + strlen($bytes) > self::MAX_ATTACHMENT_TOTAL) {
+        if (self::attachedTotal($draftId) + strlen($bytes) > self::MAX_ATTACHMENT_TOTAL) {
             throw new \InvalidArgumentException('Anhänge dürfen zusammen höchstens 25 MB groß sein.');
         }
         $filename = trim(str_replace(['/', '\\', "\0", "\r", "\n"], '_', $filename)) ?: 'anhang';
@@ -414,6 +414,78 @@ final class Drafts
             'created_at' => $db->now(),
         ]);
         return ['id' => $id, 'filename' => $filename, 'mime' => $mime, 'size' => strlen($bytes)];
+    }
+
+    /** Größe der echten Anhänge (ohne die, die als Download-Link gehen). */
+    private static function attachedTotal(int $draftId, bool $asLink = false): int
+    {
+        return (int) Database::get()->value(
+            'SELECT COALESCE(SUM(size), 0) FROM #__draft_attachments WHERE draft_id = :d AND as_link = :l',
+            ['d' => $draftId, 'l' => $asLink ? 1 : 0]
+        );
+    }
+
+    /**
+     * Hochgeladene Datei übernehmen, ohne sie in den Speicher zu lesen. Große Dateien (ab der Schwelle in den
+     * Einstellungen, oder wenn sie die 25 MB sprengen würden) gehen als Download-Link statt als Anhang.
+     * $asLink: true/false erzwingt, null entscheidet nach Größe.
+     */
+    public static function addAttachmentFile(int $draftId, string $filename, string $mime, string $tmpPath, ?bool $asLink = null): array
+    {
+        $db = Database::get();
+        $size = (int) @filesize($tmpPath);
+        $tooBig = self::attachedTotal($draftId) + $size > self::MAX_ATTACHMENT_TOTAL;
+        if ($asLink === null) {
+            $threshold = SharedFiles::threshold();
+            $asLink = $tooBig || ($threshold > 0 && $size >= $threshold);
+        }
+        if (!$asLink && $tooBig) {
+            throw new \InvalidArgumentException('Anhänge dürfen zusammen höchstens 25 MB groß sein – größere Dateien als Download-Link senden.');
+        }
+        if ($asLink) {
+            SharedFiles::baseUrl(); // gleich melden, wenn Links nicht gehen
+            if (self::attachedTotal($draftId, true) + $size > SharedFiles::MAX_LINK_TOTAL) {
+                throw new \InvalidArgumentException('Download-Links dürfen zusammen höchstens 2 GB groß sein.');
+            }
+        }
+        $filename = trim(str_replace(['/', '\\', "\0", "\r", "\n"], '_', $filename)) ?: 'anhang';
+        $mime = preg_match('#^[a-z0-9.+-]+/[a-z0-9.+-]+$#i', $mime) ? strtolower($mime) : 'application/octet-stream';
+        $storage = bin2hex(random_bytes(16)) . '.bin';
+        $path = self::attachmentPath($draftId, $storage);
+        Paths::ensureDir(dirname($path));
+        $ok = is_uploaded_file($tmpPath) ? @move_uploaded_file($tmpPath, $path) : @copy($tmpPath, $path);
+        if (!$ok) {
+            throw new \RuntimeException('Anhang kann nicht gespeichert werden – Schreibrechte für storage/ prüfen.');
+        }
+        $id = $db->insert('draft_attachments', [
+            'draft_id' => $draftId,
+            'filename' => mb_substr($filename, 0, 255),
+            'mime' => $mime,
+            'size' => $size,
+            'storage_name' => $storage,
+            'as_link' => $asLink ? 1 : 0,
+            'created_at' => $db->now(),
+        ]);
+        return ['id' => $id, 'filename' => $filename, 'mime' => $mime, 'size' => $size, 'as_link' => $asLink];
+    }
+
+    /** Anhang auf Download-Link umstellen oder zurück. */
+    public static function setAttachmentLink(int $draftId, int $attId, bool $on): array
+    {
+        $db = Database::get();
+        $a = $db->one('SELECT * FROM #__draft_attachments WHERE id = :id AND draft_id = :d', ['id' => $attId, 'd' => $draftId]);
+        if ($a === null) {
+            throw new \InvalidArgumentException('Anhang nicht gefunden.');
+        }
+        if ((bool) $a['as_link'] !== $on) {
+            if ($on) {
+                SharedFiles::baseUrl();
+            } elseif (self::attachedTotal($draftId) + (int) $a['size'] > self::MAX_ATTACHMENT_TOTAL) {
+                throw new \InvalidArgumentException('Als Anhang wären es mehr als 25 MB – diese Datei bleibt ein Download-Link.');
+            }
+            $db->update('draft_attachments', ['as_link' => $on ? 1 : 0], 'id = :id', ['id' => $attId]);
+        }
+        return self::attachments($draftId);
     }
 
     public static function removeAttachment(int $draftId, int $attId): void
@@ -478,6 +550,7 @@ final class Drafts
                 throw new \InvalidArgumentException('Diese Nachricht wird bereits gesendet.');
             }
         }
+        $shares = [];
         try {
             $b = new MessageBuilder();
             $b->from = Accounts::sender($account, $d['from_email'] ?? null);
@@ -486,6 +559,12 @@ final class Drafts
             $b->bcc = $bcc;
             $b->subject = (string) $d['subject'];
             $body = (string) $d['body_html'];
+            // Große Anhänge als Download-Link: Datei freigeben, Link in die Mail statt Anhang
+            $rcptList = array_values(array_unique(array_map(static fn ($a) => $a['email'], array_merge($to, $cc, $bcc))));
+            foreach ($db->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d AND as_link = 1 ORDER BY id', ['d' => $id]) as $a) {
+                $shares[] = SharedFiles::create(self::attachmentPath($id, $a['storage_name']), $a['filename'], $a['mime'], (string) $d['subject'], $rcptList);
+            }
+            $body .= SharedFiles::linkBlockHtml($shares);
             $b->html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div style="font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.5;">'
                 . self::tightParagraphs($body . self::signatureBlock((string) ($d['signature_html'] ?? ''), Signatures::wantsDelimiter(isset($d['signature_id']) ? (int) $d['signature_id'] : null))) . self::quoteHtml($d) . '</div></body></html>';
             $b->embedDataImages();
@@ -497,7 +576,7 @@ final class Drafts
                     $b->references = trim((string) $ref['references_header'] . ' <' . $ref['message_id'] . '>');
                 }
             }
-            foreach ($db->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d ORDER BY id', ['d' => $id]) as $a) {
+            foreach ($db->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d AND as_link = 0 ORDER BY id', ['d' => $id]) as $a) {
                 $data = @file_get_contents(self::attachmentPath($id, $a['storage_name']));
                 if ($data === false) {
                     throw new \RuntimeException('Anhang fehlt: ' . $a['filename']);
@@ -546,6 +625,13 @@ final class Drafts
             ], $actor);
             return ['ok' => true, 'warning' => $warning];
         } catch (\Throwable $e) {
+            // Nicht gesendet → Freigaben wieder entfernen (beim nächsten Versuch gibt es neue Links)
+            foreach ($shares as $sh) {
+                try {
+                    SharedFiles::revoke((int) $sh['id']);
+                } catch (\Throwable) {
+                }
+            }
             $db->update('drafts', [
                 'status' => $d['source'] === 'ai' ? 'pending_approval' : 'draft',
                 'send_at' => null,

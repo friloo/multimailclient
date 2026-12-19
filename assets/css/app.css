@@ -353,6 +353,9 @@ a.acc-name.active { background: var(--active, var(--hover)); color: var(--primar
 .compose-atts { padding-bottom: 8px; }
 .att-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: .85em; max-width: 260px; }
 .att-chip.uploading { opacity: .7; }
+.att-chip.as-link { border-style: dashed; }
+.att-chip .att-link-toggle { font-size: .8em; color: var(--muted); }
+.att-chip.as-link .att-link-toggle { color: var(--primary); font-weight: 600; }
 .att-chip a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compose-foot { display: flex; align-items: center; gap: 6px; padding: 10px 12px calc(10px + var(--sab)); border-top: 1px solid var(--border); }
 .save-status { margin-left: 4px; }

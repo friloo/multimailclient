@@ -184,6 +184,10 @@ final class Kernel
         $r->post('/api/drafts/{id:\d+}/delete', [$compose, 'delete']);
         $r->post('/api/drafts/{id:\d+}/attachments', [$compose, 'upload']);
         $r->post('/api/drafts/{id:\d+}/attachments/{att:\d+}/delete', [$compose, 'removeAttachment']);
+        $r->post('/api/drafts/{id:\d+}/attachments/{att:\d+}/link', [$compose, 'attachmentLink']);
+        $shared = new \App\Http\SharedFilesController();
+        $r->get('/api/shared-files', [$shared, 'index']);
+        $r->post('/api/shared-files/{id:\d+}/delete', [$shared, 'revoke']);
         $r->get('/api/drafts/{id:\d+}/attachments/{att:\d+}', [$compose, 'downloadAttachment']);
         $r->get('/api/drafts/{id:\d+}/quote', [$compose, 'quote']);
         $r->get('/draft/{id:\d+}/quote', [$compose, 'quoteDocument']);
@@ -299,6 +303,7 @@ final class Kernel
         $r->add(['POST', 'GET', 'DELETE'], '/mcp/t/{token}', [$mcp, 'handle'], $stateless);
 
         // Webcron
+        $r->get('/d/{token}', [new \App\Http\SharedFilesController(), 'download'], $stateless);
         $r->post('/push/action', [new \App\Http\PushController(), 'action'], $stateless);
         $r->get('/cron', [$app, 'webcron'], $stateless);
         $r->get('/cron/{key}', [$app, 'webcron'], $stateless);

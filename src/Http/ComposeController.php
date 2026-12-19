@@ -62,13 +62,23 @@ final class ComposeController
                 : 'Hochladen fehlgeschlagen.';
             return Response::error($msg, 422);
         }
-        $data = (string) file_get_contents($file['tmp_name']);
         $mime = function_exists('mime_content_type') ? (string) @mime_content_type($file['tmp_name']) : '';
         if ($mime === '' || $mime === 'application/octet-stream') {
             $mime = (string) ($file['type'] ?? 'application/octet-stream');
         }
-        $att = Drafts::addAttachmentData($id, (string) $file['name'], $mime, $data);
+        $asLink = $req->input('as_link');
+        $att = Drafts::addAttachmentFile($id, (string) $file['name'], $mime, (string) $file['tmp_name'],
+            $asLink === null || $asLink === '' ? null : filter_var($asLink, FILTER_VALIDATE_BOOLEAN));
         return Response::json(['ok' => true, 'attachment' => $att]);
+    }
+
+    /** Anhang als Download-Link senden (oder wieder als Anhang). */
+    public function attachmentLink(Request $req): Response
+    {
+        $id = (int) $req->param('id');
+        Drafts::findOrFail($id);
+        $list = Drafts::setAttachmentLink($id, (int) $req->param('att'), filter_var($req->input('on', false), FILTER_VALIDATE_BOOLEAN));
+        return Response::json(['ok' => true, 'attachments' => $list]);
     }
 
     public function removeAttachment(Request $req): Response

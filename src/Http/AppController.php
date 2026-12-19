@@ -31,6 +31,7 @@ use App\Support\MorningMail;
 use App\Mail\Contacts;
 use App\Mail\Drafts;
 use App\Mail\Folders;
+use App\Mail\SharedFiles;
 use App\Mail\Snooze;
 use App\Mail\Sync;
 use App\Mail\Threads;
@@ -151,6 +152,9 @@ final class AppController
             'density' => $s['density'] === 'compact' ? 'compact' : 'comfortable',
             'sender_icons' => (bool) ($s['sender_icons'] ?? true),
             'undo_send_seconds' => (int) ($s['undo_send_seconds'] ?? 10),
+            'link_threshold_mb' => (int) ($s['link_threshold_mb'] ?? 10),
+            'upload_max_bytes' => self::uploadMaxBytes(),
+            'link_days' => (int) ($s['link_days'] ?? 14),
             'page_size' => (int) $s['page_size'],
             'ai_unsubscribe_mailto' => (bool) $s['ai_unsubscribe_mailto'],
             'privacy_url' => (string) $s['privacy_url'],
@@ -169,15 +173,27 @@ final class AppController
      * Eigene Adresse merken (nur über https): Push braucht sie als Absender gegenüber Apple, die Morgen-Mail für Links –
      * auch bei Installationen, deren config.php noch keine „base_url“ hat.
      */
+    /** Größte Datei, die PHP beim Hochladen annimmt (upload_max_filesize / post_max_size). */
+    public static function uploadMaxBytes(): int
+    {
+        $parse = static function (string $v): int {
+            $v = trim($v);
+            $n = (int) $v;
+            return match (strtolower(substr($v, -1))) {
+                'g' => $n * 1073741824, 'm' => $n * 1048576, 'k' => $n * 1024, default => $n,
+            };
+        };
+        $vals = array_filter([$parse((string) ini_get('upload_max_filesize')), $parse((string) ini_get('post_max_size'))], static fn ($x) => $x > 0);
+        return $vals ? max(0, min($vals) - 64 * 1024) : 0;
+    }
+
     public static function rememberSiteUrl(Request $req): void
     {
-        if (!$req->isHttps()) {
-            return;
-        }
         try {
             $url = $req->baseUrl();
-            if (Settings::get('site_url', '') !== $url) {
-                Settings::set('site_url', $url);
+            $key = $req->isHttps() ? 'site_url' : 'site_url_http';
+            if (Settings::get($key, '') !== $url) {
+                Settings::set($key, $url);
             }
         } catch (\Throwable) {
             // nicht wichtig genug, um die Seite scheitern zu lassen
@@ -320,6 +336,7 @@ final class AppController
         }
         try {
             Drafts::cleanup();
+            SharedFiles::cleanup();
             if (random_int(1, 10) === 1) {
                 SearchIndex::cleanup();
             }

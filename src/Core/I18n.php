@@ -40,6 +40,12 @@ final class I18n
         'Archivieren' => 'Archive',
         'Gelesen' => 'Mark read',
         'Später' => 'Later',
+        'Datei zum Herunterladen' => 'File to download',
+        'Dateien zum Herunterladen' => 'Files to download',
+        'Der Link ist bis %s gültig.' => 'The link is valid until %s.',
+        'Dieser Download-Link ist abgelaufen oder wurde zurückgezogen.' => 'This download link has expired or was withdrawn.',
+        'Bitte fragen Sie den Absender nach einem neuen Link.' => 'Please ask the sender for a new link.',
+        'Download nicht verfügbar' => 'Download not available',
     ];
 
     private static ?string $lang = null;

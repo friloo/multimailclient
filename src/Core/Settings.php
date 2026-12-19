@@ -29,6 +29,8 @@ final class Settings
             'search_fulltext' => true,
             'spam_learning' => true,            // lernender Spamfilter
             'timezone' => 'Europe/Berlin',
+            'link_threshold_mb' => 10,          // Anhänge ab dieser Größe als Download-Link senden (0 = nie automatisch)
+            'link_days' => 14,                  // so lange gelten Download-Links
             'calendar_hidden_accounts' => [],
             'sidebar_collapsed' => [],          // eingeklappte Bereiche der Seitenleiste (Konto-IDs, „d:domain“, „searches“)   // Postfächer, deren Termine im Kalender ausgeblendet sind
             'anthropic_api_key' => '',           // verschlüsselt (Crypto)

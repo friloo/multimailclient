@@ -12,6 +12,7 @@ final class PushActionTest extends TestCase
 {
     protected function setUp(): void
     {
+        parent::setUp();
         $db = $this->sqlite();
         $db->exec('CREATE TABLE t_settings ("key" TEXT PRIMARY KEY, "value" TEXT)');
         Settings::reset();
@@ -20,6 +21,7 @@ final class PushActionTest extends TestCase
     protected function tearDown(): void
     {
         Settings::reset();
+        parent::tearDown();
     }
 
     public function testTokenOnlyValidForItsMessageAndAWeek(): void

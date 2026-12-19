@@ -521,6 +521,8 @@ async function generalTab(el) {
   const cache = h('input', { type: 'number', min: 20, max: 10000, value: s.mail_cache_mb });
   const privacy = h('input', { type: 'url', value: s.privacy_url, placeholder: 'https://…' });
   const fulltext = h('input', { type: 'checkbox', checked: s.search_fulltext });
+  const linkMb = h('select', null, [[0, 'Nie automatisch'], [5, 'ab 5 MB'], [10, 'ab 10 MB'], [15, 'ab 15 MB'], [20, 'ab 20 MB']].map(([v, l]) => h('option', { value: v, selected: Number(s.link_threshold_mb ?? 10) === v }, l)));
+  const linkDays = h('select', null, [[3, '3 Tage'], [7, '7 Tage'], [14, '14 Tage'], [30, '30 Tage'], [90, '90 Tage']].map(([v, l]) => h('option', { value: v, selected: Number(s.link_days ?? 14) === v }, l)));
   const undo = h('select', null, [[0, 'Aus – sofort senden'], [5, '5 Sekunden'], [10, '10 Sekunden'], [20, '20 Sekunden'], [30, '30 Sekunden']].map(([v, l]) => h('option', { value: v, selected: Number(s.undo_send_seconds) === v }, l)));
   mount(el,
     card('Darstellung',
@@ -534,7 +536,10 @@ async function generalTab(el) {
     notifyCard(),
     morningCard(),
     card('Senden',
-      field('Senden rückgängig machen', undo, 'So lange wartet MultiMailClient nach „Senden“ – in dieser Zeit lässt sich die Nachricht zurückholen und weiter bearbeiten.')),
+      field('Senden rückgängig machen', undo, 'So lange wartet MultiMailClient nach „Senden“ – in dieser Zeit lässt sich die Nachricht zurückholen und weiter bearbeiten.'),
+      field('Große Anhänge als Download-Link', linkMb, 'Die Datei bleibt auf Ihrem Server, die Mail enthält nur einen Link. Im Editor lässt sich das je Anhang umschalten. Über 25 MB geht immer ein Link.'),
+      field('Download-Links gültig für', linkDays, 'Danach löscht der Cronjob die Dateien.')),
+    sharedFilesCard(),
     card('Abruf',
       field('Abruf-Intervall bei geöffneter App (Sekunden)', interval),
       field('Zwischenspeicher für Nachrichten (MB)', cache),
@@ -549,12 +554,33 @@ async function generalTab(el) {
         const r = await post('/api/settings', {
           theme: theme.value, density: density.value, images_default: images.value, mark_read_on_open: markRead.checked, sender_icons: senderIcons.checked, sync_interval: Number(interval.value),
           page_size: Number(pageSize.value), timezone: tz.value, mail_cache_mb: Number(cache.value), privacy_url: privacy.value, undo_send_seconds: Number(undo.value),
+          link_threshold_mb: Number(linkMb.value), link_days: Number(linkDays.value),
           search_fulltext: fulltext.checked, language: language.value,
         });
         if ((r.settings.language || 'de') !== (state.settings.language || 'de')) { location.reload(); return; }
         state.settings = r.settings; applyTheme(); toast('Gespeichert.', 'success');
       } catch (e) { errorToast(e); }
     } }, 'Speichern')));
+}
+
+// Aktive Download-Links (große Anhänge) mit Ablaufdatum und Anzahl Downloads; zurückziehen löscht die Datei
+function sharedFilesCard() {
+  const box = h('div', { class: 'muted small' }, 'Lädt …');
+  const draw = (files) => mount(box, !files.length
+    ? h('p', { class: 'muted small' }, 'Keine aktiven Download-Links.')
+    : h('div', { class: 'table-wrap' }, h('table', { class: 'table shared-files' },
+      h('thead', null, h('tr', null, h('th', null, 'Datei'), h('th', null, 'Mail'), h('th', null, 'Gültig bis'), h('th', null, 'Downloads'), h('th', null, ''))),
+      h('tbody', null, files.map((f) => h('tr', null,
+        h('td', null, f.filename, ' ', h('small', { class: 'muted' }, formatSize(f.size))),
+        h('td', null, f.subject || '(kein Betreff)', h('div', { class: 'muted small' }, f.recipients)),
+        h('td', null, formatFullDate(f.expires_at)),
+        h('td', null, String(f.downloads)),
+        h('td', null, h('button', { class: 'btn btn-small btn-danger-outline', onclick: async () => {
+          if (!await confirmDialog('Download-Link zurückziehen?', `„${f.filename}“ wird gelöscht; der Link funktioniert dann nicht mehr.`, { okLabel: 'Zurückziehen', danger: true })) return;
+          try { draw((await post(`/api/shared-files/${f.id}/delete`)).files); toast('Zurückgezogen.', 'success'); } catch (e) { errorToast(e); }
+        } }, 'Zurückziehen'))))))));
+  api('/api/shared-files').then((r) => draw(r.files)).catch((e) => mount(box, h('p', { class: 'error-text small' }, e.message)));
+  return card('Download-Links', box);
 }
 
 // Morgen-Mail: Tagesüberblick jeden Morgen per E-Mail (Cronjob)

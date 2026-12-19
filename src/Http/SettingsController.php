@@ -290,6 +290,8 @@ final class SettingsController
             'density' => static fn ($v) => $v === 'compact' ? 'compact' : 'comfortable',
             'sender_icons' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'undo_send_seconds' => static fn ($v) => max(0, min(30, (int) $v)),
+            'link_threshold_mb' => static fn ($v) => max(0, min(25, (int) $v)),
+            'link_days' => static fn ($v) => max(1, min(90, (int) $v)),
             'page_size' => static fn ($v) => max(10, min(200, (int) $v)),
             'ai_unsubscribe_mailto' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'privacy_url' => static fn ($v) => preg_match('#^https?://#i', (string) $v) ? mb_substr((string) $v, 0, 500) : '',

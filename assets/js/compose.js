@@ -383,8 +383,16 @@ function buildCompose(shell, draft) {
     }
   };
 
-  const drawAtts = () => mount(attList, (draft.attachments || []).map((a) => h('span', { class: 'att-chip' },
-    icon('paperclip', 14), h('span', null, a.filename), h('small', null, formatSize(a.size)),
+  const drawAtts = () => mount(attList, (draft.attachments || []).map((a) => h('span', { class: 'att-chip' + (a.as_link ? ' as-link' : '') },
+    icon(a.as_link ? 'cloud' : 'paperclip', 14), h('span', null, a.filename), h('small', null, formatSize(a.size)),
+    // Große Dateien gehen als Download-Link vom eigenen Server statt als Anhang
+    h('button', { type: 'button', class: 'att-link-toggle', title: a.as_link ? 'Wird als Download-Link gesendet – klicken, um sie als Anhang zu senden' : 'Als Download-Link senden statt als Anhang',
+      onclick: async () => {
+        try {
+          const r = await post(`/api/drafts/${draft.id}/attachments/${a.id}/link`, { on: !a.as_link });
+          draft.attachments = r.attachments; drawAtts();
+        } catch (e) { errorToast(e); }
+      } }, a.as_link ? 'Link' : icon('cloud', 14)),
     h('button', { type: 'button', title: 'Entfernen', onclick: async () => {
       try { await post(`/api/drafts/${draft.id}/attachments/${a.id}/delete`); draft.attachments = draft.attachments.filter((x) => x.id !== a.id); drawAtts(); } catch (e) { errorToast(e); }
     } }, '×'))));
@@ -393,6 +401,11 @@ function buildCompose(shell, draft) {
   const upload = async (files) => {
     if (draft.local) { toast('Anhänge lassen sich erst mit Verbindung hinzufügen.', 'error'); return; }
     for (const f of files) {
+      const max = Number(state.settings.upload_max_bytes || 0);
+      if (max && f.size > max) {
+        toast(`„${f.name}“ ist größer als der Server beim Hochladen erlaubt (${formatSize(max)}, upload_max_filesize).`, 'error', 8000);
+        continue;
+      }
       const fd = new FormData();
       fd.append('file', f);
       const chip = h('span', { class: 'att-chip uploading' }, h('div', { class: 'spinner tiny' }), f.name);
@@ -400,6 +413,7 @@ function buildCompose(shell, draft) {
       try {
         const r = await api(`/api/drafts/${draft.id}/attachments`, { method: 'POST', form: fd });
         draft.attachments = [...(draft.attachments || []), r.attachment];
+        if (r.attachment.as_link) toast(`„${r.attachment.filename}“ ist groß und wird als Download-Link gesendet.`, 'info', 6000);
       } catch (e) { errorToast(e); }
       chip.remove();
       drawAtts();
