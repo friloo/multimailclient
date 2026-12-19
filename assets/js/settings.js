@@ -1412,7 +1412,84 @@ async function auditTab(el) {
 
 // ---------------------------------------------------------------- Geräte & Abgleich (CardDAV/CalDAV)
 async function devicesTab(el) {
-  mount(el, card('Geräte & Abgleich', h('p', { class: 'muted' }, 'Folgt.')));
+  const copyRow = (value) => h('div', { class: 'code-row' }, h('code', null, value), h('button', { class: 'btn btn-small', onclick: () => copyText(value) }, 'Kopieren'));
+  const list = h('div');
+  let info = await api('/api/dav/devices');
+  const host = info.host;
+  const create = () => {
+    const name = h('input', { type: 'text', value: /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : '', placeholder: 'z. B. iPhone, iPad, Thunderbird', maxlength: 100 });
+    const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+    const submit = async () => {
+      try {
+        const r = await post('/api/dav/devices', { name: name.value, password: pw.value });
+        m.close();
+        info = { ...info, items: r.items };
+        draw();
+        showPassword(r.created);
+      } catch (e) { errorToast(e); }
+    };
+    const m = modal('Gerätepasswort erstellen', h('div', null,
+      h('p', null, 'Jedes Gerät bekommt ein eigenes Passwort. Geht ein Gerät verloren, widerrufen Sie nur dessen Passwort.'),
+      field('Name des Geräts', name),
+      field('Ihr Anmeldepasswort (zur Bestätigung)', pw)), {
+      actions: [{ label: 'Abbrechen' }, { label: 'Erstellen', primary: true, onclick: () => { submit(); return false; } }],
+    });
+    pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+    setTimeout(() => (name.value ? pw : name).focus(), 0);
+  };
+  const showPassword = (c) => {
+    modal('Gerätepasswort für „' + c.name + '“', h('div', null,
+      h('p', null, 'Tragen Sie dieses Passwort auf dem Gerät ein. Es wird nur jetzt angezeigt.'),
+      h('div', { class: 'device-password' }, c.password),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => copyText(c.password) }, 'Kopieren')),
+      h('dl', { class: 'device-facts' },
+        h('dt', null, 'Server'), h('dd', null, h('code', null, host)),
+        h('dt', null, 'Benutzername'), h('dd', null, h('code', null, info.username)),
+        h('dt', null, 'Passwort'), h('dd', null, 'das Gerätepasswort oben'))), { actions: [{ label: 'Fertig', primary: true }] });
+  };
+  const revoke = async (d) => {
+    if (!(await confirmDialog('Gerätepasswort widerrufen?', `„${d.name}“ kann danach Kalender und Kontakte nicht mehr abgleichen.`, { okLabel: 'Widerrufen', danger: true }))) return;
+    try { info = { ...info, items: (await post(`/api/dav/devices/${d.id}/revoke`)).items }; draw(); toast('Widerrufen.', 'success'); } catch (e) { errorToast(e); }
+  };
+  const draw = () => mount(list,
+    info.items.length ? h('ul', { class: 'passkey-list' }, info.items.map((d) => h('li', null,
+      h('span', { class: 'passkey-name' }, icon('key', 16), ' ', d.name),
+      h('small', { class: 'muted' }, 'erstellt ' + formatFullDate(d.created_at) + (d.last_used_at ? ' · zuletzt verbunden ' + formatFullDate(d.last_used_at) : ' · noch nicht verbunden')),
+      h('span', { class: 'passkey-actions' }, h('button', { class: 'btn btn-small btn-danger-outline', onclick: () => revoke(d) }, 'Widerrufen'))))) : h('p', { class: 'muted small' }, 'Noch kein Gerät eingerichtet.'),
+    h('button', { class: 'btn btn-primary', onclick: create }, icon('plus', 16), 'Gerätepasswort erstellen'));
+  draw();
+  const steps = (...items) => h('ol', { class: 'howto' }, items.map((x) => h('li', null, x)));
+  mount(el,
+    card('Kalender und Kontakte auf dem Telefon',
+      h('p', null, 'Termine und Kontakte gleichen sich mit iPhone, iPad, Mac, Android und Thunderbird ab – in beide Richtungen. Jedes Postfach erscheint als eigener Kalender.'),
+      info.https ? null : h('p', { class: 'warn-text' }, icon('alert', 15), ' ', 'Diese Seite ist nicht verschlüsselt (http). Telefone verlangen für den Abgleich in der Regel https.'),
+      field('Server-Adresse', copyRow(info.server)),
+      field('Benutzername', copyRow(info.username)),
+      h('h3', null, 'Geräte'),
+      list),
+    card('iPhone und iPad',
+      h('p', null, 'Am einfachsten mit dem Einrichtungsprofil:'),
+      steps(
+        'Oben ein Gerätepasswort erstellen.',
+        'Diese Seite auf dem iPhone in Safari öffnen und „Profil laden“ tippen.',
+        'Einstellungen öffnen, „Profil geladen“ tippen und installieren. Bei der Frage nach dem Passwort das Gerätepasswort eingeben (einmal für Kalender, einmal für Kontakte).'),
+      h('div', { class: 'btn-row' }, h('a', { class: 'btn', href: BASE + '/settings/dav.mobileconfig' }, icon('download', 16), 'Profil laden')),
+      h('details', null, h('summary', null, 'Ohne Profil von Hand einrichten'),
+        steps(
+          'Einstellungen → Apps → Kalender → Kalenderaccounts → Account hinzufügen → Andere → CalDAV-Account hinzufügen.',
+          h('span', null, 'Server: ', h('code', null, host), ', Benutzername: ', h('code', null, info.username), ', Passwort: das Gerätepasswort.'),
+          'Für Kontakte genauso unter Apps → Kontakte → Accounts → Andere → CardDAV-Account hinzufügen.'))),
+    card('Android, Mac und Thunderbird',
+      h('ul', { class: 'howto' },
+        h('li', null, h('strong', null, 'Android: '), 'App „DAVx⁵“ installieren, „Mit URL und Benutzername anmelden“ wählen und die Server-Adresse von oben eintragen.'),
+        h('li', null, h('strong', null, 'Mac: '), 'Systemeinstellungen → Internetaccounts → Andere → CalDAV- bzw. CardDAV-Account, Accounttyp „Manuell“. Das Profil oben funktioniert auf dem Mac ebenfalls.'),
+        h('li', null, h('strong', null, 'Thunderbird: '), 'Kalender → Neuer Kalender → Im Netzwerk; Adressbuch → Neues CardDAV-Adressbuch. Jeweils die Server-Adresse von oben.'))),
+    card('Gut zu wissen',
+      h('ul', { class: 'howto' },
+        h('li', null, 'Zusagen und Absagen auf dem Telefon schickt MultiMailClient als Antwort an die einladende Person.'),
+        h('li', null, 'Einladungen an andere verschickt das Telefon nicht. Termine mit Teilnehmenden bitte hier anlegen.'),
+        h('li', null, 'Erinnerungen werden übernommen. Neue Kalender entstehen mit neuen Postfächern.'),
+        h('li', null, 'Abonnierte Kalender (z. B. Feiertage) und die gelernten Adressen werden nicht abgeglichen.'))));
 }
 
 // ---------------------------------------------------------------- Textbausteine

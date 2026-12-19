@@ -205,7 +205,7 @@ final class McpServer
                 ]], ['idempotentHint' => true]],
             'list_tags' => ['read', 'Schlagworte auflisten', 'Listet die angelegten Schlagworte. Suche danach mit tag:<schlagwort> in list_messages.',
                 ['type' => 'object', 'properties' => new \stdClass()], ['readOnlyHint' => true]],
-            'search_contacts' => ['read', 'Kontakte suchen', 'Sucht im Adressbuch nach Name oder Adresse (sortiert nach Häufigkeit des Kontakts).',
+            'search_contacts' => ['read', 'Kontakte suchen', 'Sucht nach Name, Firma, Adresse oder Telefonnummer: „adressbuch“ enthält die gepflegten Kontakte, „kontakte“ die automatisch gelernten Adressen (sortiert nach Häufigkeit).',
                 ['type' => 'object', 'required' => ['query'], 'properties' => [
                     'query' => ['type' => 'string'],
                     'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'default' => 10],
@@ -268,7 +268,7 @@ final class McpServer
                 'snooze_messages' => $this->snoozeMessages($args),
                 'tag_messages' => $this->tagMessages($args),
                 'list_tags' => ['schlagworte' => array_map(static fn ($t) => ['name' => $t['label'], 'suche' => 'tag:' . $t['keyword']], Tags::all())],
-                'search_contacts' => ['kontakte' => array_map(static fn ($c) => [
+                'search_contacts' => ['adressbuch' => \App\Contacts\AddressBook::search((string) ($args['query'] ?? ''), max(1, min(50, (int) ($args['limit'] ?? 10)))), 'kontakte' => array_map(static fn ($c) => [
                     'name' => $c['name'], 'email' => $c['email'], 'gesendet' => $c['sent_count'], 'empfangen' => $c['received_count'], 'zuletzt' => $c['last_seen'],
                 ], Contacts::list((string) ($args['query'] ?? ''), max(1, min(50, (int) ($args['limit'] ?? 10))))['items'])],
                 'list_snippets' => $this->listSnippets(),

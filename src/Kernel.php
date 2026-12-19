@@ -312,6 +312,18 @@ final class Kernel
         $r->add(['POST', 'GET', 'DELETE'], '/mcp', [$mcp, 'handle'], $stateless);
         $r->add(['POST', 'GET', 'DELETE'], '/mcp/t/{token}', [$mcp, 'handle'], $stateless);
 
+        // Abgleich mit Telefonen (CalDAV/CardDAV) – eigene Anmeldung mit Gerätepasswort
+        $dav = new \App\Http\DavController();
+        $davMethods = ['OPTIONS', 'PROPFIND', 'PROPPATCH', 'REPORT', 'GET', 'PUT', 'DELETE', 'MOVE', 'MKCOL', 'MKCALENDAR', 'COPY', 'LOCK', 'UNLOCK'];
+        $r->add($davMethods, '/dav', [$dav, 'handle'], $stateless);
+        $r->add($davMethods, '/dav/{rest:.+}', [$dav, 'handle'], $stateless);
+        $r->add(['PROPFIND', 'OPTIONS'], '/', [$dav, 'handle'], $stateless);
+        $r->add(['GET', 'PROPFIND', 'OPTIONS'], '/.well-known/{kind:caldav|carddav}', [$dav, 'wellKnown'], $stateless);
+        $r->get('/api/dav/devices', [$dav, 'devices']);
+        $r->post('/api/dav/devices', [$dav, 'createDevice']);
+        $r->post('/api/dav/devices/{id:\d+}/revoke', [$dav, 'revokeDevice']);
+        $r->get('/settings/dav.mobileconfig', [$dav, 'mobileconfig']);
+
         // Webcron
         $r->get('/d/{token}', [new \App\Http\SharedFilesController(), 'download'], $stateless);
         $r->post('/push/action', [new \App\Http\PushController(), 'action'], $stateless);

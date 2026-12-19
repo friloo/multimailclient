@@ -42,7 +42,8 @@ final class AddressBook
             'sort_key' => mb_substr(mb_strtolower($sort), 0, 255),
             'org' => mb_substr($f['org'], 0, 255),
             'emails' => mb_substr(implode(' ', array_map(static fn ($e) => mb_strtolower($e['value']), $f['emails'])), 0, 2000),
-            'phones' => mb_substr(implode(' ', array_map(static fn ($p) => $p['value'], $f['phones'])), 0, 1000),
+            // Telefonnummern enthalten Leerzeichen – deshalb ein eigenes Trennzeichen
+            'phones' => mb_substr(implode(' | ', array_map(static fn ($p) => $p['value'], $f['phones'])), 0, 1000),
             'birthday' => $f['birthday'],
             'has_photo' => $f['has_photo'] ? 1 : 0,
             'etag' => md5($raw),
@@ -85,6 +86,30 @@ final class AddressBook
         return ['items' => array_map([self::class, 'toListItem'], $rows), 'total' => $total];
     }
 
+    /**
+     * Kontakte mit allen Adressen und Nummern (für die KI-Schnittstelle).
+     * @return list<array{name: string, firma: string, position: string, emails: list<string>, telefon: list<string>}>
+     */
+    public static function search(string $q, int $limit = 10): array
+    {
+        $out = [];
+        foreach (self::list($q, $limit)['items'] as $item) {
+            $row = self::find((int) $item['id']);
+            if ($row === null) {
+                continue;
+            }
+            $f = VcardDoc::parse($row['vcard'])->fields();
+            $out[] = [
+                'name' => $f['fn'],
+                'firma' => $f['org'],
+                'position' => $f['title'],
+                'emails' => array_map(static fn ($e) => $e['value'], $f['emails']),
+                'telefon' => array_map(static fn ($p) => $p['value'], $f['phones']),
+            ];
+        }
+        return $out;
+    }
+
     public static function toListItem(array $r): array
     {
         $emails = array_values(array_filter(explode(' ', (string) $r['emails'])));
@@ -93,7 +118,7 @@ final class AddressBook
             'fn' => $r['fn'],
             'org' => $r['org'],
             'email' => $emails[0] ?? '',
-            'phone' => trim(explode(' ', (string) $r['phones'])[0] ?? ''),
+            'phone' => trim(explode(' | ', (string) $r['phones'])[0] ?? ''),
             'has_photo' => (bool) $r['has_photo'],
             'etag' => $r['etag'],
         ];

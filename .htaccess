@@ -22,6 +22,8 @@
     # Interne Verzeichnisse und Dateien niemals ausliefern
     RewriteRule ^(src|config|storage|migrations|views|tests|vendor|node_modules|\.git)(/|$) - [F,L]
     RewriteRule ^(composer\.(json|lock)|phpunit\.xml|cron\.php|CHANGELOG\.md|README\.md|package(-lock)?\.json)$ - [F,L]
+    # Kalender- und Kontakte-Abgleich: Geräte suchen den Einstieg unter /.well-known/ (RFC 6764)
+    RewriteRule ^\.well-known/(caldav|carddav)/?$ index.php [L,QSA]
     RewriteRule (^|/)\. - [F,L]
     # Keine anderen PHP-Dateien als index.php direkt aufrufbar
     RewriteCond %{REQUEST_URI} !(^|/)index\.php$

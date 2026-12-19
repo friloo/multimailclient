@@ -38,6 +38,7 @@ return static function (Database $db): void {
         uid VARCHAR(255) NOT NULL,
         data MEDIUMTEXT NULL,
         fingerprint CHAR(32) NOT NULL DEFAULT '',
+        etag CHAR(32) NOT NULL DEFAULT '',
         updated_at DATETIME NOT NULL,
         UNIQUE KEY uq_calobj_uri (account_id, uri(190)),
         KEY idx_calobj_uid (uid(100))
