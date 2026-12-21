@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.11.1
+
+- Editor deutlich breiter: im angedockten Fenster bis zu 980 Pixel (kompakte Ansicht 900 statt 600).
+- Editor: Der Textbereich wird nicht mehr zusammengedrückt. Langer Text liegt nicht mehr über Signatur und Zitat, beides folgt direkt unter dem Text.
+- Handy: Die Zurück-Geste bzw. Zurück-Taste schließt den Editor (der Entwurf bleibt gespeichert), statt die App zu verlassen. Bei eingeblendeter Tastatur bleibt der Kopf mit „Schließen“ sichtbar.
+- Handy: Die Knöpfe unten im Editor brechen um, statt über den Bildschirmrand zu ragen (z. B. „Ablehnen“ bei KI-Freigaben).
+
 ## 1.11.0
 
 - „Wartet auf mich“: Neuer Knopf **Keine Antwort nötig** (Haken im Lesebereich, Taste x, Massenaktion oder Menü „Weitere Aktionen“). Die Mail bleibt im Posteingang, steht aber nicht mehr in der Liste – mit Rückgängig. Schreibt der Absender im selben Verlauf erneut, erscheint die neue Nachricht wieder.

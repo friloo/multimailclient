@@ -318,7 +318,7 @@ a.acc-name.active { background: var(--active, var(--hover)); color: var(--primar
 
 /* ---------------------------------------------------------------- Verfassen */
 .compose {
-  position: fixed; right: 24px; bottom: 0; width: 720px; max-width: calc(100vw - 32px); height: min(720px, calc(100vh - 40px));
+  position: fixed; right: 24px; bottom: 0; width: min(980px, calc(100vw - 48px)); max-width: calc(100vw - 32px); height: min(860px, calc(100vh - 40px));
   background: var(--panel); border-radius: 12px 12px 0 0; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; z-index: 50;
   border: 1px solid var(--border); border-bottom: 0;
 }
@@ -327,6 +327,8 @@ a.acc-name.active { background: var(--active, var(--hover)); color: var(--primar
 .compose.drop { outline: 3px dashed var(--primary); outline-offset: -6px; }
 .compose-head { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 16px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .compose-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
+/* Inhalt nie stauchen – sonst überlagert langer Text Signatur und Zitat; gescrollt wird der ganze Bereich */
+.compose-body > * { flex-shrink: 0; }
 .compose-body > .banner { margin: 10px 12px 0; }
 .field-row { display: flex; align-items: center; gap: 8px; padding: 2px 12px; border-bottom: 1px solid var(--border); min-height: 42px; }
 .field-row > label { width: 58px; color: var(--muted); font-size: .9em; flex: none; }
@@ -341,7 +343,11 @@ a.acc-name.active { background: var(--active, var(--hover)); color: var(--primar
 .suggestions { position: absolute; top: 100%; left: 0; right: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); z-index: 5; overflow: hidden; }
 .suggestions > * { display: block; width: 100%; padding: 8px 12px; text-align: left; border: 0; background: none; cursor: pointer; }
 .suggestions > *.active, .suggestions > *:hover { background: var(--hover); }
-.editor { flex: 1; display: flex; flex-direction: column; min-height: 220px; }
+.editor { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 220px; }
+/* Quill setzt height: 100 % – im scrollenden Bereich wächst der Editor stattdessen mit seinem Inhalt,
+   damit Signatur und Zitat direkt unter dem Text folgen */
+.compose .editor, .compose .editor .ql-container { flex: 0 0 auto; height: auto; }
+.compose .editor .ql-editor { height: auto; min-height: 240px; }
 .editor .ql-toolbar.ql-snow { border: 0; border-bottom: 1px solid var(--border); padding: 6px 8px; position: sticky; top: 0; background: var(--panel); z-index: 2; }
 .editor .ql-container.ql-snow { border: 0; flex: 1; font: 15px/1.55 var(--font); }
 .editor .ql-editor { min-height: 200px; padding: 14px 16px; }
@@ -526,7 +532,7 @@ a.acc-name.active { background: var(--active, var(--hover)); color: var(--primar
 [data-density="compact"] .att-list > a { padding: 5px 10px; }
 [data-density="compact"] .banner { padding: 7px 10px; }
 /* Verfassen */
-[data-density="compact"] .compose { width: 600px; }
+[data-density="compact"] .compose { width: min(900px, calc(100vw - 48px)); }
 [data-density="compact"] .field-row { min-height: 34px; padding: 0 10px; }
 [data-density="compact"] .field-row > input, [data-density="compact"] .field-row > select { padding: 5px 0; }
 [data-density="compact"] .compose-foot { padding: 6px 10px calc(6px + var(--sab)); }
@@ -1133,7 +1139,7 @@ body.lb-open { overflow: hidden; }
 .compose .ql-editor { padding: 16px 22px; }
 .compose .ql-editor.ql-blank::before { left: 22px; }
 .compose .compose-sig, .compose .compose-atts { padding-left: 20px; padding-right: 20px; }
-.compose-foot { padding: 10px 14px calc(10px + var(--sab)); border-top: 1px solid var(--border); gap: 4px; }
+.compose-foot { padding: 10px 14px calc(10px + var(--sab)); border-top: 1px solid var(--border); gap: 4px; flex-wrap: wrap; row-gap: 6px; }
 .compose-foot .split-btn .btn { border-radius: 999px; }
 .compose-foot .split-btn .split-main { border-top-right-radius: 0; border-bottom-right-radius: 0; padding-left: 16px; }
 .compose-foot .split-btn .split-more { border-top-left-radius: 0; border-bottom-left-radius: 0; padding-right: 10px; }
@@ -1151,7 +1157,7 @@ body.lb-open { overflow: hidden; }
   .compose .ql-toolbar.ql-snow::-webkit-scrollbar { display: none; }
   .compose.show-format .ql-toolbar.ql-snow { display: flex; }
   .compose .ql-toolbar.ql-snow .ql-formats { flex: none; }
-  .compose .ql-editor { padding: 14px 16px; min-height: 40vh; }
+  .compose .ql-editor, .compose .editor .ql-editor { padding: 14px 16px; min-height: 40vh; }
   .compose .ql-editor.ql-blank::before { left: 16px; }
   .compose .compose-sig, .compose .compose-atts { padding-left: 16px; padding-right: 16px; }
   .format-toggle { display: inline-flex !important; }

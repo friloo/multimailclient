@@ -5,6 +5,45 @@ import { queueSend } from './offline.js';
 import { POPOUT, broadcast, openWindow } from './popout.js';
 
 let open = null; // aktuell geöffnetes Fenster
+
+// ---- Handy: Zurück-Geste schließt den Editor (Entwurf bleibt), statt die App zu verlassen
+const narrowScreen = () => window.matchMedia('(max-width: 760px)').matches;
+let backPending = null; // Promise, solange ein history.back() des Editors noch läuft
+let keepHistory = false; // beim direkten Wechsel zu einem anderen Entwurf den Verlaufseintrag behalten
+const ownEntry = () => !!(history.state && history.state.mmcCompose);
+window.addEventListener('popstate', () => {
+  if (open && !ownEntry()) open.close();
+});
+function pushComposeEntry() {
+  if (POPOUT || !narrowScreen() || ownEntry()) return;
+  history.pushState({ ...(history.state || {}), mmcCompose: 1 }, '');
+}
+function dropComposeEntry() {
+  if (keepHistory || !ownEntry()) return;
+  backPending = new Promise((resolve) => {
+    const done = () => { window.removeEventListener('popstate', done); backPending = null; resolve(); };
+    window.addEventListener('popstate', done);
+    setTimeout(done, 600);
+  });
+  history.back();
+}
+/** Nach dem Schließen woanders hin: erst warten, bis der Verlaufseintrag des Editors entfernt ist. */
+const afterClose = () => backPending || Promise.resolve();
+
+// ---- Handy: Bildschirmtastatur – Editor auf den sichtbaren Bereich begrenzen, damit Kopf und Schließen sichtbar bleiben
+function fitToViewport(shell) {
+  const vv = window.visualViewport;
+  if (!vv || POPOUT) return () => {};
+  const fit = () => {
+    if (!narrowScreen()) { shell.style.top = ''; shell.style.height = ''; return; }
+    shell.style.top = vv.offsetTop + 'px';
+    shell.style.height = vv.height + 'px';
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+  fit();
+  return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); };
+}
 const sigCache = new Map(); // Konto-ID → { items, sig_new_id, sig_reply_id }
 let snippetCache = null;
 
@@ -252,7 +291,8 @@ function editorHtml(quill) {
  */
 export async function openCompose(opts = {}) {
   if (open) {
-    await open.close(true);
+    keepHistory = true;
+    try { await open.close(true); } finally { keepHistory = false; }
   }
   if (!state.accounts.length) { toast('Bitte zuerst ein Mailkonto einrichten.', 'error'); location.hash = '#/settings/accounts'; return; }
   toggleDrawer(false);
@@ -260,6 +300,8 @@ export async function openCompose(opts = {}) {
   const shell = h('div', { class: 'compose', role: 'dialog', 'aria-label': 'Nachricht verfassen' }, h('div', { class: 'compose-loading' }, h('div', { class: 'spinner' })));
   document.body.append(shell);
   document.body.classList.add('composing');
+  pushComposeEntry();
+  shell.unfit = fitToViewport(shell);
   try {
     if (opts.draftId) {
       draft = (await api('/api/drafts/' + opts.draftId)).draft;
@@ -290,7 +332,7 @@ export async function openCompose(opts = {}) {
       draft.fresh = true;
     }
   } catch (e) {
-    shell.remove(); document.body.classList.remove('composing');
+    shell.remove(); shell.unfit(); document.body.classList.remove('composing'); dropComposeEntry();
     errorToast(e);
     return;
   }
@@ -538,7 +580,7 @@ function buildCompose(shell, draft) {
     if (!quill || aiBusy) return;
     if (!state.settings.ai_rewrite_configured) {
       confirmDialog('Die KI ist noch nicht eingerichtet', 'Zum Umformulieren muss zuerst eine KI eingerichtet werden (Claude, ChatGPT, Mistral, Gemini oder ein eigenes Modell). Jetzt in den Einstellungen einrichten? (Der Entwurf bleibt gespeichert.)', { okLabel: 'Zu den Einstellungen' })
-        .then((ok) => { if (ok) { close(true).then(() => { location.hash = '#/settings/ai'; }); } });
+        .then((ok) => { if (ok) { close(true).then(afterClose).then(() => { location.hash = '#/settings/ai'; }); } });
       return;
     }
     const sel = quill.getSelection() || lastSel;
@@ -658,7 +700,9 @@ function buildCompose(shell, draft) {
   }
   function teardown(sending = false) {
     shell.remove();
+    shell.unfit?.();
     document.body.classList.remove('composing');
+    dropComposeEntry();
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('beforeunload', onLeave);
     if (open?.shell === shell) open = null;
@@ -780,7 +824,7 @@ function buildCompose(shell, draft) {
         onclick: () => (sn.kind === 'template' ? applyTemplate(sn, sel) : insertSnippet(sn, sel)) }))
         : [{ note: 'Noch keine Textbausteine oder Vorlagen angelegt.' }]),
       '-',
-      { label: 'Textbausteine & Vorlagen verwalten …', icon: 'settings', onclick: () => close(true).then(() => { location.hash = '#/settings/snippets'; }) },
+      { label: 'Textbausteine & Vorlagen verwalten …', icon: 'settings', onclick: () => close(true).then(afterClose).then(() => { location.hash = '#/settings/snippets'; }) },
     ]);
   }
   /** Vorlage: Empfänger ergänzen, Betreff setzen (nur wenn leer oder bestätigt), Text einfügen. */
