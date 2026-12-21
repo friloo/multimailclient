@@ -146,11 +146,12 @@ final class McpServer
                 ]], ['readOnlyHint' => false]],
             'sync_mailboxes' => ['read', 'Postfächer abrufen', 'Holt neue Nachrichten vom Server (max. ca. 20 Sekunden).',
                 ['type' => 'object', 'properties' => ['account_id' => ['type' => 'integer']]], ['readOnlyHint' => true]],
-            'mark_messages' => ['organize', 'Nachrichten markieren', 'Setzt gelesen/ungelesen und/oder Markierung (Stern).',
+            'mark_messages' => ['organize', 'Nachrichten markieren', 'Setzt gelesen/ungelesen und/oder Markierung (Stern). reply_needed: false nimmt Mails aus „Wartet auf mich“ (keine Antwort nötig), true holt sie zurück.',
                 ['type' => 'object', 'required' => ['message_ids'], 'properties' => [
                     'message_ids' => $ids,
                     'read' => ['type' => 'boolean'],
                     'flagged' => ['type' => 'boolean'],
+                    'reply_needed' => ['type' => 'boolean'],
                 ]], ['destructiveHint' => false, 'idempotentHint' => true]],
             'move_messages' => ['organize', 'Nachrichten verschieben', 'Verschiebt Nachrichten in einen Ordner (folder_id, gleiches Konto) oder in den Ordner mit einer Rolle (target_role: archive, junk, inbox).',
                 ['type' => 'object', 'required' => ['message_ids'], 'properties' => [
@@ -400,7 +401,10 @@ final class McpServer
         if (array_key_exists('flagged', $a)) {
             $changed += $this->mail->setFlag($ids, 'flagged', (bool) $a['flagged']);
         }
-        Audit::log('ki.mark', ['ids' => $ids, 'read' => $a['read'] ?? null, 'flagged' => $a['flagged'] ?? null], $this->actor());
+        if (array_key_exists('reply_needed', $a)) {
+            $changed += $this->mail->setReplyDismissed($ids, !$a['reply_needed']);
+        }
+        Audit::log('ki.mark', ['ids' => $ids, 'read' => $a['read'] ?? null, 'flagged' => $a['flagged'] ?? null, 'reply_needed' => $a['reply_needed'] ?? null], $this->actor());
         return ['geaendert' => $changed];
     }
 

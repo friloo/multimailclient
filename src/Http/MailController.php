@@ -321,6 +321,8 @@ final class MailController
             'delete_forever' => $svc->delete($ids, true),
             'snooze' => Snooze::set($ids, (string) $req->input('until', ''), (bool) $req->input('no_reply', false)),
             'unsnooze' => Snooze::set($ids, null),
+            'noreply' => $svc->setReplyDismissed($ids, true),
+            'needreply' => $svc->setReplyDismissed($ids, false),
             'tag' => Tags::apply($ids, (string) $req->input('tag', ''), true),
             'untag' => Tags::apply($ids, (string) $req->input('tag', ''), false),
             default => throw new \InvalidArgumentException('Unbekannte Aktion.'),

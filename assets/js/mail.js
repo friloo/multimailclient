@@ -1,6 +1,6 @@
 // MultiMailClient – Nachrichtenliste und Lesebereich.
 import {
-  h, icon, api, post, mount, toast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
+  h, icon, api, post, mount, toast, actionToast, errorToast, BASE, modal, popupMenu, confirmDialog, promptDialog,
   formatListDate, formatFullDate, formatSize, addrText, addrShort, initials, colorFor, linkifyText, debounce,
   formatWhen, timePresets, pickDateTime, pullToRefresh, announce, t, LANG,
 } from './lib.js';
@@ -294,6 +294,7 @@ function updateBulkbar() {
     btn('mail', 'Als ungelesen markieren', 'unread'),
     btn('star', 'Markieren', 'flag'),
     btn('archive', 'Archivieren', 'archive'),
+    state.route.view === 'waiting' ? btn('check', 'Keine Antwort nötig', 'noreply') : null,
     snoozed ? btn('inbox', 'Zurückstellen aufheben', 'unsnooze')
       : h('button', { class: 'icon-btn', title: 'Zurückstellen', onclick: (e) => snoozeMenu(e.currentTarget, (until, noReply) => run('snooze', { until, no_reply: noReply })) }, icon('clock')),
     list.allMatching ? null : h('button', { class: 'icon-btn', title: 'Verschieben', onclick: () => moveDialog(ids) }, icon('folderMove')),
@@ -361,7 +362,8 @@ export async function doAction(ids, action, extra = {}) {
   if (action === 'delete_forever' && !(await confirmDialog('Endgültig löschen?', 'Die Nachricht(en) werden unwiderruflich gelöscht.', { okLabel: 'Löschen', danger: true }))) return;
   const openId = state.route.messageId;
   // Zurückstellen entfernt nur aus normalen Listen, Aufheben nur aus „Zurückgestellt“
-  const removing = REMOVING.has(action) && !(action === 'unsnooze' && state.route.view !== 'snoozed') && !(action === 'snooze' && (state.query || state.route.view === 'snoozed'));
+  const removing = (REMOVING.has(action) && !(action === 'unsnooze' && state.route.view !== 'snoozed') && !(action === 'snooze' && (state.query || state.route.view === 'snoozed')))
+    || (action === 'noreply' && state.route.view === 'waiting' && !state.query);
   const next = openId && ids.includes(openId) && removing ? neighbourOf(openId) : null;
   // Optimistisch aktualisieren
   if (removing) {
@@ -374,7 +376,7 @@ export async function doAction(ids, action, extra = {}) {
     }
     if (openId && ids.includes(openId) && !POPOUT) location.hash = viewHref(next && !isNarrow() ? next.id : null);
   } else {
-    const patch = { read: { seen: true }, unread: { seen: false }, flag: { flagged: true }, unflag: { flagged: false } }[action] || {};
+    const patch = { read: { seen: true }, unread: { seen: false }, flag: { flagged: true }, unflag: { flagged: false }, noreply: { reply_dismissed: true }, needreply: { reply_dismissed: false } }[action] || {};
     const kw = (arr) => (action === 'tag' ? [...new Set([...(arr || []), extra.tag])] : (arr || []).filter((k) => k !== extra.tag));
     for (const m of list.items) if (ids.includes(m.id)) { Object.assign(m, patch); if (action === 'tag' || action === 'untag') m.keywords = kw(m.keywords); }
     if ((action === 'tag' || action === 'untag') && current && ids.includes(current.id)) current.keywords = kw(current.keywords);
@@ -396,12 +398,25 @@ export async function doAction(ids, action, extra = {}) {
       loadList(false, true);
     }
     const labels = { archive: 'Archiviert', delete: 'In den Papierkorb gelegt', delete_forever: 'Endgültig gelöscht', spam: 'Als Spam verschoben', notspam: 'In den Posteingang verschoben', move: 'Verschoben', unsnooze: 'Wieder im Posteingang' };
-    if (action === 'snooze') toast(`Zurückgestellt bis ${formatWhen(extra.until)}${extra.no_reply ? ' (falls keine Antwort)' : ''}.`, 'success', 3000);
+    if (action === 'noreply') noReplyToast(ids, res.count);
+    else if (action === 'needreply') toast('Steht wieder unter „Wartet auf mich“.', 'success', 2500);
+    else if (action === 'snooze') toast(`Zurückgestellt bis ${formatWhen(extra.until)}${extra.no_reply ? ' (falls keine Antwort)' : ''}.`, 'success', 3000);
     else if (labels[action]) toast(`${labels[action]} (${res.count}).`, 'success', 2500);
   } catch (e) {
     errorToast(e);
     loadList(false, true);
   }
+}
+
+/** „Keine Antwort nötig“ mit Rückgängig – die Mail bleibt, wo sie ist. */
+function noReplyToast(ids, count) {
+  const note = actionToast([icon('check', 16),
+    h('span', null, count === 1 ? 'Keine Antwort nötig – nicht mehr unter „Wartet auf mich“.' : `${count} Mails: keine Antwort nötig – nicht mehr unter „Wartet auf mich“.`),
+    h('button', { class: 'btn btn-small', onclick: async () => {
+      note.close();
+      await doAction(ids, 'needreply');
+      if (state.route.view === 'waiting') loadList(false, true);
+    } }, 'Rückgängig')], { timeout: 6000 });
 }
 
 function isNarrow() { return window.matchMedia('(max-width: 760px)').matches; }
@@ -412,6 +427,7 @@ export function currentMessageAction(action, anchor = null) {
   if (action === 'print') return printMessage(current.id);
   if (action === 'tag') return tagMenu(anchor || ui.reader.querySelector('.tag-btn') || ui.reader.querySelector('.reader-toolbar') || ui.reader, [current.id], current.keywords || []);
   if (action === 'toggleFlag') return doAction([current.id], current.flagged ? 'unflag' : 'flag');
+  if (action === 'noreply' && current.reply_dismissed) return doAction([current.id], 'needreply');
   if (action === 'unread') {
     const p = doAction([current.id], 'unread');
     if (POPOUT) p.then(closeWindow); else location.hash = viewHref(null);
@@ -493,12 +509,16 @@ function renderReader() {
     POPOUT ? null : tb('external', 'In eigenem Fenster öffnen', () => openWindow('#/m/' + d.id, 'mmc-mail-' + d.id), 'hide-narrow'),
     d.snoozed_until ? tb('inbox', 'Zurückstellen aufheben', () => doAction([d.id], 'unsnooze'), 'snooze-btn')
       : h('button', { class: 'icon-btn snooze-btn', title: 'Zurückstellen (b)', 'aria-label': 'Zurückstellen', onclick: (e) => currentMessageAction('snooze', e.currentTarget) }, icon('clock')),
+    state.route.view === 'waiting' && !d.reply_dismissed ? tb('check', 'Keine Antwort nötig (x)', () => doAction([d.id], 'noreply')) : null,
     tb('star', d.flagged ? 'Markierung entfernen (s)' : 'Markieren (s)', () => doAction([d.id], d.flagged ? 'unflag' : 'flag'), d.flagged ? 'on star-btn' : 'star-btn'),
     h('button', { class: 'icon-btn tag-btn hide-xs', title: 'Schlagwort (t)', 'aria-label': 'Schlagwort', onclick: (e) => tagMenu(e.currentTarget, [d.id], d.keywords || []) }, icon('tag')),
     h('div', { class: 'spacer' }),
     h('button', { class: 'icon-btn', title: 'Weitere Aktionen', onclick: (e) => popupMenu(e.currentTarget, [
       { label: 'Als ungelesen markieren', icon: 'mail', onclick: () => currentMessageAction('unread') },
       { label: 'Verschieben …', icon: 'folderMove', onclick: () => moveDialog([d.id]) },
+      d.folder_role === 'inbox' && !d.answered ? (d.reply_dismissed
+        ? { label: 'Wieder unter „Wartet auf mich“ zeigen', icon: 'reply', onclick: () => doAction([d.id], 'needreply') }
+        : { label: 'Keine Antwort nötig', icon: 'check', onclick: () => doAction([d.id], 'noreply') }) : null,
       d.from.email ? { label: 'Immer so behandeln …', icon: 'filter', onclick: () => ruleFromMail(d) } : null,
       { label: 'Termin aus Mail anlegen …', icon: 'calendar', onclick: () => aiEvent(d, document.querySelector('.ai-box') || h('div')) },
       isJunk ? { label: 'Kein Spam', icon: 'inbox', onclick: () => doAction([d.id], 'notspam') } : { label: 'Als Spam verschieben', icon: 'alert', onclick: () => doAction([d.id], 'spam') },

@@ -18,7 +18,7 @@ final class WaitingViewTest extends TestCase
             sort_at TEXT, snoozed_until TEXT, subject TEXT DEFAULT '', from_email TEXT DEFAULT '', answered INTEGER DEFAULT 0,
             is_newsletter INTEGER DEFAULT 0, auto_submitted INTEGER DEFAULT 0, list_id TEXT DEFAULT '', from_name TEXT DEFAULT '',
             to_list TEXT DEFAULT '[]', snippet TEXT DEFAULT '', sent_at TEXT, received_at TEXT, seen INTEGER DEFAULT 0, flagged INTEGER DEFAULT 0,
-            has_attachments INTEGER DEFAULT 0, size INTEGER DEFAULT 0, resurfaced_at TEXT, keywords TEXT DEFAULT '')");
+            has_attachments INTEGER DEFAULT 0, size INTEGER DEFAULT 0, resurfaced_at TEXT, keywords TEXT DEFAULT '', reply_dismissed INTEGER DEFAULT 0)");
         $db->exec("INSERT INTO t_accounts VALUES (1, 1, '#000', 'Konto', 'ich@example.org', '[{\"name\":\"\",\"email\":\"info@example.org\"}]', 0)");
         $db->exec("INSERT INTO t_folders VALUES (1, 1, 'inbox', 'INBOX'), (2, 1, 'sent', 'Gesendet'), (3, 1, 'trash', 'Papierkorb')");
         $d = static fn (int $days) => gmdate('Y-m-d H:i:s', time() - $days * 86400);
@@ -52,5 +52,27 @@ final class WaitingViewTest extends TestCase
         self::assertSame([2, 14, 1, 13], array_column($items, 'id'));
         self::assertSame(4, $ms->countView('waiting'));
         self::assertSame(['ich@example.org', 'info@example.org'], MailService::ownAddresses());
+    }
+
+    public function testNoReplyNeededRemovesMailUntilANewMessageArrives(): void
+    {
+        $this->testOnlyUnansweredMailsFromPeopleOldestFirst();
+        $ms = new MailService();
+        // „Keine Antwort nötig“ für Bernd und Fritz – sie bleiben im Posteingang, aber nicht mehr in der Ansicht
+        self::assertSame(2, $ms->setReplyDismissed([2, 14], true));
+        self::assertSame([1, 13], array_column($ms->list('waiting', '', 50, 0)['items'], 'id'));
+        self::assertSame(2, $ms->countView('waiting'));
+        self::assertContains(2, array_column($ms->list('inbox', '', 50, 0)['items'], 'id'));
+        $bernd = array_values(array_filter($ms->list('inbox', '', 50, 0)['items'], static fn ($m) => $m['id'] === 2))[0];
+        self::assertTrue($bernd['reply_dismissed']);
+
+        // Schreibt Bernd im selben Verlauf erneut, wartet die neue Nachricht wieder auf eine Antwort
+        \App\Core\Database::get()->insert('messages', ['id' => 20, 'account_id' => 1, 'folder_id' => 1, 'thread_key' => 't2',
+            'sort_at' => gmdate('Y-m-d H:i:s', time() - 3600), 'from_email' => 'bernd@example.com']);
+        self::assertSame([1, 13, 20], array_column($ms->list('waiting', '', 50, 0)['items'], 'id'));
+
+        // Rückgängig
+        $ms->setReplyDismissed([14], false);
+        self::assertSame([14, 1, 13, 20], array_column($ms->list('waiting', '', 50, 0)['items'], 'id'));
     }
 }

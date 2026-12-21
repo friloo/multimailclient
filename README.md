@@ -9,7 +9,7 @@
 Ein Webmailer, der Ihnen gehört: mehrere Mailkonten in einer Oberfläche, Termine und Adressen auf dem iPhone,<br>
 eine KI Ihrer Wahl als Helfer an Ihrer Seite – installiert in fünf Minuten, ohne Kommandozeile.
 
-![Version 1.10](https://img.shields.io/badge/Version-1.10-2563eb)
+![Version 1.11](https://img.shields.io/badge/Version-1.11-2563eb)
 ![PHP 8.1+](https://img.shields.io/badge/PHP-8.1%2B-777bb4?logo=php&logoColor=white)
 ![MySQL / MariaDB](https://img.shields.io/badge/MySQL%20%2F%20MariaDB-%E2%9C%93-00758f?logo=mysql&logoColor=white)
 ![Apache](https://img.shields.io/badge/Apache-.htaccess-d22128?logo=apache&logoColor=white)
@@ -105,7 +105,7 @@ flowchart LR
 ### 📥 Lesen & Ordnen
 - Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar, in eigener Reihenfolge
 - Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Wartet auf mich*, *Zurückgestellt*, *Newsletter*, *Gesendet*
-- ⏳ **Wartet auf mich** – Mails von Menschen, auf die Sie noch nicht geantwortet haben
+- ⏳ **Wartet auf mich** – Mails von Menschen, auf die Sie noch nicht geantwortet haben; was keine Antwort braucht, mit einem Klick heraus
 - 🔎 **Volltextsuche** über alle Konten, nach **Relevanz** sortierbar, mit Filtern wie `von:` `hat:anhang` `älter_als:6m` – Suchen **speichern**
 - **Filterregeln** – auch aus einer Mail per **„Immer so behandeln …“**
 - **Schlagworte** mit Farben, direkt auf dem Mailserver
@@ -364,6 +364,7 @@ Die Anleitung ist nach Themen geordnet – ein Klick klappt einen Abschnitt auf.
 | <kbd>t</kbd> | Schlagwort vergeben | | <kbd>g</kbd> <kbd>k</kbd> / <kbd>g</kbd> <kbd>i</kbd> | Kalender / Posteingang |
 | <kbd>Strg</kbd>+<kbd>Enter</kbd> | Senden (im Editor) | | <kbd>?</kbd> | Alle Tastenkürzel anzeigen |
 | `#kürzel` + <kbd>Tab</kbd> | Textbaustein einfügen (im Editor) | | <kbd>Umschalt</kbd>+Klick | Mehrere auswählen |
+| <kbd>x</kbd> | Keine Antwort nötig (aus „Wartet auf mich“ nehmen) | | | |
 
 ### 📥 Lesen & Ordnen
 
@@ -416,6 +417,12 @@ Die Ansicht in der Seitenleiste zeigt Mails aus den letzten 30 Tagen, auf die no
 die älteste zuerst. Mitgezählt werden nur Mails von Menschen: keine Newsletter, Verteiler, automatischen Mails,
 „noreply“-Absender oder eigenen Adressen. Sobald Sie antworten (hier oder in einem anderen Programm) oder im Verlauf
 eine neuere Nachricht liegt, verschwindet die Mail aus der Liste. Die Zahl daneben zeigt, wie viele es sind.
+
+Braucht eine Mail keine Antwort, nehmen Sie sie mit **Keine Antwort nötig** heraus: Haken-Symbol im Lesebereich,
+Taste <kbd>x</kbd>, Massenaktion für mehrere markierte Mails oder *Weitere Aktionen* (⋯). Die Mail bleibt, wo sie ist –
+im Posteingang, ungelesen oder markiert, wie vorher. **Rückgängig** im Hinweis oder *Wieder unter „Wartet auf mich“
+zeigen* im Menü holt sie zurück. Schreibt der Absender im selben Verlauf erneut, steht die neue Nachricht wieder in
+der Liste.
 
 </details>
 
@@ -932,7 +939,7 @@ Unter *Einstellungen → KI-Schnittstelle* ein Zugangstoken erzeugen und die Rec
 | Recht | erlaubt |
 |---|---|
 | `read` | Konten, Ordner und Nachrichten lesen und durchsuchen; Kontakte, Textbausteine, Schlagworte und Termine lesen |
-| `organize` | markieren, verschieben, in den Papierkorb legen, Ordner anlegen, zurückstellen, Schlagworte vergeben |
+| `organize` | markieren, verschieben, in den Papierkorb legen, Ordner anlegen, zurückstellen, Schlagworte vergeben, aus „Wartet auf mich“ nehmen |
 | `draft` | Entwürfe anlegen – sie warten unter *KI-Freigaben* auf Ihre Freigabe. Schlägt die KI einen Versandzeitpunkt vor, sehen Sie ihn im Entwurf und planen mit einem Klick – automatisch geplant wird nichts. |
 | `unsubscribe` | Newsletter abbestellen |
 

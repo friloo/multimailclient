@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.11.0
+
+- „Wartet auf mich“: Neuer Knopf **Keine Antwort nötig** (Haken im Lesebereich, Taste x, Massenaktion oder Menü „Weitere Aktionen“). Die Mail bleibt im Posteingang, steht aber nicht mehr in der Liste – mit Rückgängig. Schreibt der Absender im selben Verlauf erneut, erscheint die neue Nachricht wieder.
+- KI-Schnittstelle (MCP): `mark_messages` kennt `reply_needed`, damit ein Assistent die Liste ebenfalls aufräumen kann.
+
 ## 1.10.0
 
 - KI Ihrer Wahl: Neben Claude lassen sich jetzt auch OpenAI (ChatGPT), Mistral AI, Google Gemini, OpenRouter, Ollama und jeder Dienst mit OpenAI-kompatibler Schnittstelle anbinden (Einstellungen → KI-Schnittstelle → KI im Postfach). Umformulieren, Zusammenfassen, Antwortvorschläge, Übersetzen, Termin aus Mail, Ordnervorschlag, Tagesüberblick und Morgen-Mail laufen über den gewählten Anbieter.

@@ -1,6 +1,11 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Keine Antwort nötig": "No reply needed",
+"Keine Antwort nötig (x)": "No reply needed (x)",
+"Wieder unter „Wartet auf mich“ zeigen": "Show under “Waiting on me” again",
+"Steht wieder unter „Wartet auf mich“.": "Back under “Waiting on me”.",
+"Keine Antwort nötig – nicht mehr unter „Wartet auf mich“.": "No reply needed – removed from “Waiting on me”.",
 "Für Zusammenfassungen und Antwortvorschläge muss zuerst eine KI eingerichtet werden (Claude, ChatGPT, Mistral, Gemini oder ein eigenes Modell). Jetzt in den Einstellungen einrichten?": "For summaries and reply suggestions an AI must be set up first (Claude, ChatGPT, Mistral, Gemini or your own model). Set it up in the settings now?",
 "Zum Umformulieren muss zuerst eine KI eingerichtet werden (Claude, ChatGPT, Mistral, Gemini oder ein eigenes Modell). Jetzt in den Einstellungen einrichten? (Der Entwurf bleibt gespeichert.)": "To rephrase, an AI must be set up first (Claude, ChatGPT, Mistral, Gemini or your own model). Set it up in the settings now? (The draft stays saved.)",
 "Name des Modells beim Dienst": "Model name at the service",
@@ -1393,6 +1398,10 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"{#1} Mails: keine Antwort nötig – nicht mehr unter „Wartet auf mich“.",
+"{#1} emails: no reply needed – removed from “Waiting on me”."
+],
 [
 "Datenschutz: Für die KI-Funktionen wird der jeweilige Text bzw. die geöffnete Mail an {1} übertragen – nur auf Knopfdruck, ohne Anhänge. Ohne Einrichtung findet keine Übertragung statt.",
 "Privacy: for the AI features the respective text or the open mail is sent to {1} – only when you click, without attachments. Without setup nothing is transmitted."

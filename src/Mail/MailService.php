@@ -187,7 +187,7 @@ final class MailService
                 // Nachricht eines Verlaufs (danach kam nichts mehr, auch keine eigene Antwort).
                 $own = self::ownAddresses();
                 $where = 'm.folder_id IN ' . $inList($ids($role('inbox')))
-                    . " AND m.answered = 0 AND m.is_newsletter = 0 AND m.auto_submitted = 0 AND COALESCE(m.list_id, '') = '' AND m.from_email <> ''"
+                    . " AND m.answered = 0 AND m.reply_dismissed = 0 AND m.is_newsletter = 0 AND m.auto_submitted = 0 AND COALESCE(m.list_id, '') = '' AND m.from_email <> ''"
                     . ' AND m.sort_at >= :wsince'
                     . ($own ? ' AND LOWER(m.from_email) NOT IN ' . $inList($own) : '')
                     . " AND LOWER(m.from_email) NOT LIKE 'no-reply%' AND LOWER(m.from_email) NOT LIKE 'noreply%' AND LOWER(m.from_email) NOT LIKE 'donotreply%'"
@@ -451,6 +451,7 @@ final class MailService
             'seen' => (bool) $r['seen'],
             'flagged' => (bool) $r['flagged'],
             'answered' => (bool) $r['answered'],
+            'reply_dismissed' => !empty($r['reply_dismissed']),
             'has_attachments' => (bool) $r['has_attachments'],
             'is_newsletter' => (bool) $r['is_newsletter'],
             'size' => (int) $r['size'],
@@ -588,6 +589,7 @@ final class MailService
             'seen' => (bool) $msg['seen'],
             'flagged' => (bool) $msg['flagged'],
             'answered' => (bool) $msg['answered'],
+            'reply_dismissed' => !empty($msg['reply_dismissed']),
             'text' => $p->text,
             'has_html' => $p->html !== null && trim($p->html) !== '',
             'has_remote_content' => $p->hasRemoteContent(),
@@ -622,6 +624,20 @@ final class MailService
         } else {
             $this->db->query('INSERT OR REPLACE INTO #__sender_prefs (email, allow_images, created_at) VALUES (:e, 1, :d)', ['e' => $email, 'd' => $this->db->now()]);
         }
+    }
+
+    /**
+     * „Keine Antwort nötig“: nimmt Mails aus „Wartet auf mich“, ohne sie zu verschieben. Nur lokal gespeichert.
+     * Kommt im selben Verlauf eine neue Nachricht, steht diese wieder in der Ansicht.
+     */
+    public function setReplyDismissed(array $ids, bool $on): int
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) {
+            return 0;
+        }
+        [$in, $params] = $this->db->in($ids, 'id');
+        return $this->db->query("UPDATE #__messages SET reply_dismissed = :v WHERE id IN {$in}", ['v' => $on ? 1 : 0] + $params)->rowCount();
     }
 
     /** Nachrichten nach Konto+Ordner gruppieren. */

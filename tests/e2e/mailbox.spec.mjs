@@ -44,3 +44,27 @@ test('„Wartet auf mich“ zeigt unbeantwortete Mails von Menschen, älteste zu
   // noreply-Absender wartet nicht auf eine Antwort
   await expect(page.locator('.msg-item', { hasText: 'Ihre Bestellung' })).toHaveCount(0);
 });
+
+test('„Keine Antwort nötig“ nimmt eine Mail aus „Wartet auf mich“ – mit Rückgängig', async ({ page }, testInfo) => {
+  await page.goto('/#/v/waiting');
+  const items = page.locator('.msg-item');
+  await expect(items).toHaveCount(3);
+  await items.filter({ hasText: 'Lieferung Dienstag' }).click();
+  await page.locator('.reader-toolbar button[title^="Keine Antwort nötig"]').click();
+  await expect(page.locator('.toast', { hasText: 'Keine Antwort nötig' })).toBeVisible();
+  await expect(items).toHaveCount(2);
+  await expect(page.locator('.msg-item', { hasText: 'Lieferung Dienstag' })).toHaveCount(0);
+  // bleibt im Posteingang
+  await page.goto('/#/v/inbox');
+  await expect(page.locator('.msg-item', { hasText: 'Lieferung Dienstag' })).toBeVisible();
+  await page.goto('/#/v/waiting');
+  await expect(items).toHaveCount(2);
+  // Rückgängig über das Menü der Mail
+  await page.goto('/#/v/inbox');
+  await page.locator('.msg-item', { hasText: 'Lieferung Dienstag' }).click();
+  await page.locator('.reader-toolbar button[title="Weitere Aktionen"]').click();
+  await page.locator('.popup-menu', { hasText: 'Wieder unter' }).getByText('Wieder unter „Wartet auf mich“ zeigen').click();
+  await expect(page.locator('.toast', { hasText: 'Steht wieder unter' })).toBeVisible();
+  await page.goto('/#/v/waiting');
+  await expect(items).toHaveCount(3);
+});

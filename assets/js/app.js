@@ -633,6 +633,7 @@ function onKey(e) {
     case 'b': if (r.messageId) { e.preventDefault(); currentMessageAction('snooze'); } break;
     case 'p': if (r.messageId) { e.preventDefault(); currentMessageAction('print'); } break;
     case 't': if (r.messageId) { e.preventDefault(); currentMessageAction('tag'); } break;
+    case 'x': if (r.messageId) { e.preventDefault(); currentMessageAction('noreply'); } break;
     case 'Escape': if (document.querySelector('.compose, .modal-backdrop')) break; if (POPOUT) closeWindow(); else if (r.messageId) { location.hash = viewHref(null); } break;
     case 'd': e.preventDefault(); toggleDensity(); break;
     case '?': e.preventDefault(); showShortcuts(); break;
@@ -646,7 +647,7 @@ function showShortcuts() {
     const groups = [
       ['Allgemein', [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['g k', 'Kalender'], ['g i', 'Posteingang'], ['d', 'Kompakte Ansicht umschalten'], ['?', 'Diese Hilfe']]],
       ['Liste und Lesen', [['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'], ['f', 'Weiterleiten'],
-        ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['b', 'Zurückstellen'], ['t', 'Schlagwort'], ['p', 'Drucken / PDF'], ['Esc', 'Nachricht schließen'],
+        ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['b', 'Zurückstellen'], ['x', 'Keine Antwort nötig'], ['t', 'Schlagwort'], ['p', 'Drucken / PDF'], ['Esc', 'Nachricht schließen'],
         ['Umschalt + Klick', 'Mehrere auswählen']]],
       ['Im Kalender', [['← / →', 'Zurück / weiter blättern'], ['h', 'Heute'], ['m / w / t / l', 'Monat / Woche / Tag / Liste']]],
       ['Beim Schreiben', [['Strg + Enter', 'Senden'], ['#kürzel + Tab', 'Textbaustein einfügen'], ['Esc', 'Schließen (Entwurf bleibt)']]],
