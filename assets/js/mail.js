@@ -1017,8 +1017,13 @@ function mailFrame(d, images = false) {
   const resize = () => {
     try {
       const doc = frame.contentDocument;
-      if (!doc?.documentElement) return;
-      frame.style.height = Math.max(120, doc.documentElement.scrollHeight + 4) + 'px';
+      if (!doc?.body) return;
+      // Höhe am Inhalt messen, nicht am Dokument: scrollHeight ist nie kleiner als das iframe
+      // selbst und wüchse bei Angaben wie 100 % immer weiter.
+      const box = doc.getElementById('mmc-mail');
+      const pad = parseFloat(doc.defaultView.getComputedStyle(doc.body).paddingBottom) || 0;
+      const hgt = box ? box.getBoundingClientRect().bottom + doc.defaultView.scrollY + pad : doc.documentElement.scrollHeight;
+      frame.style.height = Math.max(120, Math.ceil(hgt) + 2) + 'px';
     } catch { /* ignorieren */ }
   };
   frame.addEventListener('load', () => {
@@ -1026,7 +1031,7 @@ function mailFrame(d, images = false) {
     try {
       const doc = frame.contentDocument;
       doc.querySelectorAll('img').forEach((img) => img.addEventListener('load', resize));
-      if (window.ResizeObserver) new ResizeObserver(resize).observe(doc.body);
+      if (window.ResizeObserver) new ResizeObserver(resize).observe(doc.getElementById('mmc-mail') || doc.body);
       // mailto-Links im eigenen Editor öffnen
       doc.addEventListener('click', (e) => {
         const a = e.target.closest?.('a[href^="mailto:"]');

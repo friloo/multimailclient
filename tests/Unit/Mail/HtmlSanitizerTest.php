@@ -134,4 +134,14 @@ final class HtmlSanitizerTest extends TestCase
         $this->assertStringContainsString('width="120"', $ph);
         $this->assertStringNotContainsString('tracker.example', $ph);
     }
+
+    public function testViewportHeightsAreDropped(): void
+    {
+        // 100vh bezöge sich im iframe auf dessen eigene, mitwachsende Höhe
+        $css = (new HtmlSanitizer())->sanitizeCss('.wrap{min-height:100vh;height:50dvh;width:100vw;color:red} .x{max-height:none}');
+        $this->assertStringNotContainsString('vh', $css);
+        $this->assertStringContainsString('width: 100vw', $css);
+        $this->assertStringContainsString('color: red', $css);
+        $this->assertStringContainsString('max-height: none', $css);
+    }
 }

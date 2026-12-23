@@ -151,7 +151,10 @@ final class MailController
             . ($dark ? 'html{filter:invert(0.9) hue-rotate(180deg)}img,picture,video,[style*="background-image"]{filter:invert(1) hue-rotate(180deg)}' : '')
             . '</style>'
             . ($san['css'] !== '' ? '<style>' . $san['css'] . '</style>' : '')
-            . '</head><body>' . $san['html'] . '</body></html>';
+            // Newsletter setzen html/body gern auf height:100 % mit overflow:hidden – im iframe,
+            // das sich der Höhe des Inhalts anpasst, schnitte das alles unterhalb ab.
+            . '<style>html,body{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}#mmc-mail{display:flow-root}</style>'
+            . '</head><body><div id="mmc-mail">' . $san['html'] . '</div></body></html>';
 
         $imgSrc = "'self' data:" . ($allowRemote ? ' https: http:' : '');
         $csp = "default-src 'none'; img-src {$imgSrc}; style-src 'unsafe-inline'; font-src data:; media-src 'none'; "

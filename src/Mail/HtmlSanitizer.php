@@ -304,6 +304,11 @@ final class HtmlSanitizer
             if ($prop === 'position' && preg_match('/fixed|sticky/i', $val)) {
                 continue;
             }
+            // Höhen in Bildschirmeinheiten (100vh …) beziehen sich im iframe auf dessen eigene
+            // Höhe – die wächst mit dem Inhalt mit, und die Mail würde endlos länger.
+            if (str_contains($prop, 'height') && preg_match('/\d\s*(d|s|l)?(vh|vmin|vmax)\b/i', $val)) {
+                continue;
+            }
             $out[] = $prop . ': ' . $val;
         }
         return implode('; ', $out);

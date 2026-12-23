@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.11.2
+
+- HTML-Mails: Newsletter, die ihre Seite auf volle Fensterhöhe festlegen (`height:100%`, `overflow:hidden`, `100vh`), wurden nach wenigen Zeilen abgeschnitten – besonders auf dem Handy. Die Mail wird jetzt in voller Länge angezeigt, und die Höhe wächst nicht mehr schrittweise weiter.
+
 ## 1.11.1
 
 - Editor deutlich breiter: im angedockten Fenster bis zu 980 Pixel (kompakte Ansicht 900 statt 600).
