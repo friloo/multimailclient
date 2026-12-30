@@ -139,3 +139,24 @@ test('Nachfassen: Erinnerung als Entwurf an die ursprünglichen Empfänger', asy
   expect(d.to.map((a) => a.email)).toEqual(['frieda@kunde.example']);
   await api(page, 'POST', `/api/drafts/${d.id}/delete`);
 });
+
+test('Befehlspalette (Strg+K): Einstellungen anspringen und Mails finden', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.msg-item').first()).toBeVisible();
+  await page.keyboard.press('Control+k');
+  const pal = page.locator('.palette');
+  await expect(pal).toBeVisible();
+  await page.keyboard.type('sicherheit');
+  await expect(pal.locator('.palette-item.sel')).toContainText('Sicherheit');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#\/settings\/security/);
+  await expect(pal).toHaveCount(0);
+
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('Gartenbau');
+  const hit = pal.locator('.palette-item', { hasText: 'Angebot Gartenbau' });
+  await expect(hit).toBeVisible();
+  await hit.click();
+  await expect(page).toHaveURL(/#\/q\/Gartenbau\/\d+/);
+  await expect(page.locator('.reader-scroll')).toContainText('anbei das Angebot');
+});

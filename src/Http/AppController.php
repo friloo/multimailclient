@@ -98,6 +98,42 @@ final class AppController
         ] + self::countsData());
     }
 
+    /** Befehlspalette (Strg+K): passende Mails, Kontakte und Termine zu einem Suchbegriff. */
+    public function palette(Request $req): Response
+    {
+        Session::release();
+        $q = trim(mb_substr((string) ($req->query['q'] ?? ''), 0, 200));
+        if (mb_strlen($q) < 2) {
+            return Response::json(['mails' => [], 'contacts' => [], 'events' => []]);
+        }
+        $db = Database::get();
+        $like = '%' . addcslashes($q, '%_\\') . '%';
+        $mails = [];
+        try {
+            foreach ((new MailService())->list('all', $q, 6)['items'] as $m) {
+                $mails[] = ['id' => $m['id'], 'subject' => $m['subject'], 'from' => $m['from_name'] !== '' ? $m['from_name'] : $m['from_email'], 'date' => $m['date']];
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Befehlspalette, Mailsuche: ' . $e->getMessage());
+        }
+        $contacts = $db->all(
+            'SELECT id, email, name FROM #__contacts WHERE hidden = 0 AND (email LIKE :a OR name LIKE :b) ORDER BY sent_count DESC, received_count DESC LIMIT 5',
+            ['a' => $like, 'b' => $like]
+        );
+        $events = array_map(static fn ($e) => [
+            'id' => (int) $e['id'], 'summary' => $e['summary'], 'location' => $e['location'],
+            'start' => MailService::iso($e['start_at']), 'all_day' => (bool) $e['all_day'],
+        ], $db->all(
+            'SELECT id, summary, location, start_at, all_day FROM #__events WHERE hidden = 0 AND (summary LIKE :a OR location LIKE :b) AND start_at >= :from ORDER BY start_at ASC LIMIT 5',
+            ['a' => $like, 'b' => $like, 'from' => gmdate('Y-m-d H:i:s', time() - 30 * 86400)]
+        ));
+        return Response::json([
+            'mails' => $mails,
+            'contacts' => array_map(static fn ($c) => ['id' => (int) $c['id'], 'email' => $c['email'], 'name' => $c['name']], $contacts),
+            'events' => $events,
+        ]);
+    }
+
     public function counts(Request $req): Response
     {
         return Response::json(self::countsData());

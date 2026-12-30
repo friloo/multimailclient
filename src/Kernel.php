@@ -147,6 +147,7 @@ final class Kernel
         $r->get('/sw.js', [$app, 'serviceWorker'], $stateless);
         $r->get('/api/bootstrap', [$app, 'bootstrap']);
         $r->get('/api/counts', [$app, 'counts']);
+        $r->get('/api/palette', [$app, 'palette']);
         $r->get('/api/stamp', [$app, 'stamp']);
         $r->post('/api/sync', [$mail, 'sync']);
 

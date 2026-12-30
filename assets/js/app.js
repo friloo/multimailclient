@@ -10,6 +10,7 @@ import { renderCleanup, load as reloadCleanup } from './cleanup.js';
 import { checkNewMail, notifyEnabled, showReminders, setBadge, pushSupported, enablePush, deviceLabel, needsHomeScreen } from './notify.js';
 import { initOffline, clearOfflineData, outbox, flushOutbox, dropFromOutbox } from './offline.js';
 import { POPOUT, onBroadcast, closeWindow } from './popout.js';
+import { openPalette } from './palette.js';
 
 export const state = {
   user: null,
@@ -638,6 +639,12 @@ function startSyncLoop() {
 // ---------------------------------------------------------------- Tastenkürzel
 let gPrefix = 0;
 function onKey(e) {
+  // Strg+K / ⌘K: Befehlspalette – auch aus Eingabefeldern heraus, nur nicht beim Schreiben einer Mail
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k' && !e.target.closest?.('.compose')) {
+    e.preventDefault();
+    openPalette({ shortcuts: showShortcuts, logout });
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.body.classList.contains('lb-open')) return;
   const targetEl = e.target;
@@ -677,7 +684,7 @@ function showShortcuts() {
   // modal ist oben schon importiert – kein zweiter, dynamischer Import nötig
   Promise.resolve().then(() => {
     const groups = [
-      ['Allgemein', [['c', 'Neue E-Mail'], ['/', 'Suchen'], ['g k', 'Kalender'], ['g i', 'Posteingang'], ['d', 'Kompakte Ansicht umschalten'], ['?', 'Diese Hilfe']]],
+      ['Allgemein', [['Strg + K', 'Befehlspalette: springen, suchen, Befehle'], ['c', 'Neue E-Mail'], ['/', 'Suchen'], ['g k', 'Kalender'], ['g i', 'Posteingang'], ['d', 'Kompakte Ansicht umschalten'], ['?', 'Diese Hilfe']]],
       ['Liste und Lesen', [['j / k', 'Nächste / vorherige Nachricht'], ['r', 'Antworten'], ['a', 'Allen antworten'], ['f', 'Weiterleiten'],
         ['e', 'Archivieren'], ['# / Entf', 'Löschen'], ['s', 'Markieren'], ['u', 'Als ungelesen markieren'], ['b', 'Zurückstellen'], ['x', 'Keine Antwort nötig'], ['t', 'Schlagwort'], ['p', 'Drucken / PDF'], ['Esc', 'Nachricht schließen'],
         ['Umschalt + Klick', 'Mehrere auswählen']]],
