@@ -1493,6 +1493,28 @@ export async function openRuleEditor(r, onSaved) {
   const tagSel = h('select', null, h('option', { value: '' }, 'kein Schlagwort'),
     state.tags.map((tagItem) => h('option', { value: tagItem.keyword, selected: tagItem.keyword === a.tag }, tagItem.label)));
   const forward = h('input', { type: 'email', value: a.forward || '', placeholder: 'name@example.org', maxlength: 254 });
+  const body = () => ({
+    name: name.value.trim(),
+    account_id: account.value || null,
+    match_all: matchAll.value === '1',
+    enabled: v.enabled !== false,
+    conditions: [...condBox.children].map((row) => Object.fromEntries([...row.querySelectorAll('[data-k]')].map((x) => [x.dataset.k, x.value.trim()]))),
+    actions: { move: moveSel.value || null, mark_read: markRead.checked, flag: flag.checked, tag: tagSel.value || null, forward: forward.value.trim() || null },
+  });
+  const previewBox = h('div', { class: 'rule-preview', 'aria-live': 'polite' });
+  const preview = async () => {
+    mount(previewBox, h('div', { class: 'spinner tiny' }));
+    try {
+      const res = await post('/api/rules/preview', body());
+      mount(previewBox,
+        h('p', null, h('b', null, res.matched === 0 ? 'Keine Treffer' : res.matched === 1 ? '1 Treffer' : `${res.matched} Treffer`),
+          ` unter den letzten ${res.checked} Mails im Posteingang` + (res.matched > res.items.length ? ` – die neuesten ${res.items.length}:` : res.matched ? ':' : '.')),
+        res.items.length ? h('ul', { class: 'rule-preview-list' }, res.items.map((m) => h('li', null,
+          h('span', { class: 'rp-from' }, m.from_name || m.from_email), h('span', { class: 'rp-subj' }, m.subject || t('(kein Betreff)')),
+          h('span', { class: 'rp-date muted' }, formatFullDate(m.date))))) : null,
+        h('p', { class: 'hint' }, 'Ein Testlauf ändert nichts. Gespeicherte Regeln gelten für neu eingehende Mails; vorhandene erfasst „Auf Posteingänge anwenden“ in der Regelliste.'));
+    } catch (e) { mount(previewBox, h('p', { class: 'error-text' }, e.message)); }
+  };
 
   modal(v.id ? 'Regel bearbeiten' : 'Neue Regel', h('div', { class: 'rule-editor' },
     field('Name', name),
@@ -1505,21 +1527,15 @@ export async function openRuleEditor(r, onSaved) {
       check('Markieren (Stern)', flag),
       state.tags.length ? h('label', { class: 'inline-field' }, 'Schlagwort setzen:', tagSel) : null,
       h('label', { class: 'inline-field' }, 'Weiterleiten an:', forward),
-      h('small', { class: 'hint' }, 'Weitergeleitet wird erst, nachdem Sie die Adresse in der Regelliste einmalig mit Ihrem Passwort freigegeben haben.'))), {
+      h('small', { class: 'hint' }, 'Weitergeleitet wird erst, nachdem Sie die Adresse in der Regelliste einmalig mit Ihrem Passwort freigegeben haben.')),
+    previewBox), {
     wide: true,
     actions: [
+      { label: 'Testlauf', onclick: () => { preview(); return false; } },
       { label: 'Abbrechen' },
       { label: 'Speichern', primary: true, onclick: async () => {
-        const body = {
-          name: name.value.trim(),
-          account_id: account.value || null,
-          match_all: matchAll.value === '1',
-          enabled: v.enabled !== false,
-          conditions: [...condBox.children].map((row) => Object.fromEntries([...row.querySelectorAll('[data-k]')].map((x) => [x.dataset.k, x.value.trim()]))),
-          actions: { move: moveSel.value || null, mark_read: markRead.checked, flag: flag.checked, tag: tagSel.value || null, forward: forward.value.trim() || null },
-        };
         try {
-          await post(v.id ? '/api/rules/' + v.id : '/api/rules', body);
+          await post(v.id ? '/api/rules/' + v.id : '/api/rules', body());
           toast('Regel gespeichert.', 'success');
           onSaved?.();
           return true;

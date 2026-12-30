@@ -296,6 +296,7 @@ final class Kernel
         $r->post('/api/rules', [$settings, 'saveRule']);
         $r->post('/api/rules/order', [$settings, 'orderRules']);
         $r->post('/api/rules/apply', [$settings, 'applyRules']);
+        $r->post('/api/rules/preview', [$settings, 'previewRule']);
         $r->post('/api/rules/{id:\d+}', [$settings, 'saveRule']);
         $r->post('/api/rules/{id:\d+}/delete', [$settings, 'deleteRule']);
         $r->post('/api/rules/{id:\d+}/approve-forward', [$settings, 'approveForward']);

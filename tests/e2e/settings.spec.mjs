@@ -22,3 +22,21 @@ test('alle Einstellungsseiten öffnen sich ohne Fehler', async ({ page }) => {
     await expect(page.locator('.card, .settings h2, .settings-content').first()).toBeVisible();
   }
 });
+
+test('Regel-Testlauf zeigt Treffer im Posteingang, ohne etwas zu ändern', async ({ page }, testInfo) => {
+  test.skip(/iphone|android/.test(testInfo.project.name), 'Regel-Editor – einmal auf dem Desktop genügt');
+  await page.goto('/#/settings/rules');
+  await page.getByRole('button', { name: 'Regel hinzufügen' }).click();
+  await page.locator('.cond-row input[data-k=value]').fill('kunde.example');
+  await page.getByRole('button', { name: 'Testlauf' }).click();
+  const box = page.locator('.rule-preview');
+  await expect(box).toContainText('1 Treffer');
+  await expect(box.locator('li')).toHaveCount(1);
+  await expect(box).toContainText('Angebot Gartenbau');
+  // Keine Bedingung → verständlicher Fehler
+  await page.locator('.cond-row input[data-k=value]').fill('');
+  await page.getByRole('button', { name: 'Testlauf' }).click();
+  await expect(box).toContainText('mindestens eine Bedingung');
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  expect((await (await page.request.get('/api/rules')).json()).items.filter((r) => r.name.includes('kunde.example'))).toHaveLength(0);
+});

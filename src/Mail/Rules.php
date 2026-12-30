@@ -473,11 +473,54 @@ final class Rules
         $out = [];
         foreach (array_chunk($ids, 500) as $chunk) {
             [$in, $params] = $db->in($chunk, 'id');
-            foreach ($db->all("SELECT id, account_id, folder_id, subject, from_name, from_email, to_list, cc_list, list_id, seen, flagged, keywords, has_attachments, size FROM #__messages WHERE id IN {$in}", $params) as $r) {
+            foreach ($db->all("SELECT id, account_id, folder_id, subject, from_name, from_email, to_list, cc_list, list_id, seen, flagged, keywords, has_attachments, size, sort_at FROM #__messages WHERE id IN {$in}", $params) as $r) {
                 $out[] = $r;
             }
         }
         return $out;
+    }
+
+    /**
+     * Testlauf: Welche vorhandenen Mails im Posteingang würde die (noch nicht gespeicherte) Regel treffen?
+     * Ändert nichts. Aktionen sind für den Test egal – geprüft werden nur die Bedingungen.
+     * @return array{checked: int, matched: int, items: list<array>}
+     */
+    public static function preview(array $in, int $limit = 2000, int $sample = 25): array
+    {
+        $a = is_array($in['actions'] ?? null) ? $in['actions'] : [];
+        $in['actions'] = ['mark_read' => true, 'move' => $a['move'] ?? null];
+        try {
+            $v = self::validate($in);
+        } catch (\InvalidArgumentException $e) {
+            // Ein ungültiges Ziel stört den Test nicht – nur die Bedingungen zählen
+            $in['actions'] = ['mark_read' => true];
+            $v = self::validate($in);
+        }
+        $rule = ['account_id' => $v['account_id'], 'match_all' => (bool) $v['match_all'], 'conditions' => json_decode($v['conditions'], true)];
+        $db = Database::get();
+        $sql = "SELECT m.id FROM #__messages m JOIN #__folders f ON f.id = m.folder_id WHERE f.role = 'inbox'";
+        $params = [];
+        if ($v['account_id'] !== null) {
+            $sql .= ' AND m.account_id = :a';
+            $params['a'] = $v['account_id'];
+        }
+        $sql .= ' ORDER BY m.sort_at DESC LIMIT ' . max(1, $limit);
+        $ids = array_map('intval', array_column($db->all($sql, $params), 'id'));
+        $hits = [];
+        foreach (self::loadMessages($ids) as $m) {
+            if (self::matches($rule, $m)) {
+                $hits[] = $m;
+            }
+        }
+        usort($hits, static fn ($x, $y) => strcmp((string) $y['sort_at'], (string) $x['sort_at']));
+        return [
+            'checked' => count($ids),
+            'matched' => count($hits),
+            'items' => array_map(static fn ($m) => [
+                'id' => (int) $m['id'], 'subject' => (string) $m['subject'], 'from_name' => (string) $m['from_name'], 'from_email' => (string) $m['from_email'],
+                'date' => gmdate('c', (int) strtotime($m['sort_at'] . ' UTC')),
+            ], array_slice($hits, 0, $sample)),
+        ];
     }
 
     /** Einmalig auf den vorhandenen Posteingang anwenden (neueste zuerst, begrenzt). */

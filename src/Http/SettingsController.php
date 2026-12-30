@@ -141,6 +141,13 @@ final class SettingsController
     }
 
     /** Regeln einmalig auf die vorhandenen Posteingänge anwenden. */
+    /** Testlauf einer Regel gegen den vorhandenen Posteingang – ändert nichts. */
+    public function previewRule(Request $req): Response
+    {
+        Session::release();
+        return Response::json(['ok' => true] + Rules::preview($req->all()));
+    }
+
     public function applyRules(Request $req): Response
     {
         Session::release();
