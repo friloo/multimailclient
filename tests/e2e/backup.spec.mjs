@@ -75,6 +75,8 @@ test('Sicherung: Buchungsseiten, Zertifikate und S/MIME-Schlüssel wiederherstel
     const st = await api(page, 'GET', '/api/smime');
     expect(st.accounts.find((a) => a.account_id === account.id).identity).toBeTruthy();
   } finally {
+    // Zurück in die App – auf der öffentlichen Buchungsseite fehlt der CSRF-Schlüssel fürs Aufräumen
+    await page.goto('/').catch(() => {});
     if (pageId) await api(page, 'POST', `/api/booking/pages/${pageId}/delete`).catch(() => {});
     await api(page, 'POST', `/api/smime/${account.id}/delete`).catch(() => {});
     const st = await api(page, 'GET', '/api/smime').catch(() => ({ certs: [] }));

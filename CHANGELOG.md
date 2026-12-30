@@ -2,6 +2,16 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.13.0
+
+- **PGP verschlüsseln:** Öffentliche PGP-Schlüssel der Kontakte unter *Einstellungen → Sicherheit* einfügen oder im Web Key Directory der Domain suchen lassen (Proton, Posteo, mailbox.org …). Im Editor schaltet der Schlüssel-Knopf die Verschlüsselung ein; die Mail geht als PGP/MIME hinaus. RSA und Curve25519, gerechnet in PHP – ohne GnuPG auf dem Server. Schlüssel aus eingehenden Mails werden nicht automatisch übernommen.
+- **Wartet auf andere:** neue Ansicht mit Ihren eigenen Mails der letzten 30 Tage, auf die seit einem Tag keine Antwort kam (neue Unterhaltungen, Antworten mit einer Frage, „Erinnern, falls keine Antwort kommt“). *Keine Antwort erwartet* (Taste <kbd>x</kbd>) nimmt eine Mail heraus.
+- **Regeln mit Testlauf:** Der Regel-Editor zeigt vor dem Speichern, welche Mails im Posteingang die Regel treffen würde.
+- **Terminbuchung für Gäste:** Nach der Buchung bekommen Gäste einen eigenen Link zum Absagen, Verschieben (bis zu dreimal) und als `.ics`-Datei; die Zeiten stehen auch in ihrer Ortszeit. Die Seite gibt es auf Englisch (oder nach Browser-Sprache).
+- **Terminbuchung, neue Einstellungen je Seite:** Puffer zwischen Terminen, Mindestvorlauf, höchstens so viele Buchungen pro Tag, Sprache.
+- **Systemzustand meldet Probleme:** Auf Wunsch kommt eine Push-Meldung, sobald ein Problem eine Viertelstunde besteht (einmal je Problem); die Morgen-Mail nennt alles, was nicht grün ist.
+- **Sicherung:** enthält jetzt Buchungsseiten (der Link bleibt gleich), Zertifikate und PGP-Schlüssel der Kontakte und – mit eigenem Sicherungspasswort – die eigenen S/MIME-Schlüssel.
+
 ## 1.12.1
 
 - **Sicherheit (S/MIME):** Zertifikate anderer wurden in 1.12.0 aus jeder unverändert signierten Mail übernommen – auch aus einer Mail mit gefälschtem Absender und selbst ausgestelltem Zertifikat. So hätte jemand das gespeicherte Zertifikat eines Kontakts austauschen und an ihn verschlüsselte Mails lesen können. Jetzt gilt:

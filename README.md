@@ -104,10 +104,11 @@ flowchart LR
 
 ### 📥 Lesen & Ordnen
 - Beliebig viele **IMAP/SMTP-Konten**, farblich unterscheidbar, in eigener Reihenfolge
-- Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Wartet auf mich*, *Zurückgestellt*, *Newsletter*, *Gesendet*
+- Gemeinsame Ansichten: *Alle Posteingänge*, *Ungelesen*, *Markiert*, *Wartet auf mich*, *Wartet auf andere*, *Zurückgestellt*, *Newsletter*, *Gesendet*
 - ⏳ **Wartet auf mich** – Mails von Menschen, auf die Sie noch nicht geantwortet haben; was keine Antwort braucht, mit einem Klick heraus
+- 📤 **Wartet auf andere** – Ihre eigenen Mails, auf die seit einem Tag keine Antwort kam
 - 🔎 **Volltextsuche** über alle Konten, nach **Relevanz** sortierbar, mit Filtern wie `von:` `hat:anhang` `älter_als:6m` – Suchen **speichern**
-- **Filterregeln** – auch aus einer Mail per **„Immer so behandeln …“**
+- **Filterregeln** mit **Testlauf** – auch aus einer Mail per **„Immer so behandeln …“**
 - **Schlagworte** mit Farben, direkt auf dem Mailserver
 - **Zurückstellen**, **Verlauf** der ganzen Unterhaltung, **Mehrfachauswahl** über alle Treffer
 - 🧹 **Postfach aufräumen** – größte Absender und Nachrichten auf einen Blick
@@ -135,6 +136,7 @@ flowchart LR
 - 📴 **Offline schreiben** – der *Ausgang* sendet, sobald wieder Netz da ist
 - ✨ **Umformulieren mit KI** – freundlicher, kürzer, förmlicher, übersetzt
 - 🔏 **S/MIME signieren und verschlüsseln** – Zertifikate der Empfänger werden aus signierten Mails übernommen
+- 🔑 **PGP verschlüsseln** (PGP/MIME) – Schlüssel der Empfänger von Hand oder aus dem Web Key Directory
 
 </td>
 </tr>
@@ -428,6 +430,11 @@ im Posteingang, ungelesen oder markiert, wie vorher. **Rückgängig** im Hinweis
 zeigen* im Menü holt sie zurück. Schreibt der Absender im selben Verlauf erneut, steht die neue Nachricht wieder in
 der Liste.
 
+**Wartet auf andere** ist das Gegenstück: Ihre eigenen Mails aus den letzten 30 Tagen, auf die seit mindestens einem
+Tag niemand geantwortet hat – die älteste zuerst. Dazu zählen neue Unterhaltungen, Antworten, in denen Sie eine Frage
+gestellt haben, und Mails mit *Erinnern, falls keine Antwort kommt*. Sobald im Verlauf eine neuere Nachricht liegt,
+verschwindet die Mail. **Keine Antwort erwartet** (Taste <kbd>x</kbd>) nimmt sie von Hand heraus.
+
 </details>
 
 <details>
@@ -516,6 +523,21 @@ im Editor schalten Schild und Schloss **Signieren** und **Verschlüsseln** je Ma
 - Der private Schlüssel wird ohne das Datei-Passwort, aber mit dem Schlüssel der Installation verschlüsselt gespeichert –
   wie die Zugangsdaten der Konten. Wer Server und Konfiguration in der Hand hat, könnte damit signieren: Laden Sie das
   Zertifikat nur hoch, wenn Sie Ihrem Webspace vertrauen.
+
+**Mit PGP verschlüsseln:** Unter *Einstellungen → Sicherheit → PGP* fügen Sie die öffentlichen Schlüssel Ihrer Kontakte
+ein (als Text oder `.asc`-Datei) oder lassen sie im **Web Key Directory** der Domain suchen – das bieten etwa Proton,
+Posteo und mailbox.org. Im Editor schaltet dann der Schlüssel-Knopf die Verschlüsselung ein; die Mail geht als
+PGP/MIME hinaus, lesbar mit Thunderbird, Proton, Mailvelope oder GnuPG. Fehlt ein Schlüssel, sagt der Editor, für wen,
+und bietet die Suche an.
+
+- Unterstützt werden RSA- und Curve25519-Schlüssel (v4) – also das, was GnuPG, Thunderbird und Proton erzeugen.
+  Gerechnet wird in PHP selbst, GnuPG muss auf dem Webspace nicht installiert sein.
+- Schlüssel aus eingehenden Mails werden bewusst **nicht** automatisch übernommen: Ein gefälschter Absender könnte
+  sonst seinen eigenen Schlüssel unterschieben. Vergleichen Sie den angezeigten Fingerabdruck einmal mit der Person.
+- Liegt auch Ihr eigener öffentlicher Schlüssel dort, wird die Kopie in *Gesendet* zusätzlich an Sie verschlüsselt –
+  lesbar in Ihrem PGP-Programm, hier nicht.
+- Private PGP-Schlüssel gehören nicht auf den Server. Signieren und Entschlüsseln mit PGP gibt es deshalb nicht;
+  dafür bleibt S/MIME.
 
 </details>
 
@@ -661,6 +683,11 @@ in einer Mail, der Signatur oder auf Ihrer Website.
 - *Sofort bestätigen* lässt sich je Seite einschalten – dann geht die Einladung ohne Prüfung hinaus.
 - Schutz gegen Missbrauch: unsichtbares Fangfeld gegen Formular-Roboter, höchstens drei unbestätigte Anfragen je Stunde und Absender,
   höchstens 30 offene Anfragen. *Neuer Link* macht den alten ungültig.
+- Je Seite einstellbar: **Puffer** zwischen Terminen, **Mindestvorlauf** (z. B. nicht kurzfristiger als 4 Stunden),
+  **höchstens so viele Buchungen pro Tag** und die **Sprache** der Seite (Deutsch, Englisch oder nach dem Browser des Gastes).
+- Gäste bekommen nach der Buchung einen **eigenen Link**: Dort sehen sie den Stand, laden den Termin als `.ics` in ihren
+  Kalender, **verschieben** ihn (höchstens dreimal) oder **sagen ab**. Sie werden darüber benachrichtigt. Die Zeiten
+  stehen zusätzlich in der Ortszeit des Gastes, wenn sie abweicht.
 
 </details>
 
@@ -757,6 +784,8 @@ Beispiel: *Absender endet auf `@druckerei.de`* → *nach „Rechnungen“ versch
 
 - Regeln greifen bei **neu eingehenden** Mails im Posteingang, sobald sie abgerufen werden – auch per Cronjob, also
   ohne geöffneten Browser. Beim allerersten Abruf eines Kontos bleiben vorhandene Mails unangetastet.
+- **Testlauf** im Regel-Editor zeigt vor dem Speichern, welche Mails im Posteingang die Regel treffen würde – ohne
+  etwas zu ändern.
 - **Jetzt auf Posteingänge anwenden** sortiert einmalig den Bestand (die neuesten 2000 Mails).
 - Mehrere Regeln laufen von oben nach unten: Markierungen aller passenden Regeln werden gesetzt, verschoben wird nach
   der ersten passenden Regel mit Ziel. Jede Regel zeigt, wie oft sie gegriffen hat.
@@ -850,10 +879,15 @@ beide Varianten eingeschaltet, warnt die Seite – Absender bekämen sonst zwei 
 <summary><b>🗄️ Sicherung</b></summary>
 
 *Einstellungen → Sicherung* (nur für Administratoren) lädt die Einrichtung als JSON-Datei herunter: Einstellungen,
-Konten (ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen – inklusive der neueren
+Konten (ohne Passwörter), Signaturen, Regeln, Textbausteine, Buchungsseiten (der Link bleibt gleich), Zertifikate und
+PGP-Schlüssel Ihrer Kontakte und von Hand gepflegte Adressen – inklusive der neueren
 Einstellungen wie Volltextsuche, Kalender-Erinnerungen und Push per E-Mail. Passwörter, API-Schlüssel,
 KI-Zugänge und Mails sind **nicht** enthalten. Auf einem neuen Server eingelesen, kommen Konten ausgeschaltet an –
 Passwort eintragen, *Konto aktiv* einschalten, fertig. Vorhandenes wird nie überschrieben.
+
+Eigene **S/MIME-Schlüssel** kommen nur mit, wenn Sie *Eigene S/MIME-Schlüssel einschließen* wählen und ein
+Sicherungspasswort (mindestens 10 Zeichen) vergeben; sie liegen dann passwortgeschützt (PKCS#12) in der Datei. Beim
+Einlesen wird nach diesem Passwort gefragt.
 
 </details>
 
@@ -1035,7 +1069,8 @@ Dazu:
 - 📋 **Protokoll** aller Änderungen – auch der Zugriffe der KI.
 - 🩺 **Systemzustand** (*Einstellungen → Systemzustand*, nur Admins): letzter Webcron-Lauf, Fehler beim Abruf, volle Postfächer,
   überfällige geplante Mails, PHP-Grenzen, ausstehende Datenbank-Aktualisierungen, freier Platz, Fehler im Protokoll
-  und ablaufende S/MIME-Zertifikate.
+  und ablaufende S/MIME-Zertifikate. Auf Wunsch meldet er neue Probleme per Push, sobald sie eine Viertelstunde
+  bestehen, und die Morgen-Mail nennt alles, was nicht grün ist.
 
 Ein Testsatz mit über 25 Angriffsmustern (XSS, mXSS, CSS-Tricks, SVG, Tracking) prüft den HTML-Filter bei jeder Änderung.
 

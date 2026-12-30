@@ -46,7 +46,7 @@ test('PGP: Schlüssel hinzufügen, verschlüsselt senden – nur GnuPG mit dem p
     const { draft } = await api(page, 'POST', '/api/drafts', { account_id: account.id });
     await api(page, 'POST', `/api/drafts/${draft.id}/send`, { draft: {
       account_id: account.id, to: [{ name: 'Pia', email: 'pia.pgp@kunde.example' }], cc: [], bcc: [], subject,
-      body_html: '<p>Geheimer PGP-Inhalt 0815</p>', pgp_encrypt: true,
+      body_html: '<p>Geheimer PGP-Inhalt 0815</p>', pgp_encrypt: true, smime_sign: false, smime_encrypt: false,
     } });
     let found = null;
     await expect.poll(async () => {
@@ -67,7 +67,7 @@ test('PGP: Schlüssel hinzufügen, verschlüsselt senden – nur GnuPG mit dem p
     // Ohne Schlüssel wird abgelehnt – nichts geht unverschlüsselt hinaus
     const { draft: d2 } = await api(page, 'POST', '/api/drafts', { account_id: account.id });
     const err = await api(page, 'POST', `/api/drafts/${d2.id}/send`, { draft: {
-      account_id: account.id, to: [{ name: '', email: 'ohne.schluessel@kunde.example' }], cc: [], bcc: [], subject: 'geht nicht', body_html: '<p>x</p>', pgp_encrypt: true,
+      account_id: account.id, to: [{ name: '', email: 'ohne.schluessel@kunde.example' }], cc: [], bcc: [], subject: 'geht nicht', body_html: '<p>x</p>', pgp_encrypt: true, smime_sign: false,
     } }).then(() => null, (e) => e);
     expect(String(err?.message || err)).toContain('ohne.schluessel@kunde.example');
     await api(page, 'POST', `/api/drafts/${d2.id}/delete`);

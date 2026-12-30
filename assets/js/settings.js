@@ -1562,7 +1562,7 @@ export async function openRuleEditor(r, onSaved) {
       const res = await post('/api/rules/preview', body());
       mount(previewBox,
         h('p', null, h('b', null, res.matched === 0 ? 'Keine Treffer' : res.matched === 1 ? '1 Treffer' : `${res.matched} Treffer`),
-          ` unter den letzten ${res.checked} Mails im Posteingang` + (res.matched > res.items.length ? ` – die neuesten ${res.items.length}:` : res.matched ? ':' : '.')),
+          ` unter den letzten ${res.checked} Mails im Posteingang`, res.matched > res.items.length ? ` – die neuesten ${res.items.length}:` : res.matched ? ':' : '.'),
         res.items.length ? h('ul', { class: 'rule-preview-list' }, res.items.map((m) => h('li', null,
           h('span', { class: 'rp-from' }, m.from_name || m.from_email), h('span', { class: 'rp-subj' }, m.subject || t('(kein Betreff)')),
           h('span', { class: 'rp-date muted' }, formatFullDate(m.date))))) : null,
@@ -2004,7 +2004,8 @@ async function backupTab(el) {
       mount(result, h('div', { class: 'banner banner-ok' }, icon('check', 18), h('div', null,
         h('strong', null, 'Sicherung eingelesen.'),
         h('div', { class: 'small' }, `${r.accounts} Konto/Konten neu angelegt (${r.accounts_skipped} bereits vorhanden), ${r.signatures} Signaturen, ${r.rules} Regeln (${r.rules_skipped} übersprungen), ${r.snippets} Textbausteine, ${r.contacts} Adressen.`),
-        h('div', { class: 'small' }, `${r.booking_pages ?? 0} Buchungsseiten, ${r.smime_certs ?? 0} Zertifikate von Kontakten, ${r.smime_identities ?? 0} eigene S/MIME-Schlüssel` + (r.smime_identities_skipped ? ` (${r.smime_identities_skipped} ausgelassen)` : '') + `, ${r.pgp_keys ?? 0} PGP-Schlüssel.`),
+        h('div', { class: 'small' }, `${r.booking_pages ?? 0} Buchungsseiten, ${r.smime_certs ?? 0} Zertifikate von Kontakten, ${r.smime_identities ?? 0} eigene S/MIME-Schlüssel`,
+          r.smime_identities_skipped ? ` (${r.smime_identities_skipped} ausgelassen)` : null, `, ${r.pgp_keys ?? 0} PGP-Schlüssel.`),
         r.accounts ? h('div', { class: 'small' }, 'Neue Konten sind noch ausgeschaltet: Bitte unter „Konten“ jeweils das Passwort eintragen und „Konto aktiv“ einschalten.') : null)));
     } catch (e) { errorToast(e); }
   });

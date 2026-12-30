@@ -1,6 +1,50 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Sicherungspasswort": "Backup password",
+"Wartet auf andere": "Waiting on others",
+"Sie warten auf keine Antwort.": "You're not waiting for any reply.",
+"Hier stehen Ihre Mails der letzten 30 Tage, auf die seit mindestens einem Tag keine Antwort kam: neue Unterhaltungen, Antworten mit einer Frage und Mails mit „Erinnern, falls keine Antwort kommt“.": "This lists your emails from the last 30 days that have had no reply for at least a day: new conversations, replies containing a question and emails with “Remind me if there's no reply”.",
+"Keine Antwort erwartet": "No reply expected",
+"Keine Antwort erwartet (x)": "No reply expected (x)",
+"Steht wieder unter „Wartet auf andere“.": "Back under “Waiting on others”.",
+"Keine Antwort erwartet – nicht mehr unter „Wartet auf andere“.": "No reply expected – removed from “Waiting on others”.",
+"Wieder unter „Wartet auf andere“ zeigen": "Show under “Waiting on others” again",
+"Wird mit PGP verschlüsselt – zum Abschalten klicken": "Will be encrypted with PGP – click to turn off",
+"Mit PGP verschlüsseln": "Encrypt with PGP",
+"Schlüssel suchen": "Find key",
+"aus dem Web Key Directory der Domain": "from the domain's Web Key Directory",
+"PGP-Schlüssel hinzufügen": "Add PGP key",
+"Öffentlichen Schlüssel einfügen": "Paste public key",
+"Oder eine Datei (.asc, .gpg, .pgp) wählen:": "Or choose a file (.asc, .gpg, .pgp):",
+"Oder im Web Key Directory suchen": "Or search the Web Key Directory",
+"Die Domain veröffentlicht für diese Adresse keinen Schlüssel.": "The domain publishes no key for this address.",
+"Viele Anbieter (etwa Proton, Posteo, mailbox.org) veröffentlichen die Schlüssel ihrer Kunden so. Vergleichen Sie den Fingerabdruck trotzdem einmal mit der Person.": "Many providers (such as Proton, Posteo, mailbox.org) publish their customers' keys this way. Still compare the fingerprint with the person once.",
+"Bitte einen Schlüssel einfügen.": "Please paste a key.",
+"Mails an Empfänger mit hinterlegtem öffentlichem PGP-Schlüssel lassen sich beim Schreiben mit dem Schlüssel-Knopf verschlüsseln (PGP/MIME, lesbar mit Thunderbird, Proton, Mailvelope, GnuPG). Liegt auch Ihr eigener öffentlicher Schlüssel hier, wird die Kopie in „Gesendet“ zusätzlich an Sie verschlüsselt. Private PGP-Schlüssel gehören nicht auf den Server: Signieren und Entschlüsseln mit PGP gibt es hier deshalb nicht.": "Emails to recipients whose public PGP key is stored here can be encrypted with the key button while writing (PGP/MIME, readable with Thunderbird, Proton, Mailvelope, GnuPG). If your own public key is stored here too, the copy in “Sent” is also encrypted to you. Private PGP keys don't belong on the server, so PGP signing and decryption aren't available here.",
+"Noch keine Schlüssel.": "No keys yet.",
+"Schlüssel hinzufügen": "Add key",
+"PGP (Verschlüsseln)": "PGP (encryption)",
+"Keine Treffer": "No matches",
+"1 Treffer": "1 match",
+"Ein Testlauf ändert nichts. Gespeicherte Regeln gelten für neu eingehende Mails; vorhandene erfasst „Auf Posteingänge anwenden“ in der Regelliste.": "A test run changes nothing. Saved rules apply to newly arriving emails; “Apply to inboxes” in the rule list covers existing ones.",
+"Testlauf": "Test run",
+"1 Termin": "1 event",
+"keiner": "none",
+"1 Tag": "1 day",
+"Mindestvorlauf": "Minimum notice",
+"nach Browser des Gastes": "from the guest's browser",
+"Puffer zwischen Terminen": "Buffer between events",
+"Höchstens pro Tag": "At most per day",
+"Sprache der Seite": "Page language",
+"Bei Problemen benachrichtigen": "Notify me of problems",
+"Neue Probleme (rot) kommen als Push-Meldung, sobald sie eine Viertelstunde bestehen – und die Morgen-Mail nennt alles, was rot oder gelb ist. Dafür muss der Webcron laufen oder die Seite offen sein.": "New problems (red) arrive as a push notification once they have lasted a quarter of an hour – and the morning email lists everything red or yellow. This needs the web cron running or the page open.",
+"S/MIME-Schlüssel einlesen": "Restore S/MIME keys",
+"Die Sicherung enthält private S/MIME-Schlüssel. Geben Sie das Sicherungspasswort ein, das beim Herunterladen gesetzt wurde – oder lassen Sie das Feld leer, um sie auszulassen.": "The backup contains private S/MIME keys. Enter the backup password set when downloading – or leave the field empty to skip them.",
+"Sichert die Einrichtung als Datei: Einstellungen, Konten (Server, Benutzer, Aliase – ohne Passwörter), Signaturen, Regeln, Textbausteine, Buchungsseiten (mit gleichem Link), Zertifikate Ihrer Kontakte und von Hand gepflegte Adressen.": "Saves the setup as a file: settings, accounts (server, user, aliases – without passwords), signatures, rules, text snippets, booking pages (with the same link), your contacts' certificates and manually maintained addresses.",
+"Eigene S/MIME-Schlüssel einschließen": "Include own S/MIME keys",
+"Sicherungspasswort (mind. 10 Zeichen)": "Backup password (at least 10 characters)",
+"Schützt die privaten Schlüssel in der Datei. Ohne dieses Passwort lassen sie sich nicht wiederherstellen – notieren Sie es sicher.": "Protects the private keys in the file. Without this password they cannot be restored – keep it somewhere safe.",
 "Ihr eigenes Zertifikat": "Your own certificate",
 "von Ihnen hinzugefügt": "added by you",
 "von Ihnen bestätigt": "confirmed by you",
@@ -1523,6 +1567,66 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"Kein PGP-Schlüssel für {1}",
+"No PGP key for {1}"
+],
+[
+"Schlüssel gefunden: {1}",
+"Key found: {1}"
+],
+[
+"Kein Schlüssel im Web Key Directory für {1}. Sie können ihn unter Einstellungen → Sicherheit hinzufügen.",
+"No key in the Web Key Directory for {1}. You can add it under Settings → Security."
+],
+[
+"PGP-Verschlüsseln geht nicht: Für {1} liegt kein Schlüssel vor.",
+"Cannot encrypt with PGP: there is no key for {1}."
+],
+[
+"{#1} Mails: keine Antwort erwartet – nicht mehr unter „Wartet auf andere“.",
+"{1} emails: no reply expected – removed from “Waiting on others”."
+],
+[
+"Schlüssel gespeichert für {1}.",
+"Key saved for {1}."
+],
+[
+"Schlüssel gefunden und gespeichert: {1}",
+"Key found and saved: {1}"
+],
+[
+"{#1} Treffer",
+"{1} matches"
+],
+[
+"unter den letzten {#1} Mails im Posteingang",
+"among the last {1} emails in the inbox"
+],
+[
+"– die neuesten {#1}:",
+"– the newest {1}:"
+],
+[
+"Sicherung mit {#1} S/MIME-Schlüssel(n) heruntergeladen.",
+"Backup with {1} S/MIME key(s) downloaded."
+],
+[
+"Aus der Sicherung werden Einstellungen, {#1} Konto/Konten, Signaturen, Regeln, Textbausteine, Buchungsseiten, Zertifikate und Adressbuch-Einträge übernommen. Vorhandenes wird nicht überschrieben – bereits eingerichtete Konten bleiben, wie sie sind.",
+"The backup restores settings, {1} account(s), signatures, rules, text snippets, booking pages, certificates and address book entries. Nothing existing is overwritten – accounts already set up stay as they are."
+],
+[
+"{#1} Buchungsseiten, {#2} Zertifikate von Kontakten, {#3} eigene S/MIME-Schlüssel",
+"{1} booking pages, {2} contact certificates, {3} own S/MIME keys"
+],
+[
+"({#1} ausgelassen)",
+"({1} skipped)"
+],
+[
+", {#1} PGP-Schlüssel.",
+", {1} PGP keys."
+],
 [
 "Zertifikat gewechselt am {1}",
 "Certificate changed on {1}"
