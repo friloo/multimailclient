@@ -1,5 +1,11 @@
 // Terminbuchung (1.12): öffentliche Seite ohne Anmeldung → Anfrage blockiert die Zeit → Bestätigen verschickt die Einladung.
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect, api } from './helpers.mjs';
+
+// Buchungen der Testperson wieder entfernen – sonst greift bei den späteren Browsern die Sperre gegen Massenanfragen
+const cleanup = (name) => execFileSync('php', [path.join(path.dirname(fileURLToPath(import.meta.url)), 'booking-cleanup.php'), name]);
 
 test('Termin über die Buchungsseite anfragen und bestätigen', async ({ page, browser }) => {
   await page.goto('/');
@@ -40,6 +46,7 @@ test('Termin über die Buchungsseite anfragen und bestätigen', async ({ page, b
   await expect(page.locator('.booking-item', { hasText: who }).getByRole('button', { name: 'Bestätigen' })).toHaveCount(0);
 
   await api(page, 'POST', `/api/booking/pages/${p.id}/delete`);
+  cleanup(who);
 });
 
 test('Buchungsseite: Formular-Roboter und unbekannte Links werden abgewiesen', async ({ page, browser }) => {
@@ -117,4 +124,5 @@ test('Gast: Link zum Verschieben und Absagen, .ics, Englisch und Ortszeit', asyn
   await ctx.close();
 
   await api(page, 'POST', `/api/booking/pages/${p.id}/delete`);
+  cleanup(who);
 });
