@@ -132,6 +132,9 @@ final class AppController
         }
         return [
             'accounts' => $accounts,
+            // Neueste Nachricht: Daran erkennt die Oberfläche auch Mails, die der Abruf im
+            // Hintergrund (Webcron) oder ein anderes Gerät schon geholt hat.
+            'latest_id' => (int) $db->value('SELECT COALESCE(MAX(id), 0) FROM #__messages'),
             'searches' => SavedSearches::all(true),
             'tags' => Tags::all(),
             'unified' => [

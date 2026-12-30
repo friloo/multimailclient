@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.11.3
+
+- Die Nachrichtenliste aktualisiert sich jetzt auch dann selbst, wenn neue Mails schon vom Abruf im Hintergrund (Webcron) oder von einem anderen Gerät geholt wurden. Bisher änderten sich dann nur die Zahlen in der Seitenleiste.
+
 ## 1.11.2
 
 - HTML-Mails: Newsletter, die ihre Seite auf volle Fensterhöhe festlegen (`height:100%`, `overflow:hidden`, `100vh`), wurden nach wenigen Zeilen abgeschnitten – besonders auf dem Handy. Die Mail wird jetzt in voller Länge angezeigt, und die Höhe wächst nicht mehr schrittweise weiter.

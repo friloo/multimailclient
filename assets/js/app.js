@@ -45,6 +45,7 @@ export async function boot() {
     }
     setCsrf(data.csrf);
     applyCounts(data);
+    mailboxChanged(data);
     applyTheme();
   } catch (e) {
     mount(document.getElementById('app'), h('div', { class: 'boot' }, h('p', null, e.message)));
@@ -139,6 +140,20 @@ export function applyCounts(data) {
   const n = state.unified.inbox_unread;
   if (!POPOUT) document.title = (n > 0 ? `(${n}) ` : '') + 'MultiMailClient';
   setBadge(n);
+}
+
+/**
+ * Stand des Postfachs: neueste Nachricht plus Anzahl und Ungelesene je Ordner. Ändert er sich
+ * zwischen zwei Abrufen, wird die offene Liste neu geladen – auch wenn die neuen Mails nicht
+ * dieses Fenster geholt hat, sondern der Abruf im Hintergrund oder ein anderes Gerät.
+ */
+let mailboxStamp = null;
+function mailboxChanged(data) {
+  if (!data?.accounts) return false;
+  const stamp = [data.latest_id ?? 0, ...data.accounts.flatMap((a) => a.folders.map((f) => `${f.id}:${f.total}:${f.unread}`))].join('|');
+  const changed = mailboxStamp !== null && stamp !== mailboxStamp;
+  mailboxStamp = stamp;
+  return changed;
 }
 
 export function folderById(id) {
@@ -560,7 +575,7 @@ export async function syncNow({ account_id, folder_id, force = false, quiet = fa
     checkNewMail((id) => { location.hash = '#/v/inbox/' + id; });
     const newCount = (res.results || []).reduce((s, r) => s + (r.new || 0), 0);
     const errors = (res.results || []).filter((r) => r.error);
-    if (newCount > 0) loadList(false, true);
+    if ((mailboxChanged(res) || newCount > 0) && state.route.name === 'view') loadList(false, true);
     if (!quiet && errors.length) toast('Abruf teilweise fehlgeschlagen: ' + errors[0].error, 'error', 7000);
     else if (!quiet && force) toast(newCount ? `${newCount} neue Nachricht(en).` : 'Keine neuen Nachrichten.', 'success');
     if ((res.results || []).some((r) => !r.complete && !r.error && !r.skipped)) {
@@ -586,7 +601,7 @@ export async function tick() {
     const failed = r.sent.filter((x) => !x.ok);
     if (ok) toast(ok === 1 ? 'Geplante Nachricht gesendet.' : `${ok} geplante Nachrichten gesendet.`, 'success');
     if (failed.length) toast('Geplante Nachricht nicht gesendet: ' + (failed[0].error || 'Fehler') + ' – sie liegt unter „Entwürfe“.', 'error', 9000);
-    if (r.woken && state.route.name === 'view') loadList(false, true);
+    if ((mailboxChanged(r.counts) || r.woken) && state.route.name === 'view') loadList(false, true);
     if (r.reminders?.length) showReminders(r.reminders, toast);
   } catch { /* still – nächster Versuch beim nächsten Takt */ } finally { ticking = false; }
 }
