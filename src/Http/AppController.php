@@ -311,6 +311,11 @@ final class AppController
                     Attachments::backfill($deadline - 2);
                 }
             },
+            'Systemzustand melden' => static function () use ($deadline) {
+                if (microtime(true) < $deadline - 3) {
+                    \App\Support\HealthAlerts::run();
+                }
+            },
             'Adressbuch füllen' => static function () use ($deadline) {
                 if (microtime(true) < $deadline) {
                     Contacts::backfill();

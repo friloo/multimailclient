@@ -1670,6 +1670,10 @@ async function healthTab(el) {
   const bad = r.checks.filter((c) => c.status === 'bad').length;
   const warn = r.checks.filter((c) => c.status === 'warn').length;
   const groups = [...new Set(r.checks.map((c) => c.group))];
+  const alerts = h('input', { type: 'checkbox', checked: r.alerts !== false });
+  alerts.addEventListener('change', async () => {
+    try { await post('/api/settings', { health_alerts: alerts.checked }); toast('Gespeichert.', 'success'); } catch (e) { errorToast(e); }
+  });
   const summary = bad ? ['bad', bad === 1 ? 'Ein Problem gefunden.' : `${bad} Probleme gefunden.`]
     : warn ? ['warn', warn === 1 ? 'Alles läuft, ein Punkt sollte geprüft werden.' : `Alles läuft, ${warn} Punkte sollten geprüft werden.`]
       : ['ok', 'Alles in Ordnung.'];
@@ -1677,7 +1681,8 @@ async function healthTab(el) {
     card('Systemzustand',
       h('div', { class: 'health-summary health-' + summary[0] }, icon(summary[0] === 'ok' ? 'check' : 'alert', 18), h('b', null, summary[1])),
       h('p', { class: 'muted small' }, 'Geprüft ', formatFullDate(r.checked_at), '. ',
-        h('button', { class: 'link-btn small', onclick: () => healthTab(el) }, 'Erneut prüfen'))),
+        h('button', { class: 'link-btn small', onclick: () => healthTab(el) }, 'Erneut prüfen')),
+      check('Bei Problemen benachrichtigen', alerts, 'Neue Probleme (rot) kommen als Push-Meldung, sobald sie eine Viertelstunde bestehen – und die Morgen-Mail nennt alles, was rot oder gelb ist. Dafür muss der Webcron laufen oder die Seite offen sein.')),
     groups.map((g) => card(g, h('ul', { class: 'health-list' }, r.checks.filter((c) => c.group === g).map((c) =>
       h('li', { class: 'health-' + c.status },
         h('span', { class: 'health-dot', title: HEALTH_LABEL[c.status] }),

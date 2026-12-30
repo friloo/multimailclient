@@ -187,7 +187,7 @@ final class MorningMail
             }
         }
         $pending = (int) Database::get()->value("SELECT COUNT(*) FROM #__drafts WHERE status = 'pending_approval'");
-        $content = self::render($now, $data, $ai, $pending, $byId);
+        $content = self::render($now, $data, $ai, $pending, $byId, HealthAlerts::forMorningMail());
 
         $me = ['name' => (string) $account['display_name'], 'email' => (string) $account['email']];
         $b = new MessageBuilder();
@@ -215,7 +215,7 @@ final class MorningMail
     /**
      * @return array{text: string, html: string}
      */
-    public static function render(\DateTimeImmutable $now, array $data, ?array $ai, int $pending, array $byId): array
+    public static function render(\DateTimeImmutable $now, array $data, ?array $ai, int $pending, array $byId, array $health = []): array
     {
         $esc = static fn (string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $base = rtrim(Push::siteUrl(), '/');
@@ -318,6 +318,21 @@ final class MorningMail
             $text[] = $msg;
             $html[] = '<p style="margin:16px 0 0;padding:10px 12px;background:#f5f3ff;border-radius:8px">'
                 . ($base !== '' ? '<a href="' . $esc($link('#/approvals')) . '" style="color:#6d28d9">' . $esc($msg) . '</a>' : $esc($msg)) . '</p>';
+        }
+
+        if ($health) {
+            $bad = count(array_filter($health, static fn ($c) => $c['status'] === 'bad'));
+            $head = $bad ? 'Systemzustand: ' . ($bad === 1 ? 'ein Problem' : $bad . ' Probleme') : 'Systemzustand: bitte prüfen';
+            $text[] = '';
+            $text[] = mb_strtoupper($head);
+            $html[] = '<div style="margin:20px 0 0;padding:10px 12px;border-radius:8px;background:' . ($bad ? '#fef2f2' : '#fffbeb') . '">'
+                . '<b style="color:' . ($bad ? '#b91c1c' : '#92400e') . '">' . ($base !== '' ? '<a href="' . $esc($link('#/settings/health')) . '" style="color:inherit">' . $esc($head) . '</a>' : $esc($head)) . '</b>'
+                . '<ul style="padding-left:18px;margin:6px 0 0">';
+            foreach (array_slice($health, 0, 8) as $c) {
+                $text[] = '- ' . $c['group'] . ' · ' . $c['label'] . ': ' . $c['value'];
+                $html[] = '<li style="margin:0 0 4px">' . $esc($c['group'] . ' · ' . $c['label']) . ': ' . $esc((string) $c['value']) . '</li>';
+            }
+            $html[] = '</ul></div>';
         }
 
         $foot = 'Morgen-Mail aus MultiMailClient' . ($ai !== null ? ' · Zusammenfassung von ' . ($ai['by'] ?? 'der KI') . ' – wichtige Angaben bitte in den Nachrichten prüfen' : '')

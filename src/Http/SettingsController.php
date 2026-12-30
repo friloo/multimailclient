@@ -307,6 +307,7 @@ final class SettingsController
             'morning_mail_time' => static fn ($v) => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $v) ? $v : '07:00',
             'morning_mail_weekend' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'morning_mail_ai' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
+            'health_alerts' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'sidebar_collapsed' => static fn ($v) => self::collapsedKeys($v),
         ];
     }
@@ -553,7 +554,7 @@ final class SettingsController
     public function health(Request $req): Response
     {
         \App\Core\Session::release();
-        return Response::json(['checks' => \App\Support\Health::checks(), 'checked_at' => gmdate('c')]);
+        return Response::json(['checks' => \App\Support\Health::checks(), 'checked_at' => gmdate('c'), 'alerts' => \App\Support\HealthAlerts::enabled()]);
     }
 
     public function audit(Request $req): Response
