@@ -133,10 +133,22 @@ final class Mailings
     }
 
     /** Ersetzt {Platzhalter} und {Platzhalter|Ersatztext}. Unbekannte ohne Ersatztext werden leer. */
+    /** Englische Namen der Standard-Platzhalter (für die englische Oberfläche) */
+    private const ALIASES = ['firstname' => 'vorname', 'first name' => 'vorname', 'lastname' => 'nachname', 'last name' => 'nachname',
+        'company' => 'firma', 'email' => 'e-mail', 'mail' => 'e-mail'];
+
+    /** Platzhalter-Name → Schlüssel in den Empfänger-Werten (kleingeschrieben, englische Namen übersetzt) */
+    public static function key(string $name): string
+    {
+        $k = mb_strtolower(trim($name));
+        return self::ALIASES[$k] ?? $k;
+    }
+
     public static function render(string $tpl, array $vars): string
     {
         return (string) preg_replace_callback('/\{([^{}|\n]{1,60})(?:\|([^{}\n]{0,200}))?\}/u', static function ($m) use ($vars) {
-            $v = trim((string) ($vars[mb_strtolower(trim($m[1]))] ?? ''));
+            $k = mb_strtolower(trim($m[1]));
+            $v = trim((string) ($vars[$k] ?? $vars[self::key($k)] ?? ''));
             return $v !== '' ? $v : (string) ($m[2] ?? '');
         }, $tpl);
     }
@@ -147,7 +159,7 @@ final class Mailings
         preg_match_all('/\{([^{}|\n]{1,60})(\|[^{}\n]{0,200})?\}/u', $tpl, $m, PREG_SET_ORDER);
         $out = [];
         foreach ($m as $x) {
-            $out[mb_strtolower(trim($x[1]))] = isset($x[2]) && $x[2] !== '';
+            $out[self::key($x[1])] = isset($x[2]) && $x[2] !== '';
         }
         // nur Platzhalter ohne Ersatztext – nur dort fehlt sonst etwas
         return array_keys(array_filter($out, static fn ($hasDefault) => !$hasDefault));

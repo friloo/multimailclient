@@ -17,11 +17,14 @@ final class MailingsTest extends TestCase
         self::assertSame('Hallo Anna!', Mailings::render('Hallo {vorname|zusammen}!', $vars));
         self::assertSame('Hallo zusammen!', Mailings::render('Hallo {Vorname|zusammen}!', []));
         self::assertSame('Grüße an ', Mailings::render('Grüße an {Firma}', $vars));
+        // Englische Namen für die englische Oberfläche
+        self::assertSame('Hello Anna, everyone', Mailings::render('Hello {FirstName}, {Company|everyone}', $vars));
     }
 
     public function testPlaceholdersOnlyWithoutDefault(): void
     {
         self::assertSame(['vorname', 'firma'], Mailings::placeholders('{Vorname} {Firma} {Nachname|} {Anrede|Hallo}'));
+        self::assertSame(['vorname', 'e-mail'], Mailings::placeholders('{FirstName} {Email}'));
     }
 
     public function testCsvWithHeaderBecomesVariables(): void

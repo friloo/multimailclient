@@ -1,5 +1,5 @@
 // MultiMailClient – Serienmails: eine Nachricht mit Platzhaltern, einzeln und gedrosselt an viele Empfänger.
-import { h, icon, api, post, mount, toast, errorToast, debounce, confirmDialog, formatListDate } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, debounce, confirmDialog, formatListDate, t } from './lib.js';
 import { state, toggleDrawer } from './app.js';
 
 const st = { pane: null, timer: null };
@@ -94,7 +94,7 @@ function drawEditor() {
     body.selectionStart = body.selectionEnd = s + ph.length;
   };
   const chips = h('div', { class: 'mailing-chips' }, h('span', { class: 'muted small' }, 'Einsetzen:'),
-    ['{Vorname}', '{Nachname}', '{Name}', '{Firma}', '{E-Mail}', '{Vorname|zusammen}'].map((p) => h('button', { type: 'button', class: 'chip', onclick: () => insert(p) }, p)));
+    ['{Vorname}', '{Nachname}', '{Name}', '{Firma}', '{E-Mail}', '{Vorname|zusammen}'].map((p) => h('button', { type: 'button', class: 'chip', onclick: () => insert(t(p)) }, p)));
 
   const previewBox = h('div', { class: 'mailing-preview' });
   const showPreview = async () => {

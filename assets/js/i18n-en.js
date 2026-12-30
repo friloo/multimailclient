@@ -1,6 +1,81 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Angemeldete Geräte": "Signed-in devices",
+"Hier sind Sie gerade angemeldet. Kennen Sie ein Gerät nicht, melden Sie es ab und ändern Sie Ihr Passwort.": "You're currently signed in on these devices. If you don't recognise one, sign it out and change your password.",
+"Dieses Gerät": "This device",
+"gerade aktiv": "active now",
+"Abgemeldet.": "Signed out.",
+"Alle anderen Geräte abmelden?": "Sign out all other devices?",
+"Dort muss man sich danach neu anmelden. Dieses Gerät bleibt angemeldet.": "They will need to sign in again. This device stays signed in.",
+"Alle anderen abmelden": "Sign out all others",
+"Befehle": "Commands",
+"Gehe zu": "Go to",
+"Neue Serienmail": "New mail merge",
+"Serienmails": "Mail merges",
+"Serienmail": "Mail merge",
+"Tastenkürzel anzeigen": "Show keyboard shortcuts",
+"Suchen oder Befehl eingeben …": "Search or type a command …",
+"Befehlspalette": "Command palette",
+"Befehlspalette: springen, suchen, Befehle": "Command palette: jump, search, commands",
+"auswählen": "select",
+"öffnen": "open",
+"Mail schreiben": "Write email",
+"Mails": "Emails",
+"(ohne Titel)": "(untitled)",
+"Nichts gefunden.": "Nothing found.",
+"Nichts mehr zum Zurückholen gefunden.": "Nothing left to bring back.",
+"Nachfassen": "Follow up",
+"Nachfassen …": "Follow up …",
+"Legt eine Erinnerung an die Empfänger als Entwurf an – mit Ihrer Mail als Zitat. Gesendet wird erst, wenn Sie auf „Senden“ klicken.": "Creates a reminder to the recipients as a draft – with your email quoted. Nothing is sent until you click “Send”.",
+"Erinnerung schreiben": "Write a reminder",
+"Von der KI formulieren lassen": "Let the AI write it",
+"Die KI formuliert eine Erinnerung …": "The AI is writing a reminder …",
+"Strg + K": "Ctrl + K",
+"Eine Nachricht einzeln an viele Kontakte senden": "Send one message individually to many contacts",
+"Wird gesendet": "Sending",
+"Angehalten": "Paused",
+"Abgebrochen": "Cancelled",
+"wartet": "waiting",
+"wird gesendet": "sending",
+"gesendet": "sent",
+"fehlgeschlagen": "failed",
+"Eine Nachricht an viele Empfänger – jede Mail geht einzeln raus, mit Platzhaltern wie {Vorname}. Damit Ihr Anbieter nicht blockiert, wird gleichmäßig über die Stunde verteilt gesendet.": "One message to many recipients – each email goes out individually, with placeholders such as {FirstName}. To keep your provider from blocking you, sending is spread evenly over the hour.",
+"Noch keine Serienmails.": "No mail merges yet.",
+"z. B. Einladung zum Sommerfest": "e.g. Invitation to the summer party",
+"Hallo {Vorname|zusammen},\n\n…": "Hello {FirstName|everyone},\n\n…",
+"Kontakte filtern (Name, Firma, Adresse) …": "Filter contacts (name, company, address) …",
+"Kontakte filtern": "Filter contacts",
+"Keine Kontakte mit E-Mail-Adresse gefunden.": "No contacts with an email address found.",
+"Alle angezeigten auswählen": "Select all shown",
+"Auswahl leeren": "Clear selection",
+"E-Mail;Vorname;Nachname;Firma\nanna@example.org;Anna;Beispiel;Gartenbau GmbH\n\n– oder einfach eine Adresse je Zeile": "Email;FirstName;LastName;Company\nanna@example.org;Anna;Example;Gardening Ltd\n\n– or simply one address per line",
+"Einsetzen:": "Insert:",
+"{Vorname}": "{FirstName}",
+"{Nachname}": "{LastName}",
+"{Name}": "{Name}",
+"{Firma}": "{Company}",
+"{E-Mail}": "{Email}",
+"{Vorname|zusammen}": "{FirstName|everyone}",
+"Keine gültigen Empfänger.": "No valid recipients.",
+"Senden starten": "Start sending",
+"Serienmail gestartet.": "Mail merge started.",
+"1. Empfänger": "1. Recipients",
+"Liste einfügen oder CSV-Datei laden": "Paste a list or load a CSV file",
+"Erste Zeile mit Spaltennamen (z. B. E-Mail;Vorname;Firma) – jede Spalte wird zum Platzhalter. Ohne Spaltennamen: eine Adresse je Zeile.": "First line with column names (e.g. Email;FirstName;Company) – every column becomes a placeholder. Without column names: one address per line.",
+"CSV-Datei laden": "Load CSV file",
+"2. Nachricht": "2. Message",
+"Platzhalter gehen auch hier, z. B. „Ihr Angebot, {Firma}“.": "Placeholders work here too, e.g. “Your quote, {Company}”.",
+"Text": "Text",
+"{Vorname|zusammen} setzt „zusammen“ ein, wenn kein Vorname bekannt ist. Ihre Signatur wird angefügt.": "{FirstName|everyone} inserts “everyone” when no first name is known. Your signature is appended.",
+"3. Versand": "3. Sending",
+"Höchstens Mails pro Stunde": "Maximum emails per hour",
+"Viele Anbieter begrenzen den Versand (oft 100–500 pro Stunde). Im Zweifel niedrig lassen.": "Many providers limit sending (often 100–500 per hour). If in doubt, keep it low.",
+"Alle Serienmails": "All mail merges",
+"Serienmail abbrechen?": "Cancel mail merge?",
+"Bereits gesendete Mails bleiben gesendet, die übrigen gehen nicht mehr raus.": "Emails already sent stay sent; the rest will not go out.",
+"Serienmail abbrechen": "Cancel mail merge",
+"Der Versand läuft auch weiter, wenn Sie diese Seite schließen (über den Cronjob) – bei geöffneter Seite geht es zügiger.": "Sending continues when you close this page (via the cron job) – it's quicker with the page open.",
 "Sicherungspasswort": "Backup password",
 "Wartet auf andere": "Waiting on others",
 "Sie warten auf keine Antwort.": "You're not waiting for any reply.",
@@ -475,8 +550,9 @@ export const EN = {
 "Ablegen": "File",
 "Ablehnen": "Decline",
 "Abmelde-Mails ohne Rückfrage senden": "Send unsubscribe emails without asking",
-"Abmelden": "Unsubscribe",
-"Abmelden?": "Unsubscribe?",
+"Abmelden": "Sign out",
+"Abbestellen": "Unsubscribe",
+"Abbestellen?": "Unsubscribe?",
 "Abmeldeseite öffnen": "Open unsubscribe page",
 "Abmeldungen": "Unsubscriptions",
 "Abo aktiv": "Subscription active",
@@ -1567,6 +1643,82 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"vor {#1} Minuten aktiv",
+"active {1} minutes ago"
+],
+[
+"vor {#1} Stunden aktiv",
+"active {1} hours ago"
+],
+[
+"zuletzt aktiv am {1}",
+"last active on {1}"
+],
+[
+"{#1} Gerät(e) abgemeldet.",
+"{1} device(s) signed out."
+],
+[
+"Zurückgeholt ({#1}).",
+"Brought back ({1})."
+],
+[
+"Alle Mails nach „{1}“ durchsuchen",
+"Search all emails for “{1}”"
+],
+[
+"{1} · {#2} von {#3} gesendet",
+"{1} · {2} of {3} sent"
+],
+[
+"· {#1} von {#2} gesendet",
+"· {1} of {2} sent"
+],
+[
+"· {#1} fehlgeschlagen",
+"· {1} failed"
+],
+[
+"· höchstens {#1} pro Stunde",
+"· at most {1} per hour"
+],
+[
+"{#1} aus dem Adressbuch, {#2} aus der Liste",
+"{1} from the address book, {2} from the list"
+],
+[
+"{#1} doppelte Adresse(n) werden nur einmal angeschrieben.",
+"{1} duplicate address(es) will only be written to once."
+],
+[
+"Ungültig und übersprungen: {1}",
+"Invalid and skipped: {1}"
+],
+[
+"Bei {#1} Empfänger(n) fehlt ein Wert für {{2}} – dort bleibt die Stelle leer. Tipp: {{2}|Ersatztext}.",
+"{1} recipient(s) have no value for {{2}} – that spot stays empty. Tip: {{2}|fallback text}."
+],
+[
+"Vorschau – {#1} Empfänger",
+"Preview – {1} recipients"
+],
+[
+"etwa {#1} Minuten",
+"about {1} minutes"
+],
+[
+"etwa {#1} Stunden",
+"about {1} hours"
+],
+[
+"An {#1} Empfänger senden?",
+"Send to {1} recipients?"
+],
+[
+"Jede Mail geht einzeln raus – die Empfänger sehen einander nicht. Bei {#1} Mails pro Stunde dauert das {2}. Sie können jederzeit anhalten.",
+"Each email goes out individually – recipients don't see each other. At {1} emails per hour this takes {2}. You can pause at any time."
+],
 [
 "Kein PGP-Schlüssel für {1}",
 "No PGP key for {1}"

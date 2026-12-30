@@ -2,6 +2,17 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.14.0
+
+- **Serienmails:** eine Nachricht einzeln an viele Empfänger – aus den Kontakten oder als eingefügte Liste/CSV-Datei, mit Platzhaltern wie `{Vorname}` oder `{Vorname|zusammen}` (jede CSV-Spalte wird zum Platzhalter). Vorschau mit Warnungen, Start erst nach Bestätigung; gesendet wird gedrosselt (einstellbar, Standard 100 pro Stunde) über den Cronjob, mit Fortschritt, Anhalten, Fortsetzen und Abbrechen. Zu finden unter *Kontakte → Serienmail* und in der Befehlspalette.
+- **Befehlspalette** (<kbd>Strg</kbd>+<kbd>K</kbd> bzw. <kbd>⌘</kbd>+<kbd>K</kbd>): Mails, Kontakte, Termine, Ordner, Einstellungen und Befehle mit einer Suche erreichen.
+- **Nachfassen mit einem Klick:** Glocke über gesendeten Mails – eine freundliche Erinnerung an dieselben Empfänger als Entwurf, auf Wunsch von der KI formuliert. Gesendet wird erst auf Ihren Klick.
+- **Rückgängig für Archivieren, Löschen und Verschieben** – auch für viele markierte Mails auf einmal.
+- **Angemeldete Geräte** unter *Einstellungen → Sicherheit*: alle aktiven Anmeldungen mit Browser, System und letzter Aktivität; einzeln oder alle anderen abmelden.
+- Englische Oberfläche: Der Abmelden-Knopf hieß dort fälschlich „Unsubscribe“. Bei Newslettern steht jetzt *Abbestellen*.
+- Intern: Die Einstellungen sind in mehrere Module aufgeteilt; seltene Bereiche werden erst beim Öffnen geladen.
+- Datenbank: neue Tabellen für angemeldete Geräte und Serienmails (werden beim Update automatisch angelegt).
+
 ## 1.13.1
 
 - **Neue Anmeldeseite:** links eine Farbfläche mit den wichtigsten Funktionen, rechts das Formular mit Symbolen, Passwort-Auge, Hinweis auf die Feststelltaste und Ladeanzeige beim Anmelden. Auf dem Handy rückt das Formular als Karte unter einen farbigen Kopf; im dunklen Modus des Geräts erscheint es dunkel. Nach einem Tippfehler bleibt der Benutzername stehen.

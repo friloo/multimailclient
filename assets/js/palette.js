@@ -38,8 +38,9 @@ function staticItems(extra) {
 
 /** 0 = passt nicht; sonst höher, je besser: Wortanfang im Namen vor Teilwort vor Zusatztext */
 function score(item, words) {
-  const label = norm(item.label);
-  const hay = label + ' ' + norm((item.hint || '') + ' ' + item.group);
+  // In der englischen Oberfläche nach dem angezeigten (übersetzten) Text suchen – der deutsche zählt mit
+  const label = norm(t(item.label));
+  const hay = label + ' ' + norm(item.label + ' ' + (item.hint || '') + ' ' + t(item.group) + ' ' + item.group);
   let sc = 1;
   for (const w of words) {
     if (!hay.includes(w)) return 0;

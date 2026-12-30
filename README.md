@@ -110,7 +110,8 @@ flowchart LR
 - 🔎 **Volltextsuche** über alle Konten, nach **Relevanz** sortierbar, mit Filtern wie `von:` `hat:anhang` `älter_als:6m` – Suchen **speichern**
 - **Filterregeln** mit **Testlauf** – auch aus einer Mail per **„Immer so behandeln …“**
 - **Schlagworte** mit Farben, direkt auf dem Mailserver
-- **Zurückstellen**, **Verlauf** der ganzen Unterhaltung, **Mehrfachauswahl** über alle Treffer
+- **Zurückstellen**, **Verlauf** der ganzen Unterhaltung, **Mehrfachauswahl** über alle Treffer – Archivieren, Löschen und Verschieben mit **Rückgängig**
+- ⌘ **Befehlspalette** (<kbd>Strg</kbd>+<kbd>K</kbd>) – Mails, Kontakte, Termine, Ordner und Befehle mit einer Suche
 - 🧹 **Postfach aufräumen** – größte Absender und Nachrichten auf einen Blick
 - 📂 **„Wohin damit?“** – Ordnervorschlag, verschoben wird erst auf Klick
 - 🧠 **Lernender Spamfilter**, 🛡️ **Phishing-Warnung**, **Absender blockieren**
@@ -128,7 +129,8 @@ flowchart LR
 - **Mehrere Signaturen je Konto** – per Baukasten, visuell oder als HTML, mit eingebettetem **Logo**
 - **Aliase** – weitere Absenderadressen je Konto
 - Anhänge per **Drag & Drop** – große Dateien als **Download-Link mit Ablaufdatum**
-- **Senden rückgängig**, **später senden**, **erinnern, falls keine Antwort kommt**
+- **Senden rückgängig**, **später senden**, **erinnern, falls keine Antwort kommt**, **Nachfassen** mit einem Klick
+- 📨 **Serienmails** mit Platzhaltern wie `{Vorname}` – an Kontakte oder eine CSV-Liste, einzeln und gedrosselt versendet
 - **Textbausteine** mit Kürzel (`#termin` + Tab) und **Vorlagen**
 - Adressvorschläge aus Kontakten und allem, was Sie schreiben
 - Rückfrage bei **vergessenem Anhang**
@@ -174,6 +176,7 @@ flowchart LR
 - Vier Schutzschichten für HTML-Mails, externe Bilder blockiert
 - Zugangsdaten **verschlüsselt** gespeichert
 - Telefone nur mit widerrufbaren **Gerätepasswörtern**
+- **Angemeldete Geräte** im Blick – einzeln oder alle anderen abmelden
 - **Protokoll** aller Änderungen – auch der Zugriffe der KI
 
 </td>
@@ -370,7 +373,7 @@ Die Anleitung ist nach Themen geordnet – ein Klick klappt einen Abschnitt auf.
 | <kbd>t</kbd> | Schlagwort vergeben | | <kbd>g</kbd> <kbd>k</kbd> / <kbd>g</kbd> <kbd>i</kbd> | Kalender / Posteingang |
 | <kbd>Strg</kbd>+<kbd>Enter</kbd> | Senden (im Editor) | | <kbd>?</kbd> | Alle Tastenkürzel anzeigen |
 | `#kürzel` + <kbd>Tab</kbd> | Textbaustein einfügen (im Editor) | | <kbd>Umschalt</kbd>+Klick | Mehrere auswählen |
-| <kbd>x</kbd> | Keine Antwort nötig (aus „Wartet auf mich“ nehmen) | | | |
+| <kbd>x</kbd> | Keine Antwort nötig (aus „Wartet auf mich“ nehmen) | | <kbd>Strg</kbd>+<kbd>K</kbd> | Befehlspalette: springen, suchen, Befehle |
 
 ### 📥 Lesen & Ordnen
 
@@ -604,6 +607,34 @@ Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ b
   [Cronjob](#abruf-im-hintergrund-empfohlen) – ohne ihn nur, solange MultiMailClient geöffnet ist.
 - **Erinnern, falls keine Antwort** – die Glocke im Editor. Kommt bis zum gewählten Tag keine Antwort, erscheint die
   gesendete Nachricht wieder oben im Posteingang, markiert mit *Keine Antwort*.
+- **Nachfassen** – die Glocke über einer gesendeten Mail (auch unter *Wartet auf andere*): *Erinnerung schreiben* legt
+  eine kurze, freundliche Nachfrage an dieselben Empfänger als Entwurf an, mit Ihrer Mail als Zitat (Sie oder du wie in
+  Ihrer Mail). *Von der KI formulieren lassen* schreibt sie passend zum Inhalt. Gesendet wird erst auf Ihren Klick.
+- **Rückgängig nach Archivieren, Löschen, Verschieben** – auch für viele Mails auf einmal: Der Hinweis unten bietet
+  einige Sekunden lang *Rückgängig*; die Mails kommen in ihren Ordner zurück (bis zu zehn Minuten danach möglich).
+
+</details>
+
+<details>
+<summary><b>📨 Serienmails</b></summary>
+
+Eine Nachricht an viele Empfänger, jede einzeln und persönlich – etwa eine Einladung an alle Kunden. Zu finden unter
+*Kontakte → Serienmail* oder in der Befehlspalette (<kbd>Strg</kbd>+<kbd>K</kbd>, „Serienmail“).
+
+1. **Empfänger** aus den Kontakten ankreuzen und/oder eine Liste einfügen bzw. eine CSV-Datei laden. Die erste Zeile
+   der CSV nennt die Spalten (z. B. `E-Mail;Vorname;Firma`) – jede Spalte wird zum Platzhalter. Doppelte und ungültige
+   Adressen werden aussortiert (höchstens 2000 Empfänger).
+2. **Text** mit Platzhaltern: `{Vorname}`, `{Nachname}`, `{Name}`, `{Firma}`, `{E-Mail}` oder jede CSV-Spalte.
+   `{Vorname|zusammen}` setzt „zusammen“ ein, wenn kein Vorname bekannt ist. Auch im Betreff möglich. Die Signatur des
+   Absenders wird angefügt.
+3. **Vorschau** zeigt die ersten Mails fertig eingesetzt und warnt, wo Werte fehlen. Erst nach Ihrer Bestätigung
+   beginnt der Versand.
+
+Gesendet wird **einzeln** (die Empfänger sehen einander nicht) und **gedrosselt** – höchstens so viele Mails pro Stunde,
+wie Sie einstellen (Standard 100), damit Ihr Anbieter nicht sperrt. Der Versand läuft über den
+[Cronjob](#abruf-im-hintergrund-empfohlen) weiter, auch wenn die Seite zu ist. Fortschritt, Fehler je Empfänger,
+*Anhalten*, *Fortsetzen* und *Abbrechen* stehen auf der Seite der Serienmail; nach drei Fehlern in Folge hält der
+Versand von selbst an. Jede Mail landet wie gewohnt in *Gesendet*, erscheint aber nicht unter *Wartet auf andere*.
 
 </details>
 
@@ -1061,6 +1092,8 @@ Dazu:
 - 🔐 Passwörter der Mailkonten und die KI-Schlüssel werden **verschlüsselt** gespeichert (libsodium bzw. AES-256-GCM).
 - 🔑 **Passkeys** (WebAuthn) – Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN, nicht abfischbar; sonst
   **Zwei-Faktor-Anmeldung** (TOTP) mit jeder Authenticator-App.
+- 💻 **Angemeldete Geräte** (*Einstellungen → Sicherheit*): Browser, System und letzte Aktivität jeder Anmeldung;
+  ein fremdes Gerät lässt sich sofort abmelden – einzeln oder alle anderen auf einmal.
 - ♿ Bedienbar mit Tastatur und Screenreader (Sprunglink, Fokusführung in Dialogen und Menüs, Ansagen), Kontraste nach WCAG AA.
 - 🧱 CSRF-Schutz, Ratenbegrenzung bei der Anmeldung, sichere Sitzungs-Cookies.
 - 📱 CalDAV/CardDAV nur mit widerrufbaren **Gerätepasswörtern**, nie mit dem Anmeldepasswort.
@@ -1174,7 +1207,7 @@ PHP 8.1 bis 8.4, die Prüfregeln und die Browser-Tests in Chrome und Safari (Des
 ├── cron.php               Abruf im Hintergrund
 ├── assets/
 │   ├── css/app.css        gesamtes Design (hell/dunkel, normal/kompakt, mobil)
-│   ├── js/                ES-Module: main, app, mail, compose, calendar, contacts, settings, notify, lib, i18n (+ sw.js für Offline und Push)
+│   ├── js/                ES-Module: main, app, mail, compose, calendar, contacts, mailings, palette, settings(-*), notify, lib, i18n (+ sw.js)
 │   └── vendor/            Quill (Editor), qrcode-generator
 ├── config/channels.php    Update-Kanäle
 ├── docs/screenshots/      Bilder für diese Anleitung

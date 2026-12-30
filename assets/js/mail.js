@@ -6,7 +6,7 @@ import {
 } from './lib.js';
 import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark, toggleDensity, drawDensityBtn } from './app.js';
 import { openCompose } from './compose.js';
-import { openRuleEditor } from './settings.js';
+import { openRuleEditor } from './settings-rules.js';
 import { canPreview, openLightbox } from './lightbox.js';
 import { showEvent, rsvpButtons, whenText, editEvent } from './calendar.js';
 import { POPOUT, broadcast, openWindow, closeWindow } from './popout.js';
@@ -1144,7 +1144,7 @@ function unsubscribeBanner(d) {
     h('span', null, 'Dies ist ein Newsletter oder eine Massenmail.'),
     h('div', { class: 'banner-actions' },
       u.automatic ? h('button', { class: 'btn btn-small', onclick: async (e) => {
-        if (!(await confirmDialog('Abmelden?', `Vom Verteiler von ${d.from.name || d.from.email} abmelden?`, { okLabel: 'Abmelden' }))) return;
+        if (!(await confirmDialog('Abbestellen?', `Vom Verteiler von ${d.from.name || d.from.email} abmelden?`, { okLabel: 'Abbestellen' }))) return;
         e.target.disabled = true;
         try {
           const r = await post(`/api/messages/${d.id}/unsubscribe`);
@@ -1155,7 +1155,7 @@ function unsubscribeBanner(d) {
           }
           toast(r.message, r.status === 'done' ? 'success' : 'info', 6000);
         } catch (err) { e.target.disabled = false; errorToast(err); }
-      } }, 'Abmelden') : null,
+      } }, 'Abbestellen') : null,
       !u.automatic && u.url ? h('a', { class: 'btn btn-small', href: u.url, target: '_blank', rel: 'noopener noreferrer' }, 'Abmeldeseite öffnen') : null));
   return el;
 }
