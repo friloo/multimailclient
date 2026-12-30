@@ -19,6 +19,7 @@ use App\Http\ComposeController;
 use App\Http\InstallController;
 use App\Http\AiController;
 use App\Http\MailController;
+use App\Http\MailingController;
 use App\Http\McpController;
 use App\Http\SettingsController;
 use App\Http\UpdateController;
@@ -148,6 +149,13 @@ final class Kernel
         $r->get('/api/bootstrap', [$app, 'bootstrap']);
         $r->get('/api/counts', [$app, 'counts']);
         $r->get('/api/palette', [$app, 'palette']);
+        $mailing = new MailingController();
+        $r->get('/api/mailings', [$mailing, 'index']);
+        $r->post('/api/mailings/preview', [$mailing, 'preview']);
+        $r->post('/api/mailings', [$mailing, 'start']);
+        $r->get('/api/mailings/{id:\d+}', [$mailing, 'show']);
+        $r->post('/api/mailings/{id:\d+}/tick', [$mailing, 'tick']);
+        $r->post('/api/mailings/{id:\d+}/{action:pause|resume|cancel}', [$mailing, 'status']);
         $r->get('/api/stamp', [$app, 'stamp']);
         $r->post('/api/sync', [$mail, 'sync']);
 

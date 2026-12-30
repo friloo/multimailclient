@@ -299,6 +299,9 @@ final class AppController
             'Geplante Nachrichten senden' => static function () use (&$out, $deadline) {
                 $out['sent'] = Drafts::processDue($deadline);
             },
+            'Serienmails' => static function () use ($deadline) {
+                \App\Mail\Mailings::process($deadline);
+            },
             'Automatische Antworten' => static function () use ($deadline) {
                 AutoReply::run($deadline);
             },

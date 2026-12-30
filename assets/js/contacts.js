@@ -22,6 +22,7 @@ export function renderContacts(pane, sub) {
     h('button', { class: 'icon-btn only-narrow', title: 'Menü', onclick: () => toggleDrawer(true) }, icon('menu')),
     h('div', { class: 'pane-title' }, h('h1', null, 'Kontakte')),
     tabs,
+    h('a', { class: 'btn', href: '#/mailings', title: 'Eine Nachricht einzeln an viele Kontakte senden' }, icon('send', 16), h('span', { class: 'hide-narrow' }, 'Serienmail')),
     st.tab === 'cards' ? h('button', { class: 'btn btn-primary', onclick: () => { location.hash = '#/contacts/new'; } }, icon('plus', 16), h('span', { class: 'hide-narrow' }, 'Neuer Kontakt')) : null);
   if (st.tab === 'suggestions') {
     const body = h('div', { class: 'contacts-page' });

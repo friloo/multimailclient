@@ -11,6 +11,7 @@ import { checkNewMail, notifyEnabled, showReminders, setBadge, pushSupported, en
 import { initOffline, clearOfflineData, outbox, flushOutbox, dropFromOutbox } from './offline.js';
 import { POPOUT, onBroadcast, closeWindow } from './popout.js';
 import { openPalette } from './palette.js';
+import { routeMailings } from './mailings.js';
 
 export const state = {
   user: null,
@@ -469,6 +470,7 @@ export function route() {
   else if (parts[0] === 't' && parts[1]) { r.view = 'tag:' + decodeURIComponent(parts[1]); r.tag = decodeURIComponent(parts[1]); r.messageId = parts[2] ? Number(parts[2]) : null; }
   else if (parts[0] === 'calendar') { r.name = 'calendar'; r.sub = parts[1] || null; }
   else if (parts[0] === 'attachments') { r.name = 'attachments'; }
+  else if (parts[0] === 'mailings') { r.name = 'mailings'; r.sub = parts[1] || null; }
   else if (parts[0] === 'contacts') { r.name = 'contacts'; r.sub = parts[1] || null; }
   else if (parts[0] === 'cleanup') { r.name = 'cleanup'; }
   else if (POPOUT && parts[0] === 'm') { r.name = 'message'; r.messageId = parts[1] ? Number(parts[1]) : null; }
@@ -482,7 +484,7 @@ export function route() {
     return;
   }
   renderSidebar();
-  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar' || r.name === 'attachments' || r.name === 'cleanup' || r.name === 'contacts');
+  app.classList.toggle('mode-page', r.name === 'settings' || r.name === 'calendar' || r.name === 'attachments' || r.name === 'cleanup' || r.name === 'contacts' || r.name === 'mailings');
   app.classList.toggle('show-reader', !!r.messageId);
 
   if (r.name === 'settings') {
@@ -495,6 +497,10 @@ export function route() {
   }
   if (r.name === 'contacts') {
     routeContacts(ui.page, r.sub, prev.name);
+    return;
+  }
+  if (r.name === 'mailings') {
+    routeMailings(ui.page, r.sub);
     return;
   }
   if (r.name === 'cleanup') {

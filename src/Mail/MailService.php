@@ -210,6 +210,10 @@ final class MailService
                     . " AND (INSTR(m.snippet, ' wrote') = 0 OR INSTR(m.snippet, '?') < INSTR(m.snippet, ' wrote'))))"
                     . ' AND NOT EXISTS (SELECT 1 FROM #__messages t WHERE t.thread_key = m.thread_key'
                     . ' AND t.id <> m.id AND t.sort_at > m.sort_at AND t.folder_id IN ' . $inList($ids($notRole('trash', 'junk'))) . ')';
+                if ((int) \App\Core\Settings::get('mailings_used', 0)) {
+                    // Serienmails warten nicht auf Antwort
+                    $where .= ' AND NOT EXISTS (SELECT 1 FROM #__mailing_recipients mr WHERE mr.message_id = m.message_id)';
+                }
                 $params['asince'] = gmdate('Y-m-d H:i:s', time() - self::WAITING_DAYS * 86400);
                 $params['auntil'] = gmdate('Y-m-d H:i:s', time() - self::AWAITING_HOURS * 3600);
                 break;

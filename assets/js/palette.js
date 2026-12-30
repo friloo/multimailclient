@@ -14,7 +14,7 @@ function staticItems(extra) {
     ['Alle Posteingänge', 'inbox', '#/v/inbox'], ['Ungelesen', 'mail', '#/v/unread'], ['Markiert', 'star', '#/v/flagged'],
     ['Wartet auf mich', 'reply', '#/v/waiting'], ['Wartet auf andere', 'forward', '#/v/awaiting'], ['Zurückgestellt', 'clock', '#/v/snoozed'],
     ['Newsletter', 'newspaper', '#/v/newsletters'], ['Gesendet', 'send', '#/v/sent'], ['Entwürfe', 'pen', '#/drafts'],
-    ['Kalender', 'calendar', '#/calendar'], ['Kontakte', 'users', '#/contacts'], ['Anhänge', 'paperclip', '#/attachments'],
+    ['Kalender', 'calendar', '#/calendar'], ['Kontakte', 'users', '#/contacts'], ['Serienmails', 'send', '#/mailings'], ['Anhänge', 'paperclip', '#/attachments'],
   ].map(([label, ic, hash]) => ({ group: 'Gehe zu', label, icon: ic, run: go(hash) }));
   const folders = state.accounts.flatMap((a) => (a.folders || []).filter((f) => f.selectable || f.role).map((f) => ({
     group: 'Ordner', label: f.label, hint: a.name, icon: 'folder', run: go('#/f/' + f.id),
@@ -27,6 +27,7 @@ function staticItems(extra) {
   const commands = [
     { label: 'Neue E-Mail', icon: 'pen', keys: 'c', run: () => openCompose({}) },
     { label: 'Neuer Termin', icon: 'calendar', run: () => editEvent(null) },
+    { label: 'Neue Serienmail', icon: 'users', run: () => { location.hash = '#/mailings/new'; } },
     { label: 'Jetzt abrufen', icon: 'refresh', run: () => syncNow({ force: true }) },
     { label: 'Kompakte Ansicht umschalten', icon: 'list', keys: 'd', run: () => toggleDensity() },
     { label: 'Tastenkürzel anzeigen', icon: 'keyboard', keys: '?', run: () => extra.shortcuts?.() },

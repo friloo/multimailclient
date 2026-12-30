@@ -96,3 +96,32 @@ test('Telefon gleicht Kontakte und Termine über CardDAV/CalDAV ab', async ({ pa
     await phone.dispose();
   }
 });
+
+test('Serienmail: Vorschau mit Platzhaltern, Start, Fortschritt, Abbrechen', async ({ page }) => {
+  await page.goto('/#/mailings/new');
+  const subject = `Serie ${Date.now()}`;
+  await page.locator('summary', { hasText: 'Liste einfügen' }).click();
+  await page.locator('.mailing-paste textarea').fill('E-Mail;Vorname;Firma\nanna@test.example;Anna;Gartenbau GmbH\nbernd@test.example;;\nkaputt\nanna@test.example;Anna;');
+  await page.getByPlaceholder('z. B. Einladung zum Sommerfest').fill(`${subject} für {Firma|Sie}`);
+  await page.locator('textarea.mailing-body').fill('Hallo {Vorname|zusammen},\n\nwir laden ein.');
+  await page.getByRole('button', { name: 'Vorschau' }).click();
+  const prev = page.locator('.mailing-preview');
+  await expect(prev).toContainText('Vorschau – 2 Empfänger');
+  await expect(prev).toContainText('1 doppelte Adresse');
+  await expect(prev).toContainText(`${subject} für Gartenbau GmbH`);
+  await expect(prev).toContainText('Hallo Anna,');
+  await expect(prev).toContainText('Hallo zusammen,');
+  await page.getByRole('button', { name: 'Senden starten' }).click();
+  await page.locator('.modal').getByRole('button', { name: 'Senden starten' }).click();
+  await expect(page).toHaveURL(/#\/mailings\/\d+/);
+  await expect(page.locator('.mailing-page')).toContainText(/[12] von 2 gesendet/);
+  await expect(page.locator('.mailing-rcpts')).toContainText('anna@test.example');
+  const cancel = page.locator('.mailing-page').getByRole('button', { name: 'Abbrechen', exact: true });
+  if (await cancel.isVisible()) {
+    await cancel.click();
+    await page.locator('.modal').getByRole('button', { name: 'Serienmail abbrechen' }).click();
+    await expect(page.locator('.mailing-page')).toContainText('Abgebrochen');
+  }
+  await page.goto('/#/mailings');
+  await expect(page.locator('.mailing-list')).toContainText(subject);
+});
