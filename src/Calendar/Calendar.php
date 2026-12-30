@@ -665,10 +665,10 @@ final class Calendar
      * @param list<array{0: int, 1: int}> $busy belegte Zeiten (Unix-Sekunden), sonst aus dem Kalender
      * @return list<array{start: string, end: string}> UTC als ISO 8601
      */
-    public static function freeSlots(int $minutes, int $days = 7, int $limit = 6, int $dayStart = 9, int $dayEnd = 17, ?array $busy = null, ?int $now = null, int $perDay = 2, ?string $tzName = null, bool $spread = true, string $weekdays = '12345', bool $allDayBlocks = false): array
+    public static function freeSlots(int $minutes, int $days = 7, int $limit = 6, int $dayStart = 9, int $dayEnd = 17, ?array $busy = null, ?int $now = null, int $perDay = 2, ?string $tzName = null, bool $spread = true, string $weekdays = '12345', bool $allDayBlocks = false, int $bufferMin = 15, int $noticeMin = 60): array
     {
         $minutes = max(15, min(480, $minutes));
-        $days = max(1, min(30, $days));
+        $days = max(1, min(60, $days));
         $now ??= time();
         $tz = new \DateTimeZone($tzName ?? self::timezone());
         if ($busy === null) {
@@ -693,7 +693,8 @@ final class Calendar
         }
         $step = 30 * 60;
         $len = $minutes * 60;
-        $earliest = (int) (ceil(($now + 3600) / $step) * $step);
+        $earliest = (int) (ceil(($now + max(0, $noticeMin) * 60) / $step) * $step);
+        $gap = max(0, min(240, $bufferMin)) * 60;
         $out = [];
         $day = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
         for ($d = 0; $d <= $days + 14 && count($out) < $limit; $d++) {
@@ -713,8 +714,8 @@ final class Calendar
             for ($t = max($from, $earliest); $t + $len <= $to && $n < $perDay && count($out) < $limit; $t += $step) {
                 $free = true;
                 foreach ($busy as [$bs, $be]) {
-                    // 15 Minuten Luft zwischen Terminen
-                    if ($t < $be + 900 && $t + $len > $bs - 900) {
+                    // Luft zwischen Terminen (Standard 15 Minuten)
+                    if ($t < $be + $gap && $t + $len > $bs - $gap) {
                         $free = false;
                         break;
                     }

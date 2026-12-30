@@ -579,6 +579,22 @@ final class SettingsController
         ]);
     }
 
+    /** Sicherung mit privaten S/MIME-Schlüsseln (geschützt durch ein Sicherungspasswort). */
+    public function backupWithKeys(Request $req): Response
+    {
+        if (!Auth::isAdmin()) {
+            return Response::error('Nur Administratoren dürfen Sicherungen erstellen.', 403);
+        }
+        $pw = (string) $req->input('key_password', '');
+        try {
+            $data = Backup::export($pw);
+        } catch (\InvalidArgumentException $e) {
+            return Response::error($e->getMessage(), 422);
+        }
+        Audit::log('backup.export', ['smime_keys' => count($data['smime_identities'] ?? [])]);
+        return Response::json(['ok' => true, 'backup' => $data, 'filename' => 'multimailclient-sicherung-' . gmdate('Y-m-d') . '.json']);
+    }
+
     /** Sicherung einlesen: { data: {...} } */
     public function restoreBackup(Request $req): Response
     {
@@ -589,7 +605,8 @@ final class SettingsController
         if (!is_array($data)) {
             return Response::error('Die Datei konnte nicht gelesen werden.', 422);
         }
-        $result = Backup::import($data);
+        $pw = (string) ($req->all()['key_password'] ?? '');
+        $result = Backup::import($data, $pw !== '' ? $pw : null);
         Audit::log('backup.import', $result);
         return Response::json(['ok' => true, 'result' => $result]);
     }

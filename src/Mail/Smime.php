@@ -191,6 +191,23 @@ final class Smime
         $db->update('smime_certs', $row, 'id = :id', ['id' => $old['id']]);
     }
 
+    public static function hasCert(string $email): bool
+    {
+        return Database::get()->value('SELECT COUNT(*) FROM #__smime_certs WHERE email = :e', ['e' => strtolower(trim($email))]) > 0;
+    }
+
+    /** Aus der Sicherung: ein Zertifikat für genau eine Adresse, mit seiner bisherigen Herkunft. */
+    public static function restoreCert(string $email, string $pem, string $source): bool
+    {
+        $email = strtolower(trim($email));
+        $info = self::info($pem);
+        if ($info === null || !in_array($email, $info['emails'], true) || !self::canEncrypt($pem)) {
+            return false;
+        }
+        self::store($email, $pem, (string) openssl_x509_fingerprint($pem, 'sha256'), $info, $source);
+        return true;
+    }
+
     /** Vorschlag übernehmen (der Nutzer hat den Fingerabdruck geprüft). */
     public static function confirmCandidate(int $id): void
     {

@@ -1602,7 +1602,8 @@ async function bookingTab(el) {
 }
 
 function bookingPageDialog(p, onSaved) {
-  const v = p || { title: 'Gespräch', duration_min: 30, days_ahead: 14, day_start: 9, day_end: 17, weekdays: '12345', auto_confirm: false, enabled: true, description: '', location: '' };
+  const v = p || { title: 'Gespräch', duration_min: 30, days_ahead: 14, day_start: 9, day_end: 17, weekdays: '12345', auto_confirm: false, enabled: true, description: '', location: '',
+    buffer_min: 15, notice_hours: 1, max_per_day: 0, lang: 'auto' };
   const accounts = state.accounts.filter((a) => a.enabled);
   const title = h('input', { value: v.title, maxlength: 200 });
   const desc = h('textarea', { rows: 3, maxlength: 2000 }, v.description || '');
@@ -1615,12 +1616,18 @@ function bookingPageDialog(p, onSaved) {
   const account = h('select', null, accounts.map((a) => h('option', { value: a.id, selected: a.id === v.account_id }, `${a.name} <${a.email}>`)));
   const auto = h('input', { type: 'checkbox', checked: v.auto_confirm });
   const enabled = h('input', { type: 'checkbox', checked: v.enabled });
+  const opt = (vals, cur, label) => h('select', null, vals.map((x) => h('option', { value: x, selected: x === cur }, label(x))));
+  const buffer = opt([0, 5, 10, 15, 30, 45, 60], v.buffer_min ?? 15, (m) => m === 0 ? 'keiner' : `${m} Minuten`);
+  const notice = opt([0, 1, 2, 4, 12, 24, 48, 72, 168], v.notice_hours ?? 1, (n) => n === 0 ? 'keiner' : n === 1 ? '1 Stunde' : n < 24 ? `${n} Stunden` : n === 24 ? '1 Tag' : n === 168 ? '1 Woche' : `${n / 24} Tage`);
+  const perDay = opt([0, 1, 2, 3, 4, 5, 6, 8, 10], v.max_per_day ?? 0, (n) => n === 0 ? 'unbegrenzt' : n === 1 ? '1 Termin' : `${n} Termine`);
+  const lang = h('select', null, [['auto', 'nach Browser des Gastes'], ['de', 'Deutsch'], ['en', 'Englisch']].map(([k, l]) => h('option', { value: k, selected: k === (v.lang || 'auto') }, l)));
   const save = async (path) => {
     try {
       const r = await post(path, {
         title: title.value.trim(), description: desc.value, location: location.value.trim(), duration_min: +duration.value, days_ahead: +days.value,
         day_start: +from.value, day_end: +to.value, weekdays: wd.map((x) => x.querySelector('input')).filter((x) => x.checked).map((x) => x.value).join(''),
         account_id: +account.value, auto_confirm: auto.checked, enabled: enabled.checked,
+        buffer_min: +buffer.value, notice_hours: +notice.value, max_per_day: +perDay.value, lang: lang.value,
       });
       toast('Buchungsseite gespeichert.', 'success');
       onSaved(r);
@@ -1644,6 +1651,8 @@ function bookingPageDialog(p, onSaved) {
     h('div', { class: 'row-fields' }, field('Dauer', duration), field('Buchbar für', days)),
     h('div', { class: 'row-fields' }, field('Ab', from), field('Bis', to)),
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Wochentage'), h('div', { class: 'weekday-checks' }, wd)),
+    h('div', { class: 'row-fields' }, field('Puffer zwischen Terminen', buffer), field('Mindestvorlauf', notice)),
+    h('div', { class: 'row-fields' }, field('Höchstens pro Tag', perDay), field('Sprache der Seite', lang)),
     accounts.length > 1 ? field('Einladung verschicken von', account) : account,
     check('Sofort bestätigen', auto, 'Die Einladung geht ohne Ihre Prüfung direkt an die buchende Person.'),
     check('Seite eingeschaltet', enabled)), {
@@ -1885,6 +1894,20 @@ async function snippetsTab(el) {
 
 // ---------------------------------------------------------------- Sicherung
 async function backupTab(el) {
+  const keysBox = h('input', { type: 'checkbox' });
+  const keyPw = h('input', { type: 'password', class: 'input', autocomplete: 'new-password', minlength: 10 });
+  keysBox.addEventListener('change', () => { keyPw.closest('.field').hidden = !keysBox.checked; if (keysBox.checked) keyPw.focus(); });
+  const download = async () => {
+    if (!keysBox.checked) { location.href = BASE + '/api/backup'; return; }
+    try {
+      const r = await post('/api/backup/export', { key_password: keyPw.value });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(r.backup, null, 2)], { type: 'application/json' }));
+      const a = h('a', { href: url, download: r.filename });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast(`Sicherung mit ${(r.backup.smime_identities || []).length} S/MIME-Schlüssel(n) heruntergeladen.`, 'success');
+    } catch (e) { errorToast(e); }
+  };
   const fileInput = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
   const result = h('div');
   fileInput.addEventListener('change', async () => {
@@ -1894,21 +1917,30 @@ async function backupTab(el) {
     let data;
     try { data = JSON.parse(await file.text()); } catch { toast('Die Datei ist keine gültige Sicherung.', 'error'); return; }
     const n = (data.accounts || []).length;
-    if (!(await confirmDialog('Sicherung einlesen?', `Aus der Sicherung werden Einstellungen, ${n} Konto/Konten, Signaturen, Regeln, Textbausteine und Adressbuch-Einträge übernommen. Vorhandenes wird nicht überschrieben – bereits eingerichtete Konten bleiben, wie sie sind.`, { okLabel: 'Einlesen' }))) return;
+    if (!(await confirmDialog('Sicherung einlesen?', `Aus der Sicherung werden Einstellungen, ${n} Konto/Konten, Signaturen, Regeln, Textbausteine, Buchungsseiten, Zertifikate und Adressbuch-Einträge übernommen. Vorhandenes wird nicht überschrieben – bereits eingerichtete Konten bleiben, wie sie sind.`, { okLabel: 'Einlesen' }))) return;
+    let keyPassword = '';
+    if ((data.smime_identities || []).length) {
+      keyPassword = await promptDialog('S/MIME-Schlüssel einlesen', 'Sicherungspasswort', '', { type: 'password', text: 'Die Sicherung enthält private S/MIME-Schlüssel. Geben Sie das Sicherungspasswort ein, das beim Herunterladen gesetzt wurde – oder lassen Sie das Feld leer, um sie auszulassen.' });
+      if (keyPassword === null) return;
+    }
     try {
-      const r = (await post('/api/backup', { data })).result;
+      const r = (await post('/api/backup', { data, key_password: keyPassword })).result;
       applyCounts(await api('/api/counts'));
       mount(result, h('div', { class: 'banner banner-ok' }, icon('check', 18), h('div', null,
         h('strong', null, 'Sicherung eingelesen.'),
         h('div', { class: 'small' }, `${r.accounts} Konto/Konten neu angelegt (${r.accounts_skipped} bereits vorhanden), ${r.signatures} Signaturen, ${r.rules} Regeln (${r.rules_skipped} übersprungen), ${r.snippets} Textbausteine, ${r.contacts} Adressen.`),
+        h('div', { class: 'small' }, `${r.booking_pages ?? 0} Buchungsseiten, ${r.smime_certs ?? 0} Zertifikate von Kontakten, ${r.smime_identities ?? 0} eigene S/MIME-Schlüssel` + (r.smime_identities_skipped ? ` (${r.smime_identities_skipped} ausgelassen)` : '') + '.'),
         r.accounts ? h('div', { class: 'small' }, 'Neue Konten sind noch ausgeschaltet: Bitte unter „Konten“ jeweils das Passwort eintragen und „Konto aktiv“ einschalten.') : null)));
     } catch (e) { errorToast(e); }
   });
   mount(el,
     card('Sicherung herunterladen',
-      h('p', { class: 'muted' }, 'Sichert die Einrichtung als Datei: Einstellungen, Konten (Server, Benutzer, Aliase – ohne Passwörter), Signaturen, Regeln, Textbausteine und von Hand gepflegte Adressen.'),
+      h('p', { class: 'muted' }, 'Sichert die Einrichtung als Datei: Einstellungen, Konten (Server, Benutzer, Aliase – ohne Passwörter), Signaturen, Regeln, Textbausteine, Buchungsseiten (mit gleichem Link), Zertifikate Ihrer Kontakte und von Hand gepflegte Adressen.'),
       h('p', { class: 'muted small' }, 'Nicht enthalten: Passwörter, API-Schlüssel der KI, KI-Zugänge und die E-Mails selbst – die liegen auf Ihren Mailservern und werden nach dem Einrichten neu abgerufen.'),
-      h('div', { class: 'actions' }, h('a', { class: 'btn btn-primary', href: BASE + '/api/backup', download: '' }, icon('download', 16), 'Sicherung herunterladen'))),
+      h('label', { class: 'check' }, keysBox, ' Eigene S/MIME-Schlüssel einschließen'),
+      h('div', { class: 'field', hidden: true }, h('label', null, 'Sicherungspasswort (mind. 10 Zeichen)'), keyPw,
+        h('div', { class: 'hint' }, 'Schützt die privaten Schlüssel in der Datei. Ohne dieses Passwort lassen sie sich nicht wiederherstellen – notieren Sie es sicher.')),
+      h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: download }, icon('download', 16), 'Sicherung herunterladen'))),
     card('Sicherung einlesen',
       h('p', { class: 'muted' }, 'Zum Umzug auf einen neuen Server oder nach einer Neuinstallation. Vorhandene Konten, Regeln und Textbausteine bleiben unverändert; neue Konten werden ausgeschaltet angelegt, bis Sie das Passwort eintragen.'),
       fileInput, result,

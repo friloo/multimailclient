@@ -310,18 +310,19 @@ export function confirmDialog(title, text, { okLabel = 'OK', danger = false } = 
   });
 }
 
-export function promptDialog(title, label, value = '') {
+export function promptDialog(title, label, value = '', { type = 'text', text } = {}) {
   return new Promise((resolve) => {
-    const input = h('input', { type: 'text', value });
+    const input = h('input', { type, value, autocomplete: type === 'password' ? 'off' : null });
     let done = false;
-    const m = modal(title, h('label', { class: 'field' }, label, input), {
+    const val = () => (type === 'password' ? input.value : input.value.trim());
+    const m = modal(title, h('div', null, text ? h('p', { class: 'muted' }, text) : null, h('label', { class: 'field' }, label, input)), {
       actions: [
         { label: 'Abbrechen', onclick: () => { done = true; resolve(null); } },
-        { label: 'OK', primary: true, onclick: () => { done = true; resolve(input.value.trim()); } },
+        { label: 'OK', primary: true, onclick: () => { done = true; resolve(val()); } },
       ],
       onClose: () => { if (!done) resolve(null); },
     });
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { done = true; resolve(input.value.trim()); m.close(); } });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { done = true; resolve(val()); m.close(); } });
   });
 }
 

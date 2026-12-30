@@ -21,8 +21,14 @@ final class Booking
 {
     public const MAX_PER_IP_HOUR = 3;
     public const MAX_OPEN = 30;
+    /** So oft darf ein Gast seinen Termin verschieben. */
+    public const MAX_MOVES = 3;
 
     // ------------------------------------------------------------------ Seiten
+
+    /** Einstellungen einer Seite, die in die Sicherung wandern. */
+    public const PAGE_FIELDS = ['title', 'description', 'duration_min', 'days_ahead', 'day_start', 'day_end', 'weekdays', 'location', 'auto_confirm', 'enabled',
+        'buffer_min', 'notice_hours', 'max_per_day', 'lang'];
 
     public static function pages(): array
     {
@@ -84,6 +90,10 @@ final class Booking
             'account_id' => (int) $acc['id'],
             'auto_confirm' => !empty($in['auto_confirm']) ? 1 : 0,
             'enabled' => !array_key_exists('enabled', $in) || !empty($in['enabled']) ? 1 : 0,
+            'buffer_min' => max(0, min(120, (int) ($in['buffer_min'] ?? 15))),
+            'notice_hours' => max(0, min(336, (int) ($in['notice_hours'] ?? 1))),
+            'max_per_day' => max(0, min(50, (int) ($in['max_per_day'] ?? 0))),
+            'lang' => in_array($in['lang'] ?? 'auto', ['auto', 'de', 'en'], true) ? (string) ($in['lang'] ?? 'auto') : 'auto',
         ];
         if ($id === null) {
             $data += ['token' => bin2hex(random_bytes(12)), 'created_at' => $db->now()];
@@ -120,6 +130,8 @@ final class Booking
             'day_start' => (int) $p['day_start'], 'day_end' => (int) $p['day_end'], 'weekdays' => $p['weekdays'],
             'location' => $p['location'], 'account_id' => (int) $p['account_id'],
             'auto_confirm' => (bool) $p['auto_confirm'], 'enabled' => (bool) $p['enabled'],
+            'buffer_min' => (int) ($p['buffer_min'] ?? 15), 'notice_hours' => (int) ($p['notice_hours'] ?? 1),
+            'max_per_day' => (int) ($p['max_per_day'] ?? 0), 'lang' => (string) ($p['lang'] ?? 'auto'),
         ];
     }
 
@@ -128,8 +140,22 @@ final class Booking
     /** @return list<array{start: string, end: string}> UTC */
     public static function slots(array $page, ?int $now = null): array
     {
-        return Calendar::freeSlots((int) $page['duration_min'], (int) $page['days_ahead'], 500, (int) $page['day_start'], (int) $page['day_end'],
-            null, $now, 100, null, false, (string) $page['weekdays'], true);
+        $slots = Calendar::freeSlots((int) $page['duration_min'], (int) $page['days_ahead'], 500, (int) $page['day_start'], (int) $page['day_end'],
+            null, $now, 100, null, false, (string) $page['weekdays'], true, (int) ($page['buffer_min'] ?? 15), (int) ($page['notice_hours'] ?? 1) * 60);
+        $max = (int) ($page['max_per_day'] ?? 0);
+        if ($max <= 0 || !$slots) {
+            return $slots;
+        }
+        // Höchstzahl pro Tag: bestehende Buchungen dieser Seite zählen (lokaler Tag)
+        $tz = new \DateTimeZone(Calendar::timezone());
+        $day = static fn (string $utc): string => (new \DateTimeImmutable($utc . (str_ends_with($utc, 'Z') ? '' : ' UTC')))->setTimezone($tz)->format('Y-m-d');
+        $count = [];
+        foreach (Database::get()->all("SELECT start_at FROM #__bookings WHERE page_id = :p AND status IN ('requested', 'confirmed') AND end_at > :now",
+            ['p' => (int) $page['id'], 'now' => gmdate('Y-m-d H:i:s', $now ?? time())]) as $b) {
+            $k = $day((string) $b['start_at']);
+            $count[$k] = ($count[$k] ?? 0) + 1;
+        }
+        return array_values(array_filter($slots, static fn ($s) => ($count[$day($s['start'])] ?? 0) < $max));
     }
 
     // ------------------------------------------------------------------ Anfragen
@@ -138,7 +164,7 @@ final class Booking
      * Anfrage über die öffentliche Seite.
      * @return array{status: string, start: string, end: string}
      */
-    public static function request(array $page, string $start, string $name, string $email, string $note, string $ip): array
+    public static function request(array $page, string $start, string $name, string $email, string $note, string $ip, string $manageBase = ''): array
     {
         $name = trim((string) preg_replace('/[\r\n\t]+/', ' ', $name));
         $email = strtolower(trim($email));
@@ -176,7 +202,9 @@ final class Booking
             if ($slot === null) {
                 throw new \InvalidArgumentException('Dieser Termin ist leider nicht mehr frei. Bitte einen anderen wählen.');
             }
-            $desc = "Gebucht über die Seite „{$page['title']}“.\nName: {$name}\nE-Mail: {$email}" . ($note !== '' ? "\n\nNachricht:\n{$note}" : '');
+            $guestToken = bin2hex(random_bytes(16));
+            $desc = "Gebucht über die Seite „{$page['title']}“.\nName: {$name}\nE-Mail: {$email}" . ($note !== '' ? "\n\nNachricht:\n{$note}" : '')
+                . ($manageBase !== '' ? "\n\n" . self::t($page, 'Absagen oder verschieben:') . ' ' . $manageBase . $guestToken : '');
             $ev = Calendar::save([
                 'account_id' => (int) $page['account_id'],
                 'summary' => mb_substr($page['title'] . ': ' . $name, 0, 300),
@@ -190,7 +218,7 @@ final class Booking
                 'page_id' => (int) $page['id'], 'event_id' => $eventId,
                 'start_at' => gmdate('Y-m-d H:i:s', strtotime($slot['start'])), 'end_at' => gmdate('Y-m-d H:i:s', strtotime($slot['end'])),
                 'name' => mb_substr($name, 0, 200), 'email' => $email, 'note' => mb_substr($note, 0, 2000),
-                'status' => 'requested', 'ip_hash' => $ipHash, 'created_at' => $db->now(),
+                'status' => 'requested', 'ip_hash' => $ipHash, 'created_at' => $db->now(), 'guest_token' => $guestToken,
             ]);
         } finally {
             $db->value("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '.mmc_booking'))");
@@ -214,7 +242,142 @@ final class Booking
             ]);
         } catch (\Throwable) {
         }
-        return ['status' => $status, 'start' => $slot['start'], 'end' => $slot['end']];
+        return ['status' => $status, 'start' => $slot['start'], 'end' => $slot['end'], 'guest_token' => $guestToken];
+    }
+
+    // ------------------------------------------------------------------ Gäste: absagen, verschieben
+
+    /** Buchung über den Link des Gastes: [Buchung, Seite] oder null. */
+    public static function byGuestToken(string $token): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{32}$/', $token)) {
+            return null;
+        }
+        $b = Database::get()->one('SELECT * FROM #__bookings WHERE guest_token = :t', ['t' => $token]);
+        if ($b === null) {
+            return null;
+        }
+        $p = Database::get()->one('SELECT * FROM #__booking_pages WHERE id = :id', ['id' => (int) $b['page_id']]);
+        return $p !== null ? [$b, $p] : null;
+    }
+
+    /** Kann der Gast noch etwas ändern? (offen oder bestätigt und noch nicht begonnen) */
+    public static function guestCanChange(array $b): bool
+    {
+        return in_array($b['status'], ['requested', 'confirmed'], true) && strtotime($b['start_at'] . ' UTC') > time();
+    }
+
+    /**
+     * Der Gast sagt ab. War der Termin bestätigt, bekommt er die Absage als Kalenderdatei –
+     * an dieselbe Adresse, an die schon die Einladung ging; sonst geht keine Mail hinaus.
+     */
+    public static function guestCancel(array $b): void
+    {
+        if (!self::guestCanChange($b)) {
+            throw new \InvalidArgumentException('Dieser Termin lässt sich nicht mehr absagen.');
+        }
+        if ($b['event_id'] && Calendar::find((int) $b['event_id']) !== null) {
+            Calendar::remove((int) $b['event_id'], $b['status'] === 'confirmed');
+        }
+        Database::get()->update('bookings', ['status' => 'cancelled', 'event_id' => null], 'id = :id', ['id' => (int) $b['id']]);
+        Audit::log('booking.cancelled', ['id' => (int) $b['id']], 'Gast');
+        self::notifyOwner('Termin abgesagt', $b['name'] . ' · ' . self::whenUtc((string) $b['start_at'], (string) $b['end_at']), (int) $b['id']);
+    }
+
+    /**
+     * Der Gast wählt eine andere Zeit. Ohne „sofort bestätigen“ wird daraus wieder eine Anfrage,
+     * die der Nutzer bestätigt – mit „sofort bestätigen“ geht die geänderte Einladung direkt hinaus.
+     */
+    public static function guestMove(array $b, array $page, string $start): array
+    {
+        if (!self::guestCanChange($b)) {
+            throw new \InvalidArgumentException('Dieser Termin lässt sich nicht mehr verschieben.');
+        }
+        if ((int) $b['moves'] >= self::MAX_MOVES) {
+            throw new \InvalidArgumentException('Der Termin wurde schon mehrmals verschoben. Bitte melden Sie sich direkt.');
+        }
+        $event = $b['event_id'] ? Calendar::find((int) $b['event_id']) : null;
+        if ($event === null) {
+            throw new \InvalidArgumentException('Dieser Termin lässt sich nicht mehr verschieben.');
+        }
+        $db = Database::get();
+        $db->value("SELECT GET_LOCK(CONCAT(DATABASE(), '.mmc_booking'), 10)");
+        try {
+            $ts = strtotime($start);
+            $slot = null;
+            foreach (self::slots($page) as $s) {
+                if ($ts !== false && strtotime($s['start']) === $ts) {
+                    $slot = $s;
+                    break;
+                }
+            }
+            if ($slot === null) {
+                throw new \InvalidArgumentException('Dieser Termin ist leider nicht mehr frei. Bitte einen anderen wählen.');
+            }
+            $confirmed = $b['status'] === 'confirmed';
+            $keep = $confirmed && (int) $page['auto_confirm'];
+            Calendar::save([
+                'account_id' => (int) $event['account_id'],
+                'summary' => $event['summary'], 'location' => $event['location'], 'description' => $event['description'],
+                'start' => $slot['start'], 'end' => $slot['end'],
+                'attendees' => $confirmed ? [['email' => $b['email'], 'name' => $b['name']]] : [],
+                'notify' => $keep,
+            ], (int) $event['id']);
+            if (!$keep) {
+                $db->update('events', ['status' => 'TENTATIVE'], 'id = :id', ['id' => (int) $event['id']]);
+            }
+            $db->update('bookings', [
+                'start_at' => gmdate('Y-m-d H:i:s', strtotime($slot['start'])), 'end_at' => gmdate('Y-m-d H:i:s', strtotime($slot['end'])),
+                'status' => $keep ? 'confirmed' : 'requested', 'moves' => (int) $b['moves'] + 1,
+            ], 'id = :id', ['id' => (int) $b['id']]);
+        } finally {
+            $db->value("SELECT RELEASE_LOCK(CONCAT(DATABASE(), '.mmc_booking'))");
+        }
+        Audit::log('booking.moved', ['id' => (int) $b['id']], 'Gast');
+        self::notifyOwner($keep ? 'Termin verschoben' : 'Terminanfrage verschoben', $b['name'] . ' · ' . self::whenUtc($slot['start'], $slot['end']), (int) $b['id']);
+        return ['status' => $keep ? 'confirmed' : 'requested', 'start' => $slot['start'], 'end' => $slot['end'], 'guest_token' => $b['guest_token']];
+    }
+
+    /** Kalenderdatei zum Eintragen beim Gast (vorläufig, solange nicht bestätigt). */
+    public static function guestIcs(array $b, array $page, string $organizerName): string
+    {
+        $event = $b['event_id'] ? Calendar::find((int) $b['event_id']) : null;
+        $acc = Accounts::find((int) $page['account_id']);
+        return Ics::build('PUBLISH', [
+            'uid' => $event['uid'] ?? ('booking-' . $b['id'] . '@multimailclient'),
+            'summary' => $page['title'] . ($organizerName !== '' ? ' – ' . $organizerName : ''),
+            'location' => (string) $page['location'],
+            'description' => (string) $page['description'],
+            'start' => gmdate('Y-m-d\TH:i:s\Z', strtotime($b['start_at'] . ' UTC')),
+            'end' => gmdate('Y-m-d\TH:i:s\Z', strtotime($b['end_at'] . ' UTC')),
+            'sequence' => (int) ($event['sequence'] ?? 0),
+            'status' => $b['status'] === 'confirmed' ? 'CONFIRMED' : 'TENTATIVE',
+            'organizer' => $acc !== null ? ['email' => $acc['email'], 'name' => $organizerName] : [],
+            'attendees' => [],
+        ]);
+    }
+
+    private static function whenUtc(string $start, string $end): string
+    {
+        $s = strtotime($start . (str_contains($start, 'T') ? '' : ' UTC'));
+        $e = strtotime($end . (str_contains($end, 'T') ? '' : ' UTC'));
+        $tz = new \DateTimeZone(Calendar::timezone());
+        return (new \DateTimeImmutable('@' . $s))->setTimezone($tz)->format('d.m.Y H:i') . '–' . (new \DateTimeImmutable('@' . $e))->setTimezone($tz)->format('H:i');
+    }
+
+    private static function notifyOwner(string $title, string $body, int $id): void
+    {
+        try {
+            Push::sendAll(['title' => $title, 'body' => $body, 'url' => '#/settings/booking', 'tag' => 'booking-' . $id]);
+        } catch (\Throwable) {
+        }
+    }
+
+    /** Ein Satz in der Sprache der Seite (für Text, den der Gast in der Einladung liest). */
+    private static function t(array $page, string $de): string
+    {
+        $en = ['Absagen oder verschieben:' => 'Cancel or reschedule:'];
+        return ($page['lang'] ?? 'auto') === 'en' ? ($en[$de] ?? $de) : $de;
     }
 
     /** Bestätigen: Termin festmachen und die Einladung an die anfragende Person schicken. */

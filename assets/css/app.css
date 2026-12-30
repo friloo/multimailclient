@@ -149,6 +149,7 @@ body.page { display: flex; align-items: flex-start; justify-content: center; pad
 .alert { padding: 10px 12px; border-radius: 8px; margin: 0 0 14px; font-size: .92em; }
 .alert-error { background: var(--danger-soft); color: var(--danger); }
 .alert-info { background: var(--primary-soft); }
+.alert-success { background: color-mix(in srgb, #16a34a 14%, transparent); color: #166534; }
 .steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 20px; font-size: .8em; color: var(--muted); }
 .steps li { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .steps li span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--hover); font-weight: 600; }
@@ -1373,6 +1374,13 @@ body.is-offline .offline-note { display: flex; }
 .book-hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .book-done { margin-top: 16px; padding: 16px; border-radius: 12px; background: color-mix(in srgb, #16a34a 12%, transparent); }
 .book-done h2 { margin: 0 0 8px; font-size: 1.1rem; }
+.book-done .book-manage { word-break: break-all; }
+.book-status { font-weight: 600; }
+.book-status-cancelled, .book-status-declined { color: var(--danger); }
+.book-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; margin-top: 16px; }
+.book-cancel summary { list-style: none; cursor: pointer; }
+.book-cancel summary::-webkit-details-marker { display: none; }
+.book-cancel[open] summary { margin-bottom: 8px; }
 
 /* Terminbuchung (Einstellungen) */
 .booking-pages, .booking-list { list-style: none; margin: 0 0 12px; padding: 0; }

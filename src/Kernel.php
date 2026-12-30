@@ -212,6 +212,9 @@ final class Kernel
         $r->post('/api/calendar/events/{id:\d+}/reminder', [$cal, 'reminder']);
         $r->get('/api/calendar/free', [$cal, 'free']);
         $booking = new BookingController();
+        $r->get('/book/m/{guest}/termin.ics', [$booking, 'guestIcs'], $stateless);
+        $r->get('/book/m/{guest}', [$booking, 'manage'], $stateless);
+        $r->post('/book/m/{guest}', [$booking, 'manageSubmit'], $stateless);
         $r->get('/book/{token}', [$booking, 'show'], $stateless);
         $r->post('/book/{token}', [$booking, 'submit'], $stateless);
         $r->get('/api/booking', [$booking, 'index']);
@@ -283,6 +286,7 @@ final class Kernel
         $r->post('/api/snippets/{id:\d+}/delete', [$settings, 'deleteSnippet']);
         $r->get('/api/backup', [$settings, 'backup']);
         $r->post('/api/backup', [$settings, 'restoreBackup']);
+        $r->post('/api/backup/export', [$settings, 'backupWithKeys']);
         $r->get('/api/settings', [$settings, 'settings']);
         $r->post('/api/settings', [$settings, 'saveSettings']);
         $r->get('/api/tokens', [$settings, 'tokens']);

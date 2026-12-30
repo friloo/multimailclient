@@ -13,11 +13,15 @@ use App\Mail\Folders;
 use App\Mail\Rules;
 use App\Mail\Signatures;
 use App\Mail\Snippets;
+use App\Mail\Smime;
+use App\Calendar\Booking;
 
 /**
  * Sicherung der Einrichtung als JSON – für den Umzug auf einen anderen Server.
  * Enthält bewusst KEINE Passwörter, API-Schlüssel oder Mails. Konten kommen beim Einlesen deaktiviert an;
  * nach Eingabe des Passworts lädt das Programm die Mails neu vom Mailserver.
+ * Private S/MIME-Schlüssel kommen nur mit, wenn beim Herunterladen ein Sicherungspasswort gesetzt wird –
+ * dann als passwortgeschützte PKCS#12-Datei, wie sie auch jedes Mailprogramm exportiert.
  */
 final class Backup
 {
@@ -33,7 +37,9 @@ final class Backup
     private const ACCOUNT_FIELDS = ['name', 'email', 'display_name', 'color', 'imap_host', 'imap_port', 'imap_security', 'imap_user',
         'smtp_host', 'smtp_port', 'smtp_security', 'smtp_user', 'verify_cert', 'save_sent'];
 
-    public static function export(): array
+    public const MIN_KEY_PASSWORD = 10;
+
+    public static function export(?string $keyPassword = null): array
     {
         $settings = [];
         foreach (self::SETTINGS as $k) {
@@ -85,11 +91,71 @@ final class Backup
             'snippets' => array_map(static fn ($s) => ['name' => $s['name'], 'shortcut' => $s['shortcut'], 'body_html' => $s['body_html']]
                 + ($s['kind'] === 'template' ? ['kind' => 'template', 'subject' => $s['subject'], 'to' => $s['to'], 'cc' => $s['cc']] : []), Snippets::all()),
             'contacts' => array_map(static fn ($c) => ['email' => $c['email'], 'name' => $c['name'], 'hidden' => (bool) $c['hidden']], $contacts),
-        ];
+            'booking_pages' => self::exportBookingPages($emailOf),
+            'smime_certs' => self::exportCerts(),
+        ] + ($keyPassword !== null ? ['smime_identities' => self::exportIdentities($emailOf, $keyPassword)] : []);
+    }
+
+    private static function exportBookingPages(array $emailOf): array
+    {
+        try {
+            $rows = Database::get()->all('SELECT * FROM #__booking_pages ORDER BY id');
+        } catch (\Throwable) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $r) {
+            if (!isset($emailOf[(int) $r['account_id']])) {
+                continue;
+            }
+            $page = ['account' => $emailOf[(int) $r['account_id']], 'token' => $r['token']];
+            foreach (Booking::PAGE_FIELDS as $f) {
+                if (array_key_exists($f, $r)) {
+                    $page[$f] = $r[$f];
+                }
+            }
+            $out[] = $page;
+        }
+        return $out;
+    }
+
+    /** Zertifikate der Kontakte (öffentlich) samt Herkunft – bestätigte bleiben bestätigt. */
+    private static function exportCerts(): array
+    {
+        try {
+            $rows = Database::get()->all("SELECT email, cert_pem, source FROM #__smime_certs WHERE source <> 'own' ORDER BY email");
+        } catch (\Throwable) {
+            return [];
+        }
+        return array_map(static fn ($r) => ['email' => $r['email'], 'cert' => $r['cert_pem'], 'source' => $r['source']], $rows);
+    }
+
+    private static function exportIdentities(array $emailOf, string $password): array
+    {
+        if (mb_strlen($password) < self::MIN_KEY_PASSWORD) {
+            throw new \InvalidArgumentException('Das Sicherungspasswort braucht mindestens ' . self::MIN_KEY_PASSWORD . ' Zeichen.');
+        }
+        if (!Smime::available()) {
+            return [];
+        }
+        $out = [];
+        foreach (Database::get()->all('SELECT * FROM #__smime_identities ORDER BY account_id') as $i) {
+            if (!isset($emailOf[(int) $i['account_id']])) {
+                continue;
+            }
+            $key = Crypto::fromConfig()->decrypt((string) $i['key_enc']);
+            preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', (string) ($i['chain_pem'] ?? ''), $m);
+            $p12 = '';
+            if (!openssl_pkcs12_export((string) $i['cert_pem'], $p12, $key, $password, $m[0] ? ['extracerts' => $m[0]] : [])) {
+                continue;
+            }
+            $out[] = ['account' => $emailOf[(int) $i['account_id']], 'p12' => base64_encode($p12), 'sign_default' => (bool) $i['sign_default']];
+        }
+        return $out;
     }
 
     /** Einlesen: ergänzt, überschreibt nichts Vorhandenes. Liefert eine Zusammenfassung. */
-    public static function import(array $data): array
+    public static function import(array $data, ?string $keyPassword = null): array
     {
         if (($data['format'] ?? '') !== self::FORMAT || (int) ($data['version'] ?? 0) < 1) {
             throw new \InvalidArgumentException('Das ist keine Sicherungsdatei von MultiMailClient.');
@@ -98,7 +164,8 @@ final class Backup
             throw new \InvalidArgumentException('Die Sicherung stammt aus einer neueren Version – bitte zuerst aktualisieren.');
         }
         $db = Database::get();
-        $out = ['settings' => 0, 'accounts' => 0, 'accounts_skipped' => 0, 'signatures' => 0, 'rules' => 0, 'rules_skipped' => 0, 'snippets' => 0, 'contacts' => 0];
+        $out = ['settings' => 0, 'accounts' => 0, 'accounts_skipped' => 0, 'signatures' => 0, 'rules' => 0, 'rules_skipped' => 0, 'snippets' => 0, 'contacts' => 0,
+            'booking_pages' => 0, 'smime_certs' => 0, 'smime_identities' => 0, 'smime_identities_skipped' => 0];
 
         $rules = SettingsController::settingRules();
         foreach (self::SETTINGS as $k) {
@@ -222,6 +289,72 @@ final class Backup
             } catch (\InvalidArgumentException) {
             }
         }
+        self::importBookingPages((array) ($data['booking_pages'] ?? []), $existing, $out);
+        self::importCerts((array) ($data['smime_certs'] ?? []), $out);
+        self::importIdentities((array) ($data['smime_identities'] ?? []), $existing, $keyPassword, $out);
         return $out;
+    }
+
+    private static function importBookingPages(array $pages, array $accounts, array &$out): void
+    {
+        $db = Database::get();
+        foreach ($pages as $p) {
+            if (!is_array($p) || !isset($p['account'], $accounts[strtolower((string) $p['account'])])) {
+                continue;
+            }
+            $token = (string) ($p['token'] ?? '');
+            if (preg_match('/^[a-f0-9]{24}$/', $token) && $db->value('SELECT COUNT(*) FROM #__booking_pages WHERE token = :t', ['t' => $token]) > 0) {
+                continue; // diese Seite gibt es hier schon
+            }
+            try {
+                $saved = Booking::savePage(['account_id' => $accounts[strtolower((string) $p['account'])]] + array_intersect_key($p, array_flip(Booking::PAGE_FIELDS)));
+                if (preg_match('/^[a-f0-9]{24}$/', $token)) {
+                    // gleicher Schlüssel → verschickte Links funktionieren weiter
+                    $db->update('booking_pages', ['token' => $token], 'id = :id', ['id' => $saved['id']]);
+                }
+                $out['booking_pages']++;
+            } catch (\InvalidArgumentException) {
+            }
+        }
+    }
+
+    private static function importCerts(array $certs, array &$out): void
+    {
+        foreach ($certs as $c) {
+            if (!is_array($c) || !is_string($c['cert'] ?? null) || !is_string($c['email'] ?? null)) {
+                continue;
+            }
+            if (Smime::hasCert((string) $c['email'])) {
+                continue;
+            }
+            $source = in_array($c['source'] ?? '', ['manual', 'confirmed', 'ca'], true) ? $c['source'] : 'legacy';
+            try {
+                if (Smime::restoreCert((string) $c['email'], $c['cert'], $source)) {
+                    $out['smime_certs']++;
+                }
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    private static function importIdentities(array $ids, array $accounts, ?string $password, array &$out): void
+    {
+        foreach ($ids as $i) {
+            if (!is_array($i) || !isset($i['account'], $i['p12'])) {
+                continue;
+            }
+            $acc = $accounts[strtolower((string) $i['account'])] ?? null;
+            if ($acc === null || $password === null || Smime::identity($acc) !== null) {
+                $out['smime_identities_skipped']++;
+                continue;
+            }
+            try {
+                Smime::import($acc, (string) base64_decode((string) $i['p12'], true), $password);
+                Smime::setSignDefault($acc, !empty($i['sign_default']));
+                $out['smime_identities']++;
+            } catch (\Throwable) {
+                $out['smime_identities_skipped']++;
+            }
+        }
     }
 }
