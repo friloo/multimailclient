@@ -102,3 +102,24 @@ test('Wartet auf andere: eigene Mails ohne Antwort, „Keine Antwort erwartet“
   await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
   await expect(page.locator('.msg-item', { hasText: 'Angebot Website-Relaunch' })).toHaveCount(1);
 });
+
+test('Mehrere Mails archivieren und mit „Rückgängig“ zurückholen', async ({ page }, testInfo) => {
+  await page.goto('/');
+  await openSidebar(page, testInfo);
+  await page.locator('.sidebar').getByText('E2E-Projekte', { exact: true }).click();
+  const items = page.locator('.msg-item');
+  await expect(items.filter({ hasText: 'Projektplan Q1' })).toBeVisible();
+  const before = await items.count();
+  for (const s of ['Projektplan Q1', 'Rückfragen Projektplan']) {
+    await items.filter({ hasText: s }).locator('input[type=checkbox]').evaluate((el) => el.click());
+  }
+  await expect(page.locator('.bulkbar')).toContainText('2 ausgewählt');
+  await page.locator('.bulkbar button[title="Archivieren"]').evaluate((el) => el.click());
+  const note = page.locator('.toast', { hasText: 'Archiviert (2).' });
+  await expect(note).toBeVisible();
+  await expect(items).toHaveCount(before - 2);
+  await note.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.locator('.toast', { hasText: 'Zurückgeholt (2).' })).toBeVisible();
+  await expect(items.filter({ hasText: 'Projektplan Q1' })).toBeVisible();
+  await expect(items.filter({ hasText: 'Rückfragen Projektplan' })).toBeVisible();
+});

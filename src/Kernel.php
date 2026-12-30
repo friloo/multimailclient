@@ -154,6 +154,7 @@ final class Kernel
         $r->get('/api/messages/newest', [$mail, 'newest']);
         $r->get('/api/messages/{id:\d+}', [$mail, 'show']);
         $r->post('/api/messages/action', [$mail, 'action']);
+        $r->post('/api/messages/undo', [$mail, 'undo']);
         $r->post('/api/messages/{id:\d+}/unsubscribe', [$mail, 'unsubscribe']);
         $r->post('/api/senders/allow-images', [$mail, 'allowImages']);
         $r->post('/api/senders/block', [$mail, 'blockSender']);

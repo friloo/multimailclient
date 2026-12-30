@@ -346,7 +346,8 @@ async function bulkAll(action, extra = {}) {
   try {
     const res = await post('/api/messages/action', { select: { view, q: state.query }, action, ...extra });
     applyCounts(res);
-    toast(`${res.count} Nachricht(en) bearbeitet.`, 'success');
+    if (res.undo) undoToast(`${res.count} Nachricht(en) bearbeitet.`, res.undo);
+    else toast(`${res.count} Nachricht(en) bearbeitet.`, 'success');
   } catch (e) { errorToast(e); }
   list.selected.clear();
   list.allMatching = false;
@@ -428,11 +429,28 @@ export async function doAction(ids, action, extra = {}) {
     if (action === 'noreply') noReplyToast(ids, res.count);
     else if (action === 'needreply') toast(state.route.view === 'awaiting' ? 'Steht wieder unter „Wartet auf andere“.' : 'Steht wieder unter „Wartet auf mich“.', 'success', 2500);
     else if (action === 'snooze') toast(`Zurückgestellt bis ${formatWhen(extra.until)}${extra.no_reply ? ' (falls keine Antwort)' : ''}.`, 'success', 3000);
+    else if (res.undo) undoToast(`${labels[action]} (${res.count}).`, res.undo);
     else if (labels[action]) toast(`${labels[action]} (${res.count}).`, 'success', 2500);
   } catch (e) {
     errorToast(e);
     loadList(false, true);
   }
+}
+
+/** Hinweis mit „Rückgängig“ nach Archivieren, Löschen, Verschieben */
+function undoToast(text, token) {
+  const note = actionToast([icon('check', 16), h('span', null, text),
+    h('button', { class: 'btn btn-small', onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      note.close();
+      try {
+        const res = await post('/api/messages/undo', { token });
+        applyCounts(res);
+        broadcast();
+        toast(res.count ? `Zurückgeholt (${res.count}).` : 'Nichts mehr zum Zurückholen gefunden.', res.count ? 'success' : 'info', 2500);
+        loadList(false, true);
+      } catch (err) { errorToast(err); }
+    } }, 'Rückgängig')], { timeout: 8000 });
 }
 
 /** „Keine Antwort nötig“ mit Rückgängig – die Mail bleibt, wo sie ist. */

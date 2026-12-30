@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Core\Audit;
+use App\Core\Crypto;
 use App\Core\Database;
 use App\Core\Request;
 use App\Core\Response;
@@ -419,6 +420,26 @@ final class MailController
         if (in_array($action, ['delete_forever'], true)) {
             Audit::log('mail.delete_forever', ['count' => $n]);
         }
+        $out = ['ok' => true, 'count' => $n];
+        // Verschobenes lässt sich zehn Minuten lang zurückholen
+        if (in_array($action, ['archive', 'delete', 'move'], true) && $svc->moved && $n <= 2000) {
+            $out['undo'] = Crypto::fromConfig()->encrypt((string) json_encode(['exp' => time() + 600, 'moves' => $svc->moved]));
+        }
+        return Response::json($out + AppController::countsData());
+    }
+
+    /** Rückgängig für Archivieren/Löschen/Verschieben: { token } aus der Antwort von action() */
+    public function undo(Request $req): Response
+    {
+        try {
+            $data = json_decode(Crypto::fromConfig()->decrypt((string) $req->input('token', '')), true);
+        } catch (\Throwable) {
+            $data = null;
+        }
+        if (!is_array($data) || (int) ($data['exp'] ?? 0) < time()) {
+            return Response::error('Das lässt sich nicht mehr rückgängig machen.', 410);
+        }
+        $n = (new MailService())->undoMoves((array) ($data['moves'] ?? []));
         return Response::json(['ok' => true, 'count' => $n] + AppController::countsData());
     }
 

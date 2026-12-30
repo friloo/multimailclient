@@ -726,6 +726,9 @@ final class MailService
         }
     }
 
+    /** @var list<array{from: int, to: int, mids: list<string>}> was move() zuletzt verschoben hat – für „Rückgängig“ */
+    public array $moved = [];
+
     /** Verschieben in einen Ordner desselben Kontos. */
     public function move(array $ids, int $targetFolderId): int
     {
@@ -743,7 +746,12 @@ final class MailService
             }
             $imap = $this->imap($g['folder']['account_id']);
             $imap->select($g['folder']['path'], false);
+            [$in, $params] = $this->db->in(array_column($g['msgs'], 'id'), 'id');
+            $mids = array_values(array_filter(array_map('strval', array_column($this->db->all("SELECT message_id FROM #__messages WHERE id IN {$in}", $params), 'message_id'))));
             $imap->uidMove(ImapClient::uidSet(array_map(static fn ($m) => (int) $m['uid'], $g['msgs'])), $target['path']);
+            if ($mids) {
+                $this->moved[] = ['from' => $g['folder']['id'], 'to' => (int) $target['id'], 'mids' => $mids];
+            }
             $n += $this->removeLocal(array_column($g['msgs'], 'id'));
             $this->adjustCounts($g['folder']['id']);
         }
@@ -771,6 +779,62 @@ final class MailService
             $n += $this->move(array_column($g['msgs'], 'id'), (int) $target['id']);
         }
         return $n;
+    }
+
+    /**
+     * Macht ein Verschieben rückgängig: sucht die Mails im Zielordner über ihre Message-ID
+     * und legt sie in den Ursprungsordner zurück. Danach werden beide Ordner abgeglichen.
+     * @param list<array{from: int, to: int, mids: list<string>}> $moves
+     */
+    public function undoMoves(array $moves): int
+    {
+        $n = 0;
+        $pushMark = (int) Settings::get('push_last_message_id', 0);
+        $maxBefore = (int) $this->db->value('SELECT COALESCE(MAX(id), 0) FROM #__messages');
+        foreach ($moves as $mv) {
+            $from = Folders::find((int) ($mv['from'] ?? 0));
+            $to = Folders::find((int) ($mv['to'] ?? 0));
+            $mids = array_values(array_filter(array_map('strval', (array) ($mv['mids'] ?? []))));
+            if ($from === null || $to === null || !$mids || (int) $from['account_id'] !== (int) $to['account_id']) {
+                continue;
+            }
+            $imap = $this->imap((int) $to['account_id']);
+            $imap->select($to['path'], false);
+            $uids = [];
+            foreach (array_chunk($mids, 20) as $chunk) {
+                $uids = array_merge($uids, $imap->uidSearch($this->orChain($imap, $chunk)));
+            }
+            $uids = array_values(array_unique($uids));
+            if (!$uids) {
+                continue;
+            }
+            $imap->uidMove(ImapClient::uidSet($uids), $from['path']);
+            $n += count($uids);
+            $sync = new Sync($this->db);
+            foreach ([$from, $to] as $f) {
+                try {
+                    $sync->syncFolder($imap, Folders::find((int) $f['id']) ?? $f, microtime(true) + 20, true);
+                } catch (\Throwable $e) {
+                    Log::warning('Rückgängig, Abgleich: ' . $e->getMessage());
+                }
+            }
+        }
+        // Zurückgeholte Mails sind nicht neu – keine Push-Meldung dafür
+        if ($pushMark >= $maxBefore) {
+            Settings::set('push_last_message_id', (int) $this->db->value('SELECT COALESCE(MAX(id), 0) FROM #__messages'));
+        }
+        return $n;
+    }
+
+    /** IMAP-Suche nach mehreren Message-IDs: OR ist zweistellig, also verschachteln. */
+    private function orChain(ImapClient $imap, array $mids): string
+    {
+        $terms = array_map(static fn ($m) => 'HEADER Message-ID ' . $imap->quote((string) $m), $mids);
+        $crit = array_pop($terms);
+        while ($terms) {
+            $crit = 'OR ' . array_pop($terms) . ' ' . $crit;
+        }
+        return (string) $crit;
     }
 
     /** Löschen: in den Papierkorb, bzw. endgültig, wenn schon im Papierkorb. */
