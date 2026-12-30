@@ -989,6 +989,7 @@ async function securityTab(el) {
     card('Zwei-Faktor-Anmeldung', totpBox),
     passkeyCard(),
     smimeCard(),
+    pgpCard(),
     spamCard(),
     card('Schutz vor schädlichen E-Mails',
       h('ul', { class: 'bullets' },
@@ -1093,6 +1094,59 @@ function smimeCard() {
   };
   api('/api/smime').then(draw).catch(errorToast);
   return card('S/MIME (Signieren und Verschlüsseln)', box);
+}
+
+// PGP: öffentliche Schlüssel der Empfänger (Verschlüsseln beim Senden)
+function pgpCard() {
+  const box = h('div');
+  const SOURCE = { manual: 'von Ihnen hinzugefügt', wkd: 'aus dem Web Key Directory der Domain' };
+  const addDialog = (draw) => {
+    const ta = h('textarea', { rows: 8, placeholder: '-----BEGIN PGP PUBLIC KEY BLOCK-----', spellcheck: 'false', class: 'mono' });
+    const lookup = h('input', { type: 'email', placeholder: 'name@example.org' });
+    const dlg = modal('PGP-Schlüssel hinzufügen', h('div', null,
+      field('Öffentlichen Schlüssel einfügen', ta, 'Oder eine Datei (.asc, .gpg, .pgp) wählen:'),
+      h('button', { class: 'btn btn-small', onclick: () => {
+        const inp = h('input', { type: 'file', accept: '.asc,.gpg,.pgp,.key,.txt', hidden: true, onchange: async () => {
+          const f = inp.files[0]; inp.remove();
+          if (!f) return;
+          const fd = new FormData(); fd.append('file', f);
+          try { const r = await api('/api/pgp/import', { method: 'POST', form: fd }); draw(r); toast(`Schlüssel gespeichert für ${r.saved.map((x) => x.email).join(', ')}.`, 'success'); dlg.close(); } catch (e) { errorToast(e); }
+        } });
+        document.body.append(inp); inp.click();
+      } }, 'Datei wählen …'),
+      h('h3', { class: 'card-sub' }, 'Oder im Web Key Directory suchen'),
+      h('div', { class: 'row-gap' }, lookup, h('button', { class: 'btn btn-small', onclick: async () => {
+        if (!lookup.value.trim()) return;
+        try {
+          const r = await post('/api/pgp/lookup', { emails: [lookup.value.trim()] });
+          draw(r);
+          if (r.found.length) { toast(`Schlüssel gefunden und gespeichert: ${r.found[0].fingerprint}`, 'success', 6000); dlg.close(); }
+          else toast('Die Domain veröffentlicht für diese Adresse keinen Schlüssel.', 'error');
+        } catch (e) { errorToast(e); }
+      } }, 'Suchen')),
+      h('p', { class: 'muted small' }, 'Viele Anbieter (etwa Proton, Posteo, mailbox.org) veröffentlichen die Schlüssel ihrer Kunden so. Vergleichen Sie den Fingerabdruck trotzdem einmal mit der Person.')), {
+      actions: [{ label: 'Schließen' }, { label: 'Speichern', primary: true, onclick: async () => {
+        if (!ta.value.trim()) { toast('Bitte einen Schlüssel einfügen.', 'error'); return false; }
+        try { const r = await post('/api/pgp/import', { key: ta.value }); draw(r); toast(`Schlüssel gespeichert für ${r.saved.map((x) => x.email).join(', ')}.`, 'success'); return true; } catch (e) { errorToast(e); return false; }
+      } }],
+    });
+  };
+  const draw = (r) => {
+    mount(box,
+      h('p', { class: 'muted small' }, 'Mails an Empfänger mit hinterlegtem öffentlichem PGP-Schlüssel lassen sich beim Schreiben mit dem Schlüssel-Knopf verschlüsseln (PGP/MIME, lesbar mit Thunderbird, Proton, Mailvelope, GnuPG). Liegt auch Ihr eigener öffentlicher Schlüssel hier, wird die Kopie in „Gesendet“ zusätzlich an Sie verschlüsselt. Private PGP-Schlüssel gehören nicht auf den Server: Signieren und Entschlüsseln mit PGP gibt es hier deshalb nicht.'),
+      r.keys.length ? h('ul', { class: 'booking-list' }, r.keys.map((k) => h('li', { class: 'booking-item' },
+        h('div', { class: 'booking-main' },
+          h('div', null, h('b', null, k.email), k.user_id ? h('span', { class: 'muted' }, ' · ' + k.user_id) : null),
+          h('div', { class: 'small ' + (k.expired ? 'error-text' : 'muted') }, k.algo, k.expires ? (k.expired ? ` · abgelaufen am ${smDate(k.expires)}` : ` · gültig bis ${smDate(k.expires)}`) : '', ' · ', SOURCE[k.source] || k.source),
+          h('div', { class: 'small muted smime-fp' }, 'Fingerabdruck: ', h('code', null, k.fingerprint))),
+        h('div', { class: 'booking-actions' }, h('button', { class: 'btn btn-small', onclick: async () => {
+          try { draw(await post(`/api/pgp/${k.id}/delete`)); } catch (e) { errorToast(e); }
+        } }, 'Vergessen')))))
+        : h('p', { class: 'muted' }, 'Noch keine Schlüssel.'),
+      h('button', { class: 'btn btn-small', onclick: () => addDialog(draw) }, icon('plus', 15), 'Schlüssel hinzufügen'));
+  };
+  api('/api/pgp').then(draw).catch(errorToast);
+  return card('PGP (Verschlüsseln)', box);
 }
 
 // Lernender Spamfilter
@@ -1950,7 +2004,7 @@ async function backupTab(el) {
       mount(result, h('div', { class: 'banner banner-ok' }, icon('check', 18), h('div', null,
         h('strong', null, 'Sicherung eingelesen.'),
         h('div', { class: 'small' }, `${r.accounts} Konto/Konten neu angelegt (${r.accounts_skipped} bereits vorhanden), ${r.signatures} Signaturen, ${r.rules} Regeln (${r.rules_skipped} übersprungen), ${r.snippets} Textbausteine, ${r.contacts} Adressen.`),
-        h('div', { class: 'small' }, `${r.booking_pages ?? 0} Buchungsseiten, ${r.smime_certs ?? 0} Zertifikate von Kontakten, ${r.smime_identities ?? 0} eigene S/MIME-Schlüssel` + (r.smime_identities_skipped ? ` (${r.smime_identities_skipped} ausgelassen)` : '') + '.'),
+        h('div', { class: 'small' }, `${r.booking_pages ?? 0} Buchungsseiten, ${r.smime_certs ?? 0} Zertifikate von Kontakten, ${r.smime_identities ?? 0} eigene S/MIME-Schlüssel` + (r.smime_identities_skipped ? ` (${r.smime_identities_skipped} ausgelassen)` : '') + `, ${r.pgp_keys ?? 0} PGP-Schlüssel.`),
         r.accounts ? h('div', { class: 'small' }, 'Neue Konten sind noch ausgeschaltet: Bitte unter „Konten“ jeweils das Passwort eintragen und „Konto aktiv“ einschalten.') : null)));
     } catch (e) { errorToast(e); }
   });

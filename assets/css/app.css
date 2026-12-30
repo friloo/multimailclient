@@ -1409,3 +1409,4 @@ body.is-offline .offline-note { display: flex; }
 .rule-preview-list li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rp-from { font-weight: 600; }
 @media (max-width: 600px) { .rule-preview-list li { grid-template-columns: 1fr; gap: 0; } }
+.mono { font-family: var(--mono); font-size: .85em; }

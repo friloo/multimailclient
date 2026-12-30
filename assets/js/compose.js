@@ -489,8 +489,8 @@ function buildCompose(shell, draft) {
   let smimeOk = false;
   let smimeMissing = [];
   let smimePending = [];
-  const signBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => { smimeSign = !smimeSign; drawSmime(); markDirty(); } }, icon('shieldCheck'));
-  const encBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => { smimeEnc = !smimeEnc; if (smimeEnc) smimeSign = true; drawSmime(); markDirty(); } }, icon('lock'));
+  const signBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => { smimeSign = !smimeSign; if (smimeSign && pgpEnc) { pgpEnc = false; drawPgp(); } drawSmime(); markDirty(); } }, icon('shieldCheck'));
+  const encBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => { smimeEnc = !smimeEnc; if (smimeEnc) { smimeSign = true; if (pgpEnc) { pgpEnc = false; drawPgp(); } } drawSmime(); markDirty(); } }, icon('lock'));
   const smimeChip = h('span', { class: 'followup-chip smime-chip', hidden: true });
   function drawSmime() {
     const show = smimeOk || smimeSign || smimeEnc;
@@ -507,6 +507,44 @@ function buildCompose(shell, draft) {
     smimeChip.hidden = !problem;
     if (problem) mount(smimeChip, icon('alert', 13), problem);
   }
+  // PGP: nur Verschlüsseln (öffentliche Schlüssel der Empfänger); schließt S/MIME aus
+  let pgpEnc = !!draft.pgp_encrypt;
+  let pgpAny = false;
+  let pgpMissing = [];
+  const pgpBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => {
+    pgpEnc = !pgpEnc;
+    if (pgpEnc) { smimeSign = false; smimeEnc = false; drawSmime(); }
+    drawPgp(); markDirty();
+  } }, icon('key'));
+  const pgpChip = h('span', { class: 'followup-chip smime-chip', hidden: true });
+  function drawPgp() {
+    pgpBtn.hidden = !(pgpAny || pgpEnc);
+    pgpBtn.classList.toggle('on', pgpEnc);
+    pgpBtn.setAttribute('aria-pressed', pgpEnc ? 'true' : 'false');
+    pgpBtn.title = pgpEnc ? 'Wird mit PGP verschlüsselt – zum Abschalten klicken' : 'Mit PGP verschlüsseln';
+    const show = pgpEnc && pgpMissing.length;
+    pgpChip.hidden = !show;
+    if (show) {
+      mount(pgpChip, icon('alert', 13), `Kein PGP-Schlüssel für ${pgpMissing.join(', ')}`, ' ',
+        h('button', { class: 'link-btn small', onclick: async () => {
+          try {
+            const r = await post('/api/pgp/lookup', { emails: pgpMissing });
+            if (r.found.length) toast(`Schlüssel gefunden: ${r.found.map((x) => x.email).join(', ')}`, 'success');
+            if (r.not_found.length) toast(`Kein Schlüssel im Web Key Directory für ${r.not_found.join(', ')}. Sie können ihn unter Einstellungen → Sicherheit hinzufügen.`, 'error', 7000);
+            checkPgp();
+          } catch (e) { errorToast(e); }
+        } }, 'Schlüssel suchen'));
+    }
+  }
+  const checkPgp = debounce(async () => {
+    const c = collect();
+    try {
+      const r = await post('/api/pgp/check', { emails: [...c.to, ...c.cc, ...c.bcc].map((a) => a.email || a) });
+      pgpAny = r.any;
+      pgpMissing = r.missing;
+      drawPgp();
+    } catch { /* ohne Prüfung bleibt alles, wie es ist */ }
+  }, 400);
   const checkSmime = debounce(async () => {
     const c = collect();
     try {
@@ -577,9 +615,11 @@ function buildCompose(shell, draft) {
       followBtn,
       signBtn,
       encBtn,
+      pgpBtn,
       aiBtn,
       followChip,
       smimeChip,
+      pgpChip,
       fileInput,
       status,
       h('div', { class: 'spacer' }),
@@ -682,6 +722,7 @@ function buildCompose(shell, draft) {
     followup_at: followupAt,
     smime_sign: smimeSign,
     smime_encrypt: smimeEnc,
+    pgp_encrypt: pgpEnc,
   });
 
   const save = async (final = false) => {
@@ -700,8 +741,8 @@ function buildCompose(shell, draft) {
   };
   const autosave = debounce(() => { if (dirty) save(); }, 2000);
   function markDirty() { dirty = true; status.textContent = ''; autosave(); }
-  [to, cc, bcc].forEach((r) => r.onChange(() => { markDirty(); checkSmime(); }));
-  if (!draft.local) checkSmime();
+  [to, cc, bcc].forEach((r) => r.onChange(() => { markDirty(); checkSmime(); checkPgp(); }));
+  if (!draft.local) { checkSmime(); checkPgp(); }
   subject.addEventListener('input', markDirty);
   from.addEventListener('change', async () => {
     // Anderes Konto → dessen Standard-Signatur, solange sie nicht bewusst entfernt wurde
@@ -786,6 +827,7 @@ function buildCompose(shell, draft) {
     if (isAi && pending && !(await confirmDialog('Freigeben und senden?', `Die von der KI vorbereitete Nachricht wird jetzt an ${data.to.concat(data.cc, data.bcc).map(addrText).join(', ')} gesendet.`, { okLabel: 'Senden' }))) return;
     if ((smimeSign || smimeEnc) && !smimeOk) { toast('Für dieses Konto fehlt ein gültiges S/MIME-Zertifikat. Signieren abschalten oder unter Einstellungen → Sicherheit eins hochladen.', 'error', 7000); return; }
     if (smimeEnc && smimeMissing.length) { toast(`Verschlüsseln geht nicht: Für ${smimeMissing.join(', ')} liegt kein Zertifikat vor.`, 'error', 7000); return; }
+    if (pgpEnc && pgpMissing.length) { toast(`PGP-Verschlüsseln geht nicht: Für ${pgpMissing.join(', ')} liegt kein Schlüssel vor.`, 'error', 7000); return; }
     if (draft.local || !navigator.onLine) { toOutbox(data); return; }
     sendBtn.disabled = true;
     status.textContent = t('Wird gesendet …');

@@ -69,6 +69,7 @@ final class Drafts
             'signature_id' => isset($d['signature_id']) ? (int) $d['signature_id'] : null,
             'smime_sign' => (bool) ($d['smime_sign'] ?? false),
             'smime_encrypt' => (bool) ($d['smime_encrypt'] ?? false),
+            'pgp_encrypt' => (bool) ($d['pgp_encrypt'] ?? false),
             'attachments' => self::attachments((int) $d['id']),
             'preview' => mb_substr(HtmlToText::convert((string) $d['body_html'], false), 0, 200),
         ];
@@ -242,7 +243,7 @@ final class Drafts
         if (array_key_exists('signature_id', $in)) {
             $upd['signature_id'] = $in['signature_id'] ? (int) $in['signature_id'] : null;
         }
-        foreach (['smime_sign', 'smime_encrypt'] as $k) {
+        foreach (['smime_sign', 'smime_encrypt', 'pgp_encrypt'] as $k) {
             if (array_key_exists($k, $in)) {
                 $upd[$k] = filter_var($in[$k], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
             }
@@ -595,7 +596,14 @@ final class Drafts
                 $b->attachments[] = ['filename' => $a['filename'], 'mime' => $a['mime'], 'data' => $data];
             }
             $rcpts = array_values(array_unique(array_map(static fn ($a) => $a['email'], array_merge($to, $cc, $bcc))));
-            $raw = Smime::protect($b->build(), (int) $account['id'], (bool) ($d['smime_sign'] ?? false), (bool) ($d['smime_encrypt'] ?? false), $rcpts);
+            if (!empty($d['pgp_encrypt'])) {
+                if (!empty($d['smime_sign']) || !empty($d['smime_encrypt'])) {
+                    throw new \InvalidArgumentException('Bitte entweder PGP oder S/MIME verwenden, nicht beides.');
+                }
+                $raw = Pgp::protect($b->build(), $rcpts, (string) $account['email']);
+            } else {
+                $raw = Smime::protect($b->build(), (int) $account['id'], (bool) ($d['smime_sign'] ?? false), (bool) ($d['smime_encrypt'] ?? false), $rcpts);
+            }
 
             Accounts::smtp($account)->send($account['email'], $rcpts, $raw);
 

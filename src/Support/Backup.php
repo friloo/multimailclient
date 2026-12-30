@@ -13,6 +13,7 @@ use App\Mail\Folders;
 use App\Mail\Rules;
 use App\Mail\Signatures;
 use App\Mail\Snippets;
+use App\Mail\Pgp;
 use App\Mail\Smime;
 use App\Calendar\Booking;
 
@@ -93,6 +94,7 @@ final class Backup
             'contacts' => array_map(static fn ($c) => ['email' => $c['email'], 'name' => $c['name'], 'hidden' => (bool) $c['hidden']], $contacts),
             'booking_pages' => self::exportBookingPages($emailOf),
             'smime_certs' => self::exportCerts(),
+            'pgp_keys' => self::exportPgp(),
         ] + ($keyPassword !== null ? ['smime_identities' => self::exportIdentities($emailOf, $keyPassword)] : []);
     }
 
@@ -130,6 +132,17 @@ final class Backup
         return array_map(static fn ($r) => ['email' => $r['email'], 'cert' => $r['cert_pem'], 'source' => $r['source']], $rows);
     }
 
+    /** Öffentliche PGP-Schlüssel der Kontakte. */
+    private static function exportPgp(): array
+    {
+        try {
+            $rows = Database::get()->all('SELECT email, key_data, source FROM #__pgp_keys ORDER BY email');
+        } catch (\Throwable) {
+            return [];
+        }
+        return array_map(static fn ($r) => ['email' => $r['email'], 'key' => $r['key_data'], 'source' => $r['source']], $rows);
+    }
+
     private static function exportIdentities(array $emailOf, string $password): array
     {
         if (mb_strlen($password) < self::MIN_KEY_PASSWORD) {
@@ -165,7 +178,7 @@ final class Backup
         }
         $db = Database::get();
         $out = ['settings' => 0, 'accounts' => 0, 'accounts_skipped' => 0, 'signatures' => 0, 'rules' => 0, 'rules_skipped' => 0, 'snippets' => 0, 'contacts' => 0,
-            'booking_pages' => 0, 'smime_certs' => 0, 'smime_identities' => 0, 'smime_identities_skipped' => 0];
+            'booking_pages' => 0, 'smime_certs' => 0, 'smime_identities' => 0, 'smime_identities_skipped' => 0, 'pgp_keys' => 0];
 
         $rules = SettingsController::settingRules();
         foreach (self::SETTINGS as $k) {
@@ -291,6 +304,7 @@ final class Backup
         }
         self::importBookingPages((array) ($data['booking_pages'] ?? []), $existing, $out);
         self::importCerts((array) ($data['smime_certs'] ?? []), $out);
+        self::importPgp((array) ($data['pgp_keys'] ?? []), $out);
         self::importIdentities((array) ($data['smime_identities'] ?? []), $existing, $keyPassword, $out);
         return $out;
     }
@@ -331,6 +345,25 @@ final class Backup
             try {
                 if (Smime::restoreCert((string) $c['email'], $c['cert'], $source)) {
                     $out['smime_certs']++;
+                }
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    private static function importPgp(array $keys, array &$out): void
+    {
+        foreach ($keys as $k) {
+            if (!is_array($k) || !is_string($k['key'] ?? null) || !is_string($k['email'] ?? null)) {
+                continue;
+            }
+            if (Pgp::keyFor((string) $k['email']) !== null) {
+                continue;
+            }
+            try {
+                $bin = base64_decode($k['key'], true);
+                if ($bin !== false && Pgp::import($bin, ($k['source'] ?? '') === 'wkd' ? 'wkd' : 'manual')) {
+                    $out['pgp_keys']++;
                 }
             } catch (\Throwable) {
             }

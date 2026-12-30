@@ -224,6 +224,12 @@ final class Kernel
         $r->post('/api/booking/pages/{id:\d+}/delete', [$booking, 'deletePage']);
         $r->post('/api/booking/{id:\d+}/confirm', [$booking, 'confirm']);
         $r->post('/api/booking/{id:\d+}/decline', [$booking, 'decline']);
+        $pgp = new \App\Http\PgpController();
+        $r->get('/api/pgp', [$pgp, 'index']);
+        $r->post('/api/pgp/check', [$pgp, 'check']);
+        $r->post('/api/pgp/import', [$pgp, 'import']);
+        $r->post('/api/pgp/lookup', [$pgp, 'lookup']);
+        $r->post('/api/pgp/{id:\d+}/delete', [$pgp, 'forget']);
         $smime = new \App\Http\SmimeController();
         $r->get('/api/smime', [$smime, 'index']);
         $r->post('/api/smime/check', [$smime, 'check']);
