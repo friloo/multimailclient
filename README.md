@@ -656,7 +656,7 @@ in einer Mail, der Signatur oder auf Ihrer Website.
   *Einstellungen → Terminbuchung* auf **Bestätigen** klicken; *Ablehnen* entfernt den vorläufigen Termin ohne Nachricht.
   Offene Anfragen zeigt der Kalender als Hinweis und Zahl in der Seitenleiste, auf Wunsch kommt eine Push-Meldung.
 - *Sofort bestätigen* lässt sich je Seite einschalten – dann geht die Einladung ohne Prüfung hinaus.
-- Schutz gegen Missbrauch: unsichtbares Fangfeld gegen Formular-Roboter, höchstens drei Anfragen je Stunde und Absender,
+- Schutz gegen Missbrauch: unsichtbares Fangfeld gegen Formular-Roboter, höchstens drei unbestätigte Anfragen je Stunde und Absender,
   höchstens 30 offene Anfragen. *Neuer Link* macht den alten ungültig.
 
 </details>

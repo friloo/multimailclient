@@ -155,7 +155,7 @@ final class Booking
         $db = Database::get();
         $ipHash = substr(hash('sha256', 'booking|' . $ip), 0, 16);
         $since = gmdate('Y-m-d H:i:s', time() - 3600);
-        if ((int) $db->value('SELECT COUNT(*) FROM #__bookings WHERE ip_hash = :h AND created_at > :s', ['h' => $ipHash, 's' => $since]) >= self::MAX_PER_IP_HOUR) {
+        if ((int) $db->value("SELECT COUNT(*) FROM #__bookings WHERE ip_hash = :h AND status <> 'confirmed' AND created_at > :s", ['h' => $ipHash, 's' => $since]) >= self::MAX_PER_IP_HOUR) {
             throw new \InvalidArgumentException('Zu viele Anfragen in kurzer Zeit. Bitte später erneut versuchen.');
         }
         if ((int) $db->value("SELECT COUNT(*) FROM #__bookings WHERE status = 'requested'") >= self::MAX_OPEN) {
