@@ -226,6 +226,8 @@ final class Kernel
         $r->post('/api/smime/check', [$smime, 'check']);
         $r->post('/api/smime/certs/import', [$smime, 'importCert']);
         $r->post('/api/smime/certs/{id:\d+}/delete', [$smime, 'forgetCert']);
+        $r->post('/api/smime/candidates/{id:\d+}/confirm', [$smime, 'confirmCandidate']);
+        $r->post('/api/smime/candidates/{id:\d+}/delete', [$smime, 'discardCandidate']);
         $r->post('/api/smime/{id:\d+}/import', [$smime, 'import']);
         $r->post('/api/smime/{id:\d+}/delete', [$smime, 'remove']);
         $r->post('/api/smime/{id:\d+}/default', [$smime, 'signDefault']);

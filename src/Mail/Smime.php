@@ -68,7 +68,7 @@ final class Smime
             'created_at' => $db->now(),
         ]);
         // Das eigene Zertifikat ist auch ein Empfängerzertifikat (Kopie an sich selbst, andere Konten)
-        self::rememberCert($cert);
+        self::rememberCert($cert, 'own');
         return self::identityPublic($accountId);
     }
 
@@ -109,8 +109,13 @@ final class Smime
 
     // ------------------------------------------------------------ Zertifikate der Empfänger
 
-    /** Merkt sich ein Zertifikat (aus einer geprüften Signatur) für alle Adressen darin. */
-    public static function rememberCert(string $pem): void
+    /**
+     * Speichert ein Zertifikat, dem der Nutzer selbst vertraut (eigenes oder von Hand hinzugefügt),
+     * für alle Adressen darin.
+     *
+     * @param 'own'|'manual'|'confirmed' $source
+     */
+    public static function rememberCert(string $pem, string $source = 'manual', ?string $onlyEmail = null): void
     {
         $info = self::info($pem);
         if ($info === null || !$info['emails'] || !self::canEncrypt($pem)) {
@@ -119,15 +124,108 @@ final class Smime
         $db = Database::get();
         $fp = (string) openssl_x509_fingerprint($pem, 'sha256');
         foreach ($info['emails'] as $email) {
-            $old = $db->one('SELECT id, not_after FROM #__smime_certs WHERE email = :e', ['e' => $email]);
-            $row = ['cert_pem' => $pem, 'fingerprint' => $fp, 'subject' => mb_substr($info['subject'], 0, 500), 'not_after' => $info['not_after'], 'updated_at' => $db->now()];
-            if ($old === null) {
-                $db->insert('smime_certs', ['email' => mb_substr($email, 0, 320)] + $row);
-            } elseif ($old['not_after'] === null || $info['not_after'] === null || $info['not_after'] >= $old['not_after']) {
-                // ein neueres (oder gleich langes) Zertifikat ersetzt das alte
-                $db->update('smime_certs', $row, 'id = :id', ['id' => $old['id']]);
+            if ($onlyEmail !== null && $email !== strtolower($onlyEmail)) {
+                continue;
             }
+            self::store($email, $pem, $fp, $info, $source);
+            $db->delete('smime_cert_candidates', 'email = :e AND fingerprint = :f', ['e' => $email, 'f' => $fp]);
         }
+    }
+
+    /**
+     * Zertifikat aus einer eingegangenen, unverändert signierten Mail.
+     *
+     * Automatisch übernommen wird es nur, wenn eine bekannte Zertifizierungsstelle es ausgestellt hat
+     * ($status 'valid') UND die Absenderadresse der Mail darin steht – und nur für diese Adresse.
+     * Alles andere (selbst ausgestellt, unbekannte Stelle, oder ein anderes als das gespeicherte
+     * Zertifikat ohne Bestätigung einer Stelle) landet als Vorschlag, den der Nutzer bestätigen muss.
+     * So kann eine gefälschte Mail das Zertifikat eines Kontakts nicht austauschen.
+     */
+    public static function observeCert(string $pem, string $status, string $fromEmail, bool $fromMatch): void
+    {
+        $fromEmail = strtolower(trim($fromEmail));
+        if (!$fromMatch || $fromEmail === '' || !in_array($status, ['valid', 'untrusted'], true)) {
+            return;
+        }
+        $info = self::info($pem);
+        if ($info === null || !in_array($fromEmail, $info['emails'], true) || !self::canEncrypt($pem)) {
+            return;
+        }
+        $db = Database::get();
+        $fp = (string) openssl_x509_fingerprint($pem, 'sha256');
+        $old = $db->one('SELECT id, fingerprint, source FROM #__smime_certs WHERE email = :e', ['e' => $fromEmail]);
+        if ($old !== null && $old['fingerprint'] === $fp) {
+            return; // bekannt
+        }
+        if ($status === 'valid' && ($old === null || in_array($old['source'], ['ca', 'legacy'], true))) {
+            // Von einer bekannten Stelle für genau diese Adresse ausgestellt: übernehmen.
+            // Ein Wechsel (z. B. erneuertes Zertifikat) wird vermerkt und in den Einstellungen angezeigt.
+            self::store($fromEmail, $pem, $fp, $info, 'ca', $old !== null);
+            $db->delete('smime_cert_candidates', 'email = :e', ['e' => $fromEmail]);
+            return;
+        }
+        // Selbst ausgestellt, unbekannte Stelle – oder ein bestätigtes/eigenes Zertifikat würde ersetzt: nur vorschlagen
+        $row = ['cert_pem' => $pem, 'subject' => mb_substr($info['subject'], 0, 500), 'issuer' => mb_substr($info['issuer'], 0, 500),
+            'not_after' => $info['not_after'], 'ca_trusted' => $status === 'valid' ? 1 : 0, 'seen_at' => $db->now()];
+        $cand = $db->one('SELECT id FROM #__smime_cert_candidates WHERE email = :e AND fingerprint = :f', ['e' => $fromEmail, 'f' => $fp]);
+        if ($cand === null) {
+            $db->insert('smime_cert_candidates', ['email' => mb_substr($fromEmail, 0, 320), 'fingerprint' => $fp] + $row);
+        } else {
+            $db->update('smime_cert_candidates', $row, 'id = :id', ['id' => $cand['id']]);
+        }
+    }
+
+    private static function store(string $email, string $pem, string $fp, array $info, string $source, bool $changed = false): void
+    {
+        $db = Database::get();
+        $old = $db->one('SELECT id, fingerprint FROM #__smime_certs WHERE email = :e', ['e' => $email]);
+        $row = ['cert_pem' => $pem, 'fingerprint' => $fp, 'subject' => mb_substr($info['subject'], 0, 500), 'issuer' => mb_substr($info['issuer'], 0, 500),
+            'not_after' => $info['not_after'], 'source' => $source, 'updated_at' => $db->now()];
+        if ($old === null) {
+            $db->insert('smime_certs', ['email' => mb_substr($email, 0, 320)] + $row);
+            return;
+        }
+        if ($changed || $old['fingerprint'] !== $fp) {
+            $row['changed_at'] = $db->now();
+        }
+        $db->update('smime_certs', $row, 'id = :id', ['id' => $old['id']]);
+    }
+
+    /** Vorschlag übernehmen (der Nutzer hat den Fingerabdruck geprüft). */
+    public static function confirmCandidate(int $id): void
+    {
+        $db = Database::get();
+        $c = $db->one('SELECT * FROM #__smime_cert_candidates WHERE id = :id', ['id' => $id]);
+        if ($c === null) {
+            throw new \InvalidArgumentException('Dieser Vorschlag existiert nicht mehr.');
+        }
+        self::rememberCert((string) $c['cert_pem'], 'confirmed', (string) $c['email']);
+        $db->delete('smime_cert_candidates', 'email = :e', ['e' => $c['email']]);
+    }
+
+    public static function discardCandidate(int $id): void
+    {
+        Database::get()->delete('smime_cert_candidates', 'id = :id', ['id' => $id]);
+    }
+
+    /** Wurde schon „gesehen“, aber noch nicht bestätigt? */
+    public static function pendingFor(array $emails): array
+    {
+        if (!$emails) {
+            return [];
+        }
+        try {
+            $rows = Database::get()->all('SELECT DISTINCT email FROM #__smime_cert_candidates');
+        } catch (\Throwable) {
+            return [];
+        }
+        return array_values(array_intersect(array_map('strtolower', $emails), array_column($rows, 'email')));
+    }
+
+    /** Fingerabdruck zum Vergleichen am Telefon: SHA-256 in Vierergruppen. */
+    public static function prettyFingerprint(string $fp): string
+    {
+        return strtoupper(implode(' ', str_split($fp, 4)));
     }
 
     /** Gültiges Zertifikat einer Adresse oder null. */
@@ -152,13 +250,30 @@ final class Smime
 
     public static function certs(): array
     {
-        return array_map(static fn ($r) => [
-            'id' => (int) $r['id'],
-            'email' => (string) $r['email'],
-            'subject' => (string) $r['subject'],
-            'not_after' => $r['not_after'] ? substr((string) $r['not_after'], 0, 10) : null,
-            'expired' => $r['not_after'] !== null && strtotime($r['not_after'] . ' UTC') < time(),
-        ], Database::get()->all('SELECT * FROM #__smime_certs ORDER BY email'));
+        $db = Database::get();
+        return [
+            'certs' => array_map(static fn ($r) => [
+                'id' => (int) $r['id'],
+                'email' => (string) $r['email'],
+                'subject' => (string) $r['subject'],
+                'issuer' => (string) ($r['issuer'] ?? ''),
+                'source' => (string) ($r['source'] ?? 'legacy'),
+                'fingerprint' => self::prettyFingerprint((string) $r['fingerprint']),
+                'changed_at' => !empty($r['changed_at']) ? substr((string) $r['changed_at'], 0, 10) : null,
+                'not_after' => $r['not_after'] ? substr((string) $r['not_after'], 0, 10) : null,
+                'expired' => $r['not_after'] !== null && strtotime($r['not_after'] . ' UTC') < time(),
+            ], $db->all('SELECT * FROM #__smime_certs ORDER BY email')),
+            'candidates' => array_map(static fn ($r) => [
+                'id' => (int) $r['id'],
+                'email' => (string) $r['email'],
+                'subject' => (string) $r['subject'],
+                'issuer' => (string) $r['issuer'],
+                'ca_trusted' => (bool) $r['ca_trusted'],
+                'fingerprint' => self::prettyFingerprint((string) $r['fingerprint']),
+                'not_after' => $r['not_after'] ? substr((string) $r['not_after'], 0, 10) : null,
+                'replaces' => $db->value('SELECT COUNT(*) FROM #__smime_certs WHERE email = :e', ['e' => $r['email']]) > 0,
+            ], $db->all('SELECT * FROM #__smime_cert_candidates ORDER BY email, seen_at DESC')),
+        ];
     }
 
     public static function forgetCert(int $id): void

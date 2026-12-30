@@ -23,7 +23,7 @@ final class SmimeController
         foreach (Accounts::all() as $a) {
             $accounts[] = ['account_id' => (int) $a['id'], 'identity' => Smime::identityPublic((int) $a['id'])];
         }
-        return ['available' => Smime::available(), 'accounts' => $accounts, 'certs' => Smime::certs()];
+        return ['available' => Smime::available(), 'accounts' => $accounts] + Smime::certs();
     }
 
     public function import(Request $req): Response
@@ -65,7 +65,7 @@ final class SmimeController
         if (!$info['emails']) {
             return Response::error('Im Zertifikat steht keine E-Mail-Adresse.', 422);
         }
-        Smime::rememberCert($m[0]);
+        Smime::rememberCert($m[0], 'manual');
         Audit::log('smime.cert_import', ['emails' => $info['emails']]);
         return Response::json(['ok' => true] + self::state());
     }
@@ -73,6 +73,20 @@ final class SmimeController
     public function forgetCert(Request $req): Response
     {
         Smime::forgetCert((int) $req->param('id'));
+        return Response::json(['ok' => true] + self::state());
+    }
+
+    public function confirmCandidate(Request $req): Response
+    {
+        $id = (int) $req->param('id');
+        Smime::confirmCandidate($id);
+        Audit::log('smime.cert_confirm', ['candidate' => $id]);
+        return Response::json(['ok' => true] + self::state());
+    }
+
+    public function discardCandidate(Request $req): Response
+    {
+        Smime::discardCandidate((int) $req->param('id'));
         return Response::json(['ok' => true] + self::state());
     }
 
@@ -84,7 +98,8 @@ final class SmimeController
         return Response::json([
             'available' => Smime::available(),
             'identity' => $id !== null && !$id['expired'],
-            'missing' => Smime::missingCerts(array_slice($emails, 0, 200)),
+            'missing' => $missing = Smime::missingCerts(array_slice($emails, 0, 200)),
+            'pending' => Smime::pendingFor($missing),
         ]);
     }
 

@@ -504,9 +504,12 @@ und ob die Signatur zum Absender passt. PGP wird nur erkannt.
 als `.p12`/`.pfx`-Datei mit Passwort hoch. Danach werden neue Mails dieses Kontos automatisch signiert (abschaltbar);
 im Editor schalten Schild und Schloss **Signieren** und **Verschlüsseln** je Mail um.
 
-- Zum Verschlüsseln braucht es das Zertifikat jedes Empfängers. Es wird **automatisch übernommen**, sobald von dort
-  eine gültig signierte Mail eingeht und geöffnet wird – oder Sie fügen es als `.cer`/`.crt`/`.pem` hinzu. Fehlt eines,
-  sagt der Editor, für wen, und es geht nichts unverschlüsselt hinaus.
+- Zum Verschlüsseln braucht es das Zertifikat jedes Empfängers. Aus einer signierten Mail wird es **automatisch
+  übernommen**, wenn eine bekannte Zertifizierungsstelle es für genau die Absenderadresse ausgestellt hat. Selbst
+  ausgestellte Zertifikate – und alles, was ein von Ihnen bestätigtes ersetzen würde – erscheinen als **Vorschlag mit
+  Fingerabdruck**; erst nach „Übernehmen“ wird damit verschlüsselt. So kann eine Mail mit gefälschtem Absender kein
+  Zertifikat unterschieben. Sie können Zertifikate auch als `.cer`/`.crt`/`.pem` hinzufügen. Fehlt eines, sagt der
+  Editor, für wen, und es geht nichts unverschlüsselt hinaus.
 - Verschlüsselt wird immer auch an Ihr eigenes Zertifikat. So bleibt die Kopie in *Gesendet* lesbar, und an Sie
   verschlüsselte Mails werden im Lesebereich entschlüsselt angezeigt. Auf dem Mailserver liegt nur der verschlüsselte Inhalt.
 - Entschlüsselte Inhalte kommen nicht in den Suchindex und gehen nicht an die KI (weder Knöpfe noch MCP).

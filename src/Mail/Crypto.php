@@ -31,10 +31,17 @@ final class Crypto
             return self::result('pgp', true, false, 'unchecked', null, null, $p);
         }
         if (($ct === 'multipart/signed' && str_contains($protocol, 'pkcs7')) || (in_array($ct, ['application/pkcs7-mime', 'application/x-pkcs7-mime'], true) && str_contains($smimeType, 'signed'))) {
-            [$status, $signer] = self::verifySmime($raw, $caFile);
+            [$status, $signer, $pem] = self::verifySmime($raw, $caFile);
             $match = null;
             if ($signer !== null && $p->from['email'] !== '') {
                 $match = in_array(strtolower($p->from['email']), $signer['emails'], true);
+            }
+            // Zertifikat für verschlüsselte Antworten merken – automatisch nur von bekannter Stelle und passend zum Absender
+            if ($pem !== null) {
+                try {
+                    Smime::observeCert($pem, $status, (string) $p->from['email'], $match === true);
+                } catch (\Throwable) {
+                }
             }
             return self::result('smime', true, false, $status, $signer, $match, $p);
         }
@@ -71,16 +78,16 @@ final class Crypto
         return $info === null ? 0 : ($info['encrypted'] ? 2 : 1);
     }
 
-    /** @return array{0: string, 1: ?array} Status valid|untrusted|invalid|error und Zertifikatsangaben */
+    /** @return array{0: string, 1: ?array, 2: ?string} Status valid|untrusted|expired|invalid|error, Zertifikatsangaben, Zertifikat (PEM) bei unveränderter Signatur */
     private static function verifySmime(string $raw, ?string $caFile): array
     {
         if (!function_exists('openssl_pkcs7_verify')) {
-            return ['error', null];
+            return ['error', null, null];
         }
         $in = tempnam(sys_get_temp_dir(), 'mmcsig');
         $certs = tempnam(sys_get_temp_dir(), 'mmccrt');
         if ($in === false || $certs === false) {
-            return ['error', null];
+            return ['error', null, null];
         }
         try {
             // Kanonische Zeilenenden (CRLF) – darüber wurde signiert
@@ -92,22 +99,16 @@ final class Crypto
             $certPem = (string) @file_get_contents($certs);
             $signer = self::signer($certPem);
             if ($intact !== true) {
-                return [$intact === false ? 'invalid' : 'error', $signer];
-            }
-            // Unverändert signiert → Zertifikat merken, damit man an diese Adresse verschlüsselt antworten kann
-            if (preg_match('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $certPem, $cm)) {
-                try {
-                    Smime::rememberCert($cm[0]);
-                } catch (\Throwable) {
-                }
+                return [$intact === false ? 'invalid' : 'error', $signer, null];
             }
             $trusted = $caFile !== null ? openssl_pkcs7_verify($in, 0, null, [$caFile]) : openssl_pkcs7_verify($in, 0);
             while (openssl_error_string() !== false) {
             }
             if ($signer !== null && $signer['valid_to'] !== null && strtotime($signer['valid_to']) < time()) {
-                return ['expired', $signer];
+                return ['expired', $signer, null];
             }
-            return [$trusted === true ? 'valid' : 'untrusted', $signer];
+            $pem = preg_match('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $certPem, $cm) ? $cm[0] : null;
+            return [$trusted === true ? 'valid' : 'untrusted', $signer, $pem];
         } finally {
             @unlink($in);
             @unlink($certs);

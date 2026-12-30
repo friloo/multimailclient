@@ -1392,3 +1392,4 @@ body.is-offline .offline-note { display: flex; }
 .row-gap { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .smime-toggle.on { background: var(--primary-soft); color: var(--primary); }
 .smime-chip { color: var(--danger); }
+.smime-fp code { font-size: .92em; letter-spacing: .02em; white-space: normal; word-break: normal; }

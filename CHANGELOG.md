@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.12.1
+
+- **Sicherheit (S/MIME):** Zertifikate anderer wurden in 1.12.0 aus jeder unverändert signierten Mail übernommen – auch aus einer Mail mit gefälschtem Absender und selbst ausgestelltem Zertifikat. So hätte jemand das gespeicherte Zertifikat eines Kontakts austauschen und an ihn verschlüsselte Mails lesen können. Jetzt gilt:
+  - Automatisch übernommen wird ein Zertifikat nur, wenn eine bekannte Zertifizierungsstelle es für genau die Absenderadresse der Mail ausgestellt hat.
+  - Selbst ausgestellte Zertifikate und solche, die ein von Ihnen bestätigtes ersetzen würden, erscheinen unter *Einstellungen → Sicherheit* als Vorschlag mit Fingerabdruck zum Vergleichen – erst nach „Übernehmen“ wird damit verschlüsselt.
+  - Wechselt ein Zertifikat, steht das dabei. Zertifikate, die 1.12.0 ohne diese Prüfung übernommen hat, sind markiert – bitte dort den Fingerabdruck prüfen oder „Vergessen“ wählen.
+
 ## 1.12.0
 
 - **Terminbuchungsseite** (*Einstellungen → Terminbuchung*): Andere wählen über einen Link einen freien Termin in Ihrem Kalender – ohne Anmeldung, auch ohne JavaScript. Die Anfrage blockiert die Zeit sofort; die Einladung geht erst hinaus, wenn Sie bestätigen (je Seite auf „sofort bestätigen“ umstellbar). Offene Anfragen zeigt der Kalender als Hinweis und Zahl in der Seitenleiste. Schutz gegen Formular-Roboter und Massenanfragen.

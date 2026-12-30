@@ -1,6 +1,16 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Ihr eigenes Zertifikat": "Your own certificate",
+"von Ihnen hinzugefügt": "added by you",
+"von Ihnen bestätigt": "confirmed by you",
+"aus signierter Mail, Aussteller geprüft": "from a signed email, issuer verified",
+"vor Version 1.12.1 ohne Prüfung übernommen – bitte Fingerabdruck prüfen": "taken over without verification before version 1.12.1 – please check the fingerprint",
+"Fingerabdruck:": "Fingerprint:",
+"Weicht vom gespeicherten Zertifikat ab. Übernehmen Sie es nur, wenn die Person bestätigt, dass sie ein neues hat – sonst könnte jemand ihre Adresse fälschen.": "Differs from the stored certificate. Only accept it if the person confirms they have a new one – otherwise someone could be forging their address.",
+"Zertifikat übernehmen?": "Accept certificate?",
+"Zur Bestätigung": "Awaiting confirmation",
+"Zum Verschlüsseln braucht es das Zertifikat jedes Empfängers. Aus signierten Mails wird es automatisch übernommen, wenn eine bekannte Zertifizierungsstelle es für genau die Absenderadresse ausgestellt hat. Selbst ausgestellte oder geänderte Zertifikate erscheinen als Vorschlag zum Bestätigen.": "Encryption needs every recipient's certificate. It is taken over automatically from signed emails if a known certificate authority issued it for exactly the sender address. Self-signed or changed certificates appear as proposals to confirm.",
 "Der Inhalt ist verschlüsselt. Um ihn hier zu lesen, laden Sie unter Einstellungen → Sicherheit das passende S/MIME-Zertifikat hoch – oder öffnen Sie die Nachricht in einem Mailprogramm mit Ihrem Schlüssel, etwa Thunderbird oder Outlook.": "The content is encrypted. To read it here, upload the matching S/MIME certificate under Settings → Security – or open the message in a mail program with your key, such as Thunderbird or Outlook.",
 "Der Inhalt ist mit PGP verschlüsselt und kann hier nicht gelesen werden. Öffnen Sie die Nachricht in einem Mailprogramm mit Ihrem Schlüssel, etwa Thunderbird.": "The content is encrypted with PGP and cannot be read here. Open the message in a mail program with your key, such as Thunderbird.",
 "Geprüft": "Checked",
@@ -1513,6 +1523,30 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"Zertifikat gewechselt am {1}",
+"Certificate changed on {1}"
+],
+[
+"ausgestellt von {1}",
+"issued by {1}"
+],
+[
+"selbst ausgestellt oder Aussteller unbekannt{1}",
+"self-signed or unknown issuer{1}"
+],
+[
+"selbst ausgestellt oder Aussteller unbekannt",
+"self-signed or unknown issuer"
+],
+[
+"Vergleichen Sie den Fingerabdruck mit {1}, etwa am Telefon. Danach werden Mails an diese Adresse damit verschlüsselt.",
+"Compare the fingerprint with {1}, for example by phone. Emails to this address will then be encrypted with it."
+],
+[
+"Zertifikat für {1} wartet auf Ihre Bestätigung (Einstellungen → Sicherheit)",
+"Certificate for {1} is waiting for your confirmation (Settings → Security)"
+],
 [
 "Die Nachricht kam verschlüsselt an und wurde mit Ihrem S/MIME-Schlüssel lesbar gemacht. {1}",
 "The message arrived encrypted and was made readable with your S/MIME key. {1}"

@@ -488,6 +488,7 @@ function buildCompose(shell, draft) {
   let smimeEnc = !!draft.smime_encrypt;
   let smimeOk = false;
   let smimeMissing = [];
+  let smimePending = [];
   const signBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => { smimeSign = !smimeSign; drawSmime(); markDirty(); } }, icon('shieldCheck'));
   const encBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => { smimeEnc = !smimeEnc; if (smimeEnc) smimeSign = true; drawSmime(); markDirty(); } }, icon('lock'));
   const smimeChip = h('span', { class: 'followup-chip smime-chip', hidden: true });
@@ -501,7 +502,8 @@ function buildCompose(shell, draft) {
     signBtn.title = smimeSign ? 'Wird digital signiert (S/MIME) – zum Abschalten klicken' : 'Digital signieren (S/MIME)';
     encBtn.title = smimeEnc ? 'Wird verschlüsselt (S/MIME) – zum Abschalten klicken' : 'Verschlüsseln (S/MIME)';
     const problem = (smimeSign || smimeEnc) && !smimeOk ? 'Für dieses Konto fehlt ein gültiges S/MIME-Zertifikat'
-      : smimeEnc && smimeMissing.length ? `Kein Zertifikat für ${smimeMissing.join(', ')} – so nicht verschlüsselbar` : '';
+      : smimeEnc && smimePending.length ? `Zertifikat für ${smimePending.join(', ')} wartet auf Ihre Bestätigung (Einstellungen → Sicherheit)`
+        : smimeEnc && smimeMissing.length ? `Kein Zertifikat für ${smimeMissing.join(', ')} – so nicht verschlüsselbar` : '';
     smimeChip.hidden = !problem;
     if (problem) mount(smimeChip, icon('alert', 13), problem);
   }
@@ -511,6 +513,7 @@ function buildCompose(shell, draft) {
       const r = await post('/api/smime/check', { account_id: c.account_id, emails: [...c.to, ...c.cc, ...c.bcc].map((a) => a.email || a) });
       smimeOk = r.available && r.identity;
       smimeMissing = r.missing;
+      smimePending = r.pending || [];
       drawSmime();
     } catch { /* ohne Prüfung bleibt alles, wie es ist */ }
   }, 400);

@@ -1051,17 +1051,41 @@ function smimeCard() {
             try { draw(await post(`/api/smime/${acc.id}/delete`)); toast('Zertifikat entfernt.', 'success'); } catch (e) { errorToast(e); }
           } }, 'Entfernen') : null));
     });
-    const certRows = r.certs.map((c) => h('li', { class: 'booking-item' },
+    const SOURCE = {
+      own: 'Ihr eigenes Zertifikat', manual: 'von Ihnen hinzugefügt', confirmed: 'von Ihnen bestätigt',
+      ca: 'aus signierter Mail, Aussteller geprüft', legacy: 'vor Version 1.12.1 ohne Prüfung übernommen – bitte Fingerabdruck prüfen',
+    };
+    const certRows = r.certs.map((c) => h('li', { class: 'booking-item' + (c.source === 'legacy' ? ' smime-legacy' : '') },
       h('div', { class: 'booking-main' }, h('div', null, h('b', null, c.email), c.subject ? h('span', { class: 'muted' }, ' · ' + c.subject) : null),
-        h('div', { class: 'small ' + (c.expired ? 'error-text' : 'muted') }, c.not_after ? (c.expired ? `abgelaufen am ${smDate(c.not_after)}` : `gültig bis ${smDate(c.not_after)}`) : '')),
+        h('div', { class: 'small ' + (c.expired ? 'error-text' : 'muted') }, c.not_after ? (c.expired ? `abgelaufen am ${smDate(c.not_after)}` : `gültig bis ${smDate(c.not_after)}`) : '',
+          c.issuer ? ` · ausgestellt von ${c.issuer}` : ''),
+        h('div', { class: 'small ' + (c.source === 'legacy' ? 'warn-text' : 'muted') }, SOURCE[c.source] || c.source),
+        c.changed_at ? h('div', { class: 'small warn-text' }, `Zertifikat gewechselt am ${smDate(c.changed_at)}`) : null,
+        h('div', { class: 'small muted smime-fp' }, 'Fingerabdruck: ', h('code', null, c.fingerprint))),
       h('div', { class: 'booking-actions' }, h('button', { class: 'btn btn-small', onclick: async () => {
         try { draw(await post(`/api/smime/certs/${c.id}/delete`)); } catch (e) { errorToast(e); }
       } }, 'Vergessen'))));
+    const candRows = r.candidates.map((c) => h('li', { class: 'booking-item' },
+      h('div', { class: 'booking-main' },
+        h('div', null, h('b', null, c.email), c.subject ? h('span', { class: 'muted' }, ' · ' + c.subject) : null),
+        h('div', { class: 'small muted' }, c.ca_trusted ? `ausgestellt von ${c.issuer}` : `selbst ausgestellt oder Aussteller unbekannt${c.issuer ? ' (' + c.issuer + ')' : ''}`,
+          c.not_after ? ` · gültig bis ${smDate(c.not_after)}` : ''),
+        c.replaces ? h('div', { class: 'small error-text' }, 'Weicht vom gespeicherten Zertifikat ab. Übernehmen Sie es nur, wenn die Person bestätigt, dass sie ein neues hat – sonst könnte jemand ihre Adresse fälschen.') : null,
+        h('div', { class: 'small muted smime-fp' }, 'Fingerabdruck: ', h('code', null, c.fingerprint))),
+      h('div', { class: 'booking-actions' },
+        h('button', { class: 'btn btn-small', onclick: async () => {
+          if (!(await confirmDialog('Zertifikat übernehmen?', `Vergleichen Sie den Fingerabdruck mit ${c.email}, etwa am Telefon. Danach werden Mails an diese Adresse damit verschlüsselt.`, { okLabel: 'Übernehmen' }))) return;
+          try { draw(await post(`/api/smime/candidates/${c.id}/confirm`)); toast('Zertifikat übernommen.', 'success'); } catch (e) { errorToast(e); }
+        } }, 'Übernehmen'),
+        h('button', { class: 'btn btn-small', onclick: async () => {
+          try { draw(await post(`/api/smime/candidates/${c.id}/delete`)); } catch (e) { errorToast(e); }
+        } }, 'Verwerfen'))));
     mount(box,
       h('p', { class: 'muted small' }, 'Mit einem S/MIME-Zertifikat werden Ihre Mails digital signiert (Empfänger sehen, dass sie unverändert von Ihnen stammen) und auf Wunsch verschlüsselt. Verschlüsselte Mails an Ihr Konto werden hier lesbar – aber nicht an die KI-Schnittstelle weitergegeben.'),
       h('ul', { class: 'booking-list' }, accRows),
       h('h3', { class: 'card-sub' }, 'Zertifikate Ihrer Kontakte'),
-      h('p', { class: 'muted small' }, 'Zum Verschlüsseln braucht es das Zertifikat jedes Empfängers. Es wird automatisch übernommen, sobald von dort eine gültig signierte Mail eingeht und geöffnet wird.'),
+      h('p', { class: 'muted small' }, 'Zum Verschlüsseln braucht es das Zertifikat jedes Empfängers. Aus signierten Mails wird es automatisch übernommen, wenn eine bekannte Zertifizierungsstelle es für genau die Absenderadresse ausgestellt hat. Selbst ausgestellte oder geänderte Zertifikate erscheinen als Vorschlag zum Bestätigen.'),
+      candRows.length ? h('div', { class: 'banner banner-news column' }, h('strong', null, 'Zur Bestätigung'), h('ul', { class: 'booking-list' }, candRows)) : null,
       certRows.length ? h('ul', { class: 'booking-list' }, certRows) : h('p', { class: 'muted' }, 'Noch keine.'),
       h('button', { class: 'btn btn-small', onclick: () => pickFile('.cer,.crt,.pem,.der', async (f) => {
         try { draw(await upload('/api/smime/certs/import', f)); toast('Zertifikat übernommen.', 'success'); } catch (e) { errorToast(e); }
