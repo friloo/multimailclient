@@ -123,3 +123,19 @@ test('Mehrere Mails archivieren und mit „Rückgängig“ zurückholen', async 
   await expect(items.filter({ hasText: 'Projektplan Q1' })).toBeVisible();
   await expect(items.filter({ hasText: 'Rückfragen Projektplan' })).toBeVisible();
 });
+
+test('Nachfassen: Erinnerung als Entwurf an die ursprünglichen Empfänger', async ({ page }) => {
+  await page.goto('/#/v/awaiting');
+  await page.locator('.msg-item', { hasText: 'Angebot Website-Relaunch' }).click();
+  await page.locator('.reader-toolbar button[title="Nachfassen"]').click();
+  await page.locator('.popup-menu').getByText('Erinnerung schreiben').click();
+  const compose = page.locator('.compose');
+  await expect(compose).toContainText('Frieda');
+  await expect(compose.locator('input[name=subject], .subject input, input[placeholder*="Betreff"]').first()).toHaveValue(/Angebot Website-Relaunch/);
+  await expect(compose.locator('[contenteditable=true]').first()).toContainText('an meine Nachricht unten erinnern');
+  // Entwurf verwerfen
+  const r = await api(page, 'GET', '/api/drafts?status=drafts');
+  const d = (r.items || r.drafts || []).find((x) => /Website-Relaunch/.test(x.subject));
+  expect(d.to.map((a) => a.email)).toEqual(['frieda@kunde.example']);
+  await api(page, 'POST', `/api/drafts/${d.id}/delete`);
+});

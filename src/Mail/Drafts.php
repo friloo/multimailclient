@@ -95,7 +95,9 @@ final class Drafts
     public static function create(array $in, string $source = 'user', ?int $tokenId = null): int
     {
         $db = Database::get();
-        $mode = in_array($in['mode'] ?? null, ['reply', 'reply_all', 'forward'], true) ? $in['mode'] : null;
+        // Nachfassen: Antwort auf eine eigene gesendete Mail – an deren Empfänger statt an sich selbst
+        $followup = ($in['mode'] ?? null) === 'followup';
+        $mode = $followup ? 'reply' : (in_array($in['mode'] ?? null, ['reply', 'reply_all', 'forward'], true) ? $in['mode'] : null);
         $refId = isset($in['ref_message_id']) ? (int) $in['ref_message_id'] : null;
         $data = [
             'account_id' => isset($in['account_id']) ? (int) $in['account_id'] : null,
@@ -147,8 +149,8 @@ final class Drafts
                 }
             } else {
                 $data['subject'] = preg_match('/^(re|aw|antw):/i', $subject) ? $subject : 'AW: ' . $subject;
-                $to = $p->replyTo ?: [$p->from];
-                $cc = [];
+                $to = $followup ? $p->to : ($p->replyTo ?: [$p->from]);
+                $cc = $followup ? $p->cc : [];
                 if ($mode === 'reply_all') {
                     foreach (array_merge($p->to, $p->cc) as $addr) {
                         $cc[] = $addr;

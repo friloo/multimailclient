@@ -558,6 +558,7 @@ function renderReader() {
       : h('button', { class: 'icon-btn snooze-btn', title: 'Zurückstellen (b)', 'aria-label': 'Zurückstellen', onclick: (e) => currentMessageAction('snooze', e.currentTarget) }, icon('clock')),
     state.route.view === 'waiting' && !d.reply_dismissed ? tb('check', 'Keine Antwort nötig (x)', () => doAction([d.id], 'noreply')) : null,
     state.route.view === 'awaiting' && !d.reply_dismissed ? tb('check', 'Keine Antwort erwartet (x)', () => doAction([d.id], 'noreply')) : null,
+    d.folder_role === 'sent' && d.to.length ? h('button', { class: 'icon-btn', title: 'Nachfassen', 'aria-label': 'Nachfassen', onclick: (e) => followupMenu(e.currentTarget, d) }, icon('bell')) : null,
     tb('star', d.flagged ? 'Markierung entfernen (s)' : 'Markieren (s)', () => doAction([d.id], d.flagged ? 'unflag' : 'flag'), d.flagged ? 'on star-btn' : 'star-btn'),
     h('button', { class: 'icon-btn tag-btn hide-xs', title: 'Schlagwort (t)', 'aria-label': 'Schlagwort', onclick: (e) => tagMenu(e.currentTarget, [d.id], d.keywords || []) }, icon('tag')),
     h('div', { class: 'spacer' }),
@@ -567,6 +568,7 @@ function renderReader() {
       d.folder_role === 'inbox' && !d.answered ? (d.reply_dismissed
         ? { label: 'Wieder unter „Wartet auf mich“ zeigen', icon: 'reply', onclick: () => doAction([d.id], 'needreply') }
         : { label: 'Keine Antwort nötig', icon: 'check', onclick: () => doAction([d.id], 'noreply') }) : null,
+      d.folder_role === 'sent' && d.to.length ? { label: 'Nachfassen …', icon: 'bell', onclick: () => followupMenu(document.querySelector('.reader-toolbar .spacer'), d) } : null,
       d.folder_role === 'sent' ? (d.reply_dismissed
         ? { label: 'Wieder unter „Wartet auf andere“ zeigen', icon: 'reply', onclick: () => doAction([d.id], 'needreply') }
         : { label: 'Keine Antwort erwartet', icon: 'check', onclick: () => doAction([d.id], 'noreply') }) : null,
@@ -827,6 +829,30 @@ async function aiCall(d, box, kind, title, url, payload) {
   } finally {
     aiBusy = false;
   }
+}
+
+/** Nachfassen: Erinnerung an eine eigene Mail ohne Antwort – als Entwurf an die ursprünglichen Empfänger. */
+function followupMenu(anchor, d) {
+  const escapeHtml = (x) => x.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const first = (d.to[0]?.name || '').trim().split(/\s+/)[0] || '';
+  const formal = !/\b(du|dir|dich|dein|hallo|hi|hey|lg)\b/i.test(d.text || '');
+  const standard = LANG === 'en'
+    ? `<p>Hello${first ? ' ' + escapeHtml(first) : ''},</p><p>I just wanted to follow up on my message below. Have you had a chance to look at it yet? A short reply would be much appreciated.</p><p>Best regards</p>`
+    : formal
+      ? `<p>Hallo${first ? ' ' + escapeHtml(first) : ''},</p><p>ich wollte kurz an meine Nachricht unten erinnern. Hatten Sie schon Gelegenheit, sie sich anzusehen? Über eine kurze Rückmeldung würde ich mich freuen.</p><p>Viele Grüße</p>`
+      : `<p>Hallo${first ? ' ' + escapeHtml(first) : ''},</p><p>ich wollte kurz an meine Nachricht unten erinnern. Hattest du schon Gelegenheit, sie dir anzusehen? Über eine kurze Rückmeldung würde ich mich freuen.</p><p>Viele Grüße</p>`;
+  const open = (bodyHtml) => openCompose({ mode: 'followup', refId: d.id, bodyHtml });
+  popupMenu(anchor, [
+    { note: 'Legt eine Erinnerung an die Empfänger als Entwurf an – mit Ihrer Mail als Zitat. Gesendet wird erst, wenn Sie auf „Senden“ klicken.' },
+    { label: 'Erinnerung schreiben', icon: 'reply', onclick: () => open(standard) },
+    state.settings.ai_rewrite_configured ? { label: 'Von der KI formulieren lassen', icon: 'sparkles', onclick: async () => {
+      const note = actionToast([h('div', { class: 'spinner tiny' }), h('span', null, 'Die KI formuliert eine Erinnerung …')]);
+      try {
+        const r = await post('/api/ai/followup', { message_id: d.id });
+        open(r.html);
+      } catch (e) { errorToast(e); } finally { note.close(); }
+    } } : null,
+  ].filter(Boolean));
 }
 
 async function aiSummarize(d, box) {

@@ -312,6 +312,7 @@ final class Kernel
         $r->post('/api/ai/rewrite', [$ai, 'rewrite']);
         $r->post('/api/ai/summarize', [$ai, 'summarize']);
         $r->post('/api/ai/suggest', [$ai, 'suggest']);
+        $r->post('/api/ai/followup', [$ai, 'followup']);
         $r->post('/api/ai/translate', [$ai, 'translate']);
         $r->post('/api/ai/event', [$ai, 'event']);
         $r->post('/api/ai/folder', [$ai, 'folder']);

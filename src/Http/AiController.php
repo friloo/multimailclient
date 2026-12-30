@@ -66,6 +66,16 @@ final class AiController
         }, true);
     }
 
+    /** Nachfassen: Erinnerungstext für eine eigene Mail ohne Antwort. Es entsteht nur ein Entwurf. */
+    public function followup(Request $req): Response
+    {
+        $hint = (string) $req->input('hint', '');
+        return $this->withMail($req, 'ai.followup', function (Assistant $a, array $mail) use ($hint) {
+            $text = $a->followup($mail, $hint);
+            return ['ok' => true, 'text' => $text, 'html' => TextToHtml::convert($text)];
+        });
+    }
+
     /** Übersetzung einer empfangenen Nachricht. */
     public function translate(Request $req): Response
     {
