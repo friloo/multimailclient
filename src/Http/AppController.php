@@ -152,9 +152,11 @@ final class AppController
             ['now' => gmdate('Y-m-d H:i:s')]
         );
         try {
-            $waiting = (new MailService())->countView('waiting');
+            $svc = new MailService();
+            $waiting = $svc->countView('waiting');
+            $awaiting = $svc->countView('awaiting');
         } catch (\Throwable) {
-            $waiting = 0;
+            $waiting = $awaiting = 0;
         }
         return [
             'accounts' => $accounts,
@@ -163,7 +165,7 @@ final class AppController
             'tags' => Tags::all(),
             'unified' => [
                 'inbox_unread' => $unifiedUnread, 'flagged' => $flagged, 'pending' => $pending, 'drafts' => $drafts,
-                'scheduled' => $scheduled, 'snoozed' => Snooze::count(), 'invites' => $invites, 'waiting' => $waiting,
+                'scheduled' => $scheduled, 'snoozed' => Snooze::count(), 'invites' => $invites, 'waiting' => $waiting, 'awaiting' => $awaiting,
                 'bookings' => \App\Calendar\Booking::openCount(),
             ],
         ];

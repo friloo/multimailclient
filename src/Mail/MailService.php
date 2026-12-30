@@ -47,6 +47,8 @@ final class MailService
      */
     /** „Wartet auf mich“ betrachtet Mails der letzten so vielen Tage. */
     public const WAITING_DAYS = 30;
+    /** „Wartet auf andere“: gesendete Mails, die mindestens so lange ohne Antwort sind. */
+    public const AWAITING_HOURS = 24;
 
     public function list(string $view, string $query = '', int $limit = 50, int $offset = 0, ?int $accountId = null, string $sort = 'date'): array
     {
@@ -60,7 +62,7 @@ final class MailService
         $match = null;
         $order = match ($view) {
             'snoozed' => 'm.snoozed_until ASC',
-            'waiting' => 'm.sort_at ASC', // wer am längsten wartet, steht oben
+            'waiting', 'awaiting' => 'm.sort_at ASC', // wer am längsten wartet, steht oben
             default => 'm.sort_at DESC',
         };
         if (trim($query) !== '') {
@@ -195,6 +197,21 @@ final class MailService
                     . " AND NOT EXISTS (SELECT 1 FROM #__messages t WHERE m.thread_key <> '' AND t.thread_key = m.thread_key"
                     . ' AND t.id <> m.id AND t.sort_at > m.sort_at AND t.folder_id IN ' . $inList($ids($notRole('trash', 'junk'))) . ')';
                 $params['wsince'] = gmdate('Y-m-d H:i:s', time() - self::WAITING_DAYS * 86400);
+                break;
+            case $view === 'awaiting':
+                // „Wartet auf andere“: eigene Mails ohne Antwort – neue Unterhaltungen, Antworten mit einer Frage
+                // (vor dem zitierten Teil) und Mails mit „Erinnern, falls keine Antwort kommt“.
+                // Danach kam im Verlauf nichts mehr – weder eine Antwort noch eine eigene Nachfrage.
+                $where = 'm.folder_id IN ' . $inList($ids($role('sent')))
+                    . " AND m.reply_dismissed = 0 AND m.auto_submitted = 0 AND m.has_calendar = 0 AND m.thread_key <> '' AND COALESCE(m.to_list, '') NOT IN ('', '[]')"
+                    . ' AND m.sort_at >= :asince AND m.sort_at <= :auntil'
+                    . " AND (COALESCE(m.in_reply_to, '') = '' OR m.snooze_no_reply = 1 OR (INSTR(m.snippet, '?') > 0"
+                    . " AND (INSTR(m.snippet, ' schrieb') = 0 OR INSTR(m.snippet, '?') < INSTR(m.snippet, ' schrieb'))"
+                    . " AND (INSTR(m.snippet, ' wrote') = 0 OR INSTR(m.snippet, '?') < INSTR(m.snippet, ' wrote'))))"
+                    . ' AND NOT EXISTS (SELECT 1 FROM #__messages t WHERE t.thread_key = m.thread_key'
+                    . ' AND t.id <> m.id AND t.sort_at > m.sort_at AND t.folder_id IN ' . $inList($ids($notRole('trash', 'junk'))) . ')';
+                $params['asince'] = gmdate('Y-m-d H:i:s', time() - self::WAITING_DAYS * 86400);
+                $params['auntil'] = gmdate('Y-m-d H:i:s', time() - self::AWAITING_HOURS * 3600);
                 break;
             case $view === 'sent':
                 $where = 'm.folder_id IN ' . $inList($ids($role('sent')));

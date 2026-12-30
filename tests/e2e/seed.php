@@ -22,7 +22,7 @@ $imap = new ImapClient($host, (int) (getenv('E2E_IMAP_PORT') ?: 143), 'none', fa
 $imap->connect();
 $imap->login($user, $pass);
 $paths = array_column($imap->listFolders(), 'path');
-foreach (['Sent', 'Drafts', 'Trash', 'E2E-Projekte', 'E2E-Newsletter'] as $f) {
+foreach (['Sent', 'Drafts', 'Trash', 'E2E-Projekte', 'E2E-Newsletter', 'E2E-Archiv'] as $f) {
     if (!in_array($f, $paths, true)) {
         $imap->create($f);
     }
@@ -43,6 +43,21 @@ $put('INBOX', 'Clara <clara@freunde.example>', 'Grillen am Samstag?', 'Hast du Z
 $put('INBOX', 'Shop <noreply@shop.example>', 'Ihre Bestellung ist unterwegs', 'Automatische Versandmeldung.', 40, ['\\Seen']);
 $put('E2E-Projekte', 'Dora Planer <dora@projekt.example>', 'Projektplan Q1', 'Der Plan steht.', 60, ['\\Seen']);
 $put('E2E-Projekte', 'Emil <emil@projekt.example>', 'Rückfragen Projektplan', 'Zwei Fragen …', 50);
+// „Wartet auf andere“: eigene Mails – eine ohne Antwort, eine mit Antwort, eine Antwort ohne Frage
+$sent = static function (string $to, string $subject, string $body, int $minutesAgo, string $msgId, string $inReplyTo = '') use ($user): string {
+    return "From: E2E Test <{$user}>\r\nTo: {$to}\r\nSubject: {$subject}\r\n"
+        . 'Date: ' . gmdate('D, d M Y H:i:s', time() - $minutesAgo * 60) . " +0000\r\n"
+        . "Message-ID: <{$msgId}>\r\n" . ($inReplyTo !== '' ? "In-Reply-To: <{$inReplyTo}>\r\nReferences: <{$inReplyTo}>\r\n" : '')
+        . "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{$body}\r\n";
+};
+$at = static fn (int $minutesAgo): string => gmdate('d-M-Y H:i:s', time() - $minutesAgo * 60) . ' +0000';
+$imap->append('Sent', $sent('Frieda <frieda@kunde.example>', 'Angebot Website-Relaunch', "Hallo Frieda,\r\n\r\nanbei unser Angebot.", 3 * 1440, 'aw-offen@e2e.test'), ['\\Seen'], $at(3 * 1440));
+$imap->append('Sent', $sent('Gustav <gustav@kunde.example>', 'Termin nächste Woche?', 'Passt Ihnen Dienstag?', 3 * 1440, 'aw-beantwortet@e2e.test'), ['\\Seen'], $at(3 * 1440));
+$imap->append('E2E-Archiv', "From: Gustav <gustav@kunde.example>\r\nTo: {$user}\r\nSubject: Re: Termin nächste Woche?\r\n"
+    . 'Date: ' . gmdate('D, d M Y H:i:s', time() - 2 * 1440 * 60) . " +0000\r\nMessage-ID: <aw-antwort@e2e.test>\r\n"
+    . "In-Reply-To: <aw-beantwortet@e2e.test>\r\nReferences: <aw-beantwortet@e2e.test>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nDienstag passt.\r\n", ['\\Seen'], $at(2 * 1440));
+$imap->append('Sent', $sent('Hanna <hanna@kunde.example>', 'Re: Danke', "Gern geschehen!\r\n\r\nAm Montag schrieb Hanna:\r\n> Hat alles geklappt?", 2 * 1440, 'aw-danke@e2e.test', 'hanna-1@kunde.example'), ['\\Seen'], $at(2 * 1440));
+
 // Newsletter-Sammlung für die Darstellungstests (tests/e2e/newsletters/*.html), gelesen in eigenem Ordner
 foreach (glob(__DIR__ . '/newsletters/*.html') ?: [] as $i => $file) {
     $name = basename($file, '.html');

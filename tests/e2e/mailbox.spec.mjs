@@ -83,3 +83,22 @@ test('Quelltext-Ansicht zeigt Absenderprüfung, Kopfzeilen und Rohtext – ohne 
   const raw = await page.request.get(`/message/${msg.id}/source?view=raw`);
   expect(raw.headers()['content-type']).toContain('text/plain');
 });
+
+test('Wartet auf andere: eigene Mails ohne Antwort, „Keine Antwort erwartet“ mit Rückgängig', async ({ page }, testInfo) => {
+  await page.goto('/');
+  const r = await api(page, 'GET', '/api/messages?view=awaiting');
+  const subjects = r.items.map((m) => m.subject);
+  expect(subjects).toContain('Angebot Website-Relaunch');
+  expect(subjects).not.toContain('Termin nächste Woche?'); // Antwort kam
+  expect(subjects).not.toContain('Re: Danke'); // Antwort ohne Frage
+  await openSidebar(page, testInfo);
+  await page.getByRole('link', { name: /Wartet auf andere/ }).click();
+  await expect(page.getByRole('heading', { name: 'Wartet auf andere' })).toBeVisible();
+  const item = page.locator('.msg-item', { hasText: 'Angebot Website-Relaunch' });
+  await expect(item).toContainText('An: Frieda');
+  await item.click();
+  await page.getByRole('button', { name: /Keine Antwort erwartet/ }).click();
+  await expect(page.locator('.msg-item', { hasText: 'Angebot Website-Relaunch' })).toHaveCount(0);
+  await page.locator('.toast').getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(page.locator('.msg-item', { hasText: 'Angebot Website-Relaunch' })).toHaveCount(1);
+});
