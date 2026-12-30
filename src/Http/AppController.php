@@ -103,6 +103,31 @@ final class AppController
         return Response::json(self::countsData());
     }
 
+    /** Nur der Postfachstand – für die kurze Abfrage alle paar Sekunden. */
+    public function stamp(Request $req): Response
+    {
+        Session::release();
+        return Response::json(['stamp' => self::mailboxStamp()]);
+    }
+
+    /**
+     * Fingerabdruck des Postfachs: neueste Nachricht, Anzahl und Ungelesene je Ordner, Entwürfe.
+     * Ändert er sich, lädt die Oberfläche Liste und Zähler neu – egal ob die Änderung aus diesem
+     * Fenster, vom Abruf im Hintergrund oder von einem anderen Gerät kommt.
+     */
+    public static function mailboxStamp(): string
+    {
+        $db = Database::get();
+        $parts = [(string) $db->value('SELECT COALESCE(MAX(id), 0) FROM #__messages')];
+        foreach ($db->all('SELECT id, total, unread FROM #__folders ORDER BY id') as $f) {
+            $parts[] = $f['id'] . ':' . $f['total'] . ':' . $f['unread'];
+        }
+        foreach ($db->all('SELECT status, COUNT(*) AS n FROM #__drafts GROUP BY status ORDER BY status') as $d) {
+            $parts[] = $d['status'] . '=' . $d['n'];
+        }
+        return substr(hash('sha256', implode('|', $parts)), 0, 16);
+    }
+
     public static function countsData(): array
     {
         $db = Database::get();
@@ -132,9 +157,7 @@ final class AppController
         }
         return [
             'accounts' => $accounts,
-            // Neueste Nachricht: Daran erkennt die Oberfläche auch Mails, die der Abruf im
-            // Hintergrund (Webcron) oder ein anderes Gerät schon geholt hat.
-            'latest_id' => (int) $db->value('SELECT COALESCE(MAX(id), 0) FROM #__messages'),
+            'stamp' => self::mailboxStamp(),
             'searches' => SavedSearches::all(true),
             'tags' => Tags::all(),
             'unified' => [

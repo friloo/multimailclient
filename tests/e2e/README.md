@@ -31,6 +31,12 @@ Die Tests legen eine eigene Installation an – eigene Tabellen (Präfix `e2e_`)
 | `E2E_BROWSERS` | `chromium,webkit` | z. B. nur `chromium`, wenn WebKit fehlt |
 | `E2E_PORT` | `8099` | Port des Test-Webservers |
 
+## Newsletter-Sammlung
+
+`tests/e2e/newsletters/*.html` sind typische Newsletter-Bauarten (volle Fensterhöhe, eigenes dunkles Design, feste Breite, lange Mails mit vielen Bildern, div-Layout). `seed.php` legt sie als gelesene Mails in den Ordner „E2E-Newsletter“, `newsletter.spec.mjs` öffnet jede auf allen Geräten hell und dunkel und prüft: bis zum letzten Absatz sichtbar, Rahmen nicht viel höher als der Inhalt, Höhe bleibt stehen, nichts ragt seitlich hinaus. Die Bildschirmfotos hängen im Testbericht.
+
+Eine neue Bauart, die falsch angezeigt wurde, kommt als eigene Datei dazu: Inhalt gekürzt und ohne echte Adressen, mit einer Überschrift `class="nl-titel"` und dem letzten Absatz `class="nl-ende"`.
+
 ## Prüfregeln für JavaScript
 
 ```bash

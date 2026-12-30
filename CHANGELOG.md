@@ -2,6 +2,12 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.11.4
+
+- Neue Mails erscheinen jetzt nach wenigen Sekunden in der offenen Liste: Das Fenster fragt alle 15 Sekunden kurz den Stand des Postfachs ab (nur solange es sichtbar ist) und lädt Liste und Zähler bei einer Änderung nach. Das gilt auch für Entwürfe und KI-Freigaben.
+- HTML-Mails auf dem Handy: Newsletter mit fester Breite (meist 600 Pixel) ragten seitlich über den Bildschirm hinaus. Feste Tabellenbreiten gelten jetzt als Obergrenze, die Mail passt sich der Bildschirmbreite an.
+- Browser-Tests mit einer Sammlung typischer Newsletter-Bauarten, hell und dunkel, auf Rechner, Android und iPhone.
+
 ## 1.11.3
 
 - Die Nachrichtenliste aktualisiert sich jetzt auch dann selbst, wenn neue Mails schon vom Abruf im Hintergrund (Webcron) oder von einem anderen Gerät geholt wurden. Bisher änderten sich dann nur die Zahlen in der Seitenleiste.

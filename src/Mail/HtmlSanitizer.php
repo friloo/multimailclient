@@ -198,6 +198,9 @@ final class HtmlSanitizer
                 $keep[$name] = mb_substr($value, 0, 500);
             }
         }
+        if (in_array($tag, ['table', 'td', 'th'], true)) {
+            $keep = $this->fluidWidth($tag, $keep);
+        }
         foreach ($keep as $k => $v) {
             $el->setAttribute($k, $v);
         }
@@ -232,6 +235,42 @@ final class HtmlSanitizer
             }
             $el->setAttribute('alt', '');
         }
+    }
+
+    /**
+     * Newsletter bauen auf feste Breiten (meist 600 px). In einer Tabellenzelle greift
+     * max-width:100 % dafür nicht – auf dem Handy ragte die Mail seitlich hinaus. Feste Breiten
+     * von Tabellen werden darum zur Obergrenze (width:100 %; max-width:600px), breite Zellen verlieren
+     * ihre feste Breite und richten sich nach der Tabelle.
+     *
+     * @param array<string, string> $keep
+     * @return array<string, string>
+     */
+    private function fluidWidth(string $tag, array $keep): array
+    {
+        $style = (string) ($keep['style'] ?? '');
+        $decl = '/(^|;)\s*width\s*:\s*(\d{3,4})(?:\.\d+)?\s*(?:px)?\s*(?:!\s*important)?\s*(?=;|$)/i';
+        $w = 0;
+        if (preg_match($decl, $style, $m)) {
+            $w = (int) $m[2];
+        } elseif (isset($keep['width']) && preg_match('/^\s*(\d{3,4})\s*(px)?\s*$/i', $keep['width'], $m)) {
+            $w = (int) $m[1];
+        }
+        if ($w < ($tag === 'table' ? 200 : 480)) {
+            return $keep;
+        }
+        unset($keep['width']);
+        $style = trim((string) preg_replace($decl, '$1', $style), " ;");
+        if ($tag === 'table') {
+            $style .= ($style !== '' ? '; ' : '') . 'width: 100%'
+                . (preg_match('/(^|;)\s*max-width\s*:/i', $style) ? '' : '; max-width: ' . $w . 'px');
+        }
+        if ($style !== '') {
+            $keep['style'] = $style;
+        } else {
+            unset($keep['style']);
+        }
+        return $keep;
     }
 
     private function safeLink(string $url): ?string

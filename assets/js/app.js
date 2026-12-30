@@ -143,17 +143,32 @@ export function applyCounts(data) {
 }
 
 /**
- * Stand des Postfachs: neueste Nachricht plus Anzahl und Ungelesene je Ordner. Ändert er sich
- * zwischen zwei Abrufen, wird die offene Liste neu geladen – auch wenn die neuen Mails nicht
- * dieses Fenster geholt hat, sondern der Abruf im Hintergrund oder ein anderes Gerät.
+ * Stand des Postfachs (Fingerabdruck vom Server: neueste Nachricht, Anzahl und Ungelesene je
+ * Ordner, Entwürfe). Ändert er sich, wird die offene Liste neu geladen – auch wenn die neuen
+ * Mails nicht dieses Fenster geholt hat, sondern der Abruf im Hintergrund oder ein anderes Gerät.
  */
 let mailboxStamp = null;
 function mailboxChanged(data) {
-  if (!data?.accounts) return false;
-  const stamp = [data.latest_id ?? 0, ...data.accounts.flatMap((a) => a.folders.map((f) => `${f.id}:${f.total}:${f.unread}`))].join('|');
-  const changed = mailboxStamp !== null && stamp !== mailboxStamp;
-  mailboxStamp = stamp;
+  if (!data?.stamp) return false;
+  const changed = mailboxStamp !== null && data.stamp !== mailboxStamp;
+  mailboxStamp = data.stamp;
   return changed;
+}
+
+/** Kurze Abfrage alle 15 Sekunden, solange das Fenster sichtbar ist. */
+let stampBusy = false;
+async function checkStamp() {
+  if (stampBusy || state.syncing || document.hidden || !navigator.onLine) return;
+  stampBusy = true;
+  try {
+    const { stamp } = await api('/api/stamp');
+    if (mailboxStamp === null || stamp === mailboxStamp) { mailboxStamp ??= stamp; return; }
+    const counts = await api('/api/counts');
+    applyCounts(counts);
+    mailboxChanged(counts);
+    if (state.route.name === 'view') loadList(false, true);
+    else if (state.route.name === 'drafts' || state.route.name === 'approvals') route();
+  } catch { /* nächster Versuch in 15 Sekunden */ } finally { stampBusy = false; }
 }
 
 export function folderById(id) {
@@ -616,6 +631,7 @@ function startSyncLoop() {
   syncTimer = setInterval(() => { if (!document.hidden || notifyEnabled()) syncNow({ quiet: true }); }, interval);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow({ quiet: true }); });
   window.addEventListener('mmc:refresh', () => { loadList(false, true); syncNow({ quiet: true }); });
+  setInterval(checkStamp, 15000);
 }
 
 // ---------------------------------------------------------------- Tastenkürzel

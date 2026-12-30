@@ -22,7 +22,7 @@ $imap = new ImapClient($host, (int) (getenv('E2E_IMAP_PORT') ?: 143), 'none', fa
 $imap->connect();
 $imap->login($user, $pass);
 $paths = array_column($imap->listFolders(), 'path');
-foreach (['Sent', 'Drafts', 'Trash', 'E2E-Projekte'] as $f) {
+foreach (['Sent', 'Drafts', 'Trash', 'E2E-Projekte', 'E2E-Newsletter'] as $f) {
     if (!in_array($f, $paths, true)) {
         $imap->create($f);
     }
@@ -43,6 +43,16 @@ $put('INBOX', 'Clara <clara@freunde.example>', 'Grillen am Samstag?', 'Hast du Z
 $put('INBOX', 'Shop <noreply@shop.example>', 'Ihre Bestellung ist unterwegs', 'Automatische Versandmeldung.', 40, ['\\Seen']);
 $put('E2E-Projekte', 'Dora Planer <dora@projekt.example>', 'Projektplan Q1', 'Der Plan steht.', 60, ['\\Seen']);
 $put('E2E-Projekte', 'Emil <emil@projekt.example>', 'Rückfragen Projektplan', 'Zwei Fragen …', 50);
+// Newsletter-Sammlung für die Darstellungstests (tests/e2e/newsletters/*.html), gelesen in eigenem Ordner
+foreach (glob(__DIR__ . '/newsletters/*.html') ?: [] as $i => $file) {
+    $name = basename($file, '.html');
+    $raw = "From: Newsletter <news@newsletter.example>\r\nTo: {$user}\r\nSubject: Darstellung {$name}\r\n"
+        . 'Date: ' . gmdate('D, d M Y H:i:s', time() - (90 + $i) * 60) . " +0000\r\n"
+        . 'Message-ID: <nl-' . $name . "@e2e.test>\r\nMIME-Version: 1.0\r\n"
+        . "Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+        . chunk_split(base64_encode((string) file_get_contents($file)));
+    $imap->append('E2E-Newsletter', $raw, ['\\Seen'], gmdate('d-M-Y H:i:s', time() - (90 + $i) * 60) . ' +0000');
+}
 $imap->logout();
 
 $id = Accounts::create([

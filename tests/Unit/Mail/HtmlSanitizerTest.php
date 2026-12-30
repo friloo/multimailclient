@@ -144,4 +144,19 @@ final class HtmlSanitizerTest extends TestCase
         $this->assertStringContainsString('color: red', $css);
         $this->assertStringContainsString('max-height: none', $css);
     }
+
+    public function testFixedNewsletterWidthsBecomeUpperLimits(): void
+    {
+        // Feste 600 px ragten auf dem Handy seitlich hinaus
+        $html = $this->clean('<table width="600" style="background:#fff"><tr><td width="600">x</td><td width="30">y</td></tr></table>')['html'];
+        $this->assertStringContainsString('width: 100%; max-width: 600px', $html);
+        $this->assertStringNotContainsString('width="600"', $html);
+        $this->assertStringContainsString('width="30"', $html);
+        $html = $this->clean('<table style="width:640px;max-width:600px"><tr><td>x</td></tr></table>')['html'];
+        $this->assertStringContainsString('max-width: 600px; width: 100%', $html);
+        $this->assertStringNotContainsString('640', $html);
+        // Prozentangaben und schmale Tabellen bleiben, wie sie sind
+        $this->assertStringContainsString('width="100%"', $this->clean('<table width="100%"><tr><td>a</td></tr></table>')['html']);
+        $this->assertStringContainsString('width="120"', $this->clean('<table width="120"><tr><td>a</td></tr></table>')['html']);
+    }
 }
