@@ -279,13 +279,99 @@ final class MailController
         $msg = $svc->findOrFail((int) $req->param('id'));
         $raw = $svc->raw($msg);
         $name = preg_replace('/[^\w äöüÄÖÜß.-]+/u', '_', mb_substr((string) $msg['subject'], 0, 60)) ?: 'nachricht';
-        if (($req->query['view'] ?? '') === '1') {
+        $view = (string) ($req->query['view'] ?? '');
+        if ($view === 'raw') {
             return Response::text($raw)->header('Content-Security-Policy', "default-src 'none'; sandbox");
+        }
+        if ($view === '1') {
+            return Response::html(self::sourcePage($msg, $raw, $svc->parsed($msg), $req->basePath))
+                ->header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox allow-popups allow-popups-to-escape-sandbox allow-downloads")
+                ->header('Cache-Control', 'private, no-store');
         }
         return new Response($raw, 200, [
             'Content-Type' => 'message/rfc822',
             'Content-Disposition' => Response::disposition('attachment', $name . '.eml'),
         ]);
+    }
+
+    /**
+     * Quelltext lesbar aufbereitet: Absenderprüfung (SPF/DKIM/DMARC) des eigenen Mailservers,
+     * Weg der Mail über die Server (Received, älteste zuerst), wichtige Kopfzeilen und der Rohtext.
+     * Ohne Skripte; alles Fremde wird maskiert.
+     */
+    private static function sourcePage(array $msg, string $raw, \App\Mail\Mime\ParsedMessage $p, string $base): string
+    {
+        $e = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $one = static fn (string $v) => trim((string) preg_replace('/\s+/', ' ', $v));
+        $auth = \App\Mail\Phishing::authResults($p->root->headerAll('authentication-results'));
+        $labels = ['pass' => ['bestanden', 'ok'], 'fail' => ['fehlgeschlagen', 'bad'], 'softfail' => ['fraglich', 'warn'],
+            'none' => ['nicht vorhanden', 'warn'], 'neutral' => ['ohne Aussage', 'warn'], 'temperror' => ['Fehler beim Prüfen', 'warn'],
+            'permerror' => ['fehlerhaft eingerichtet', 'bad'], 'policy' => ['nach Richtlinie abgelehnt', 'bad']];
+        $authHtml = '';
+        foreach (['spf' => 'Darf der sendende Server für die Domain verschicken?', 'dkim' => 'Ist die Mail unterwegs unverändert geblieben?', 'dmarc' => 'Passt die Absenderadresse zur geprüften Domain?'] as $k => $what) {
+            $v = $auth[$k];
+            [$txt, $cls] = $v === '' ? ['keine Angabe', 'muted'] : ($labels[$v] ?? [$v, 'warn']);
+            $authHtml .= '<tr><th>' . strtoupper($k) . '</th><td><span class="badge ' . $cls . '">' . $e($txt) . '</span></td><td class="muted">' . $e($what) . '</td></tr>';
+        }
+        $authNote = $auth['spf'] . $auth['dkim'] . $auth['dmarc'] === ''
+            ? '<p class="muted">Ihr Mailserver hat keine Prüfergebnisse (Authentication-Results) eingetragen.</p>' : '';
+
+        $hops = '';
+        $received = array_reverse($p->root->headerAll('received'));
+        foreach ($received as $i => $r) {
+            $r = $one((string) $r);
+            $date = '';
+            if (($pos = strrpos($r, ';')) !== false) {
+                $date = trim(substr($r, $pos + 1));
+                $r = trim(substr($r, 0, $pos));
+                $ts = strtotime($date);
+                if ($ts) {
+                    $tz = new \DateTimeZone((string) \App\Core\Settings::get('timezone', 'Europe/Berlin'));
+                    $date = (new \DateTimeImmutable('@' . $ts))->setTimezone($tz)->format('d.m.Y, H:i:s');
+                }
+            }
+            $from = preg_match('/\bfrom\s+(\S+)(?:\s+\(([^)]*)\))?/i', $r, $m) ? $m[1] . (isset($m[2]) && $m[2] !== '' ? ' (' . $m[2] . ')' : '') : '';
+            $by = preg_match('/\bby\s+(\S+)/i', $r, $m) ? $m[1] : '';
+            $hops .= '<li><span class="n">' . ($i + 1) . '</span><div><b>' . $e($by !== '' ? $by : '?') . '</b>'
+                . ($from !== '' ? ' <span class="muted">empfängt von</span> ' . $e($from) : '')
+                . ($date !== '' ? '<div class="muted small">' . $e($date) . '</div>' : '') . '</div></li>';
+        }
+
+        $rows = '';
+        foreach (['From' => 'from', 'Reply-To' => 'reply-to', 'Return-Path' => 'return-path', 'To' => 'to', 'Cc' => 'cc', 'Date' => 'date',
+            'Subject' => 'subject', 'Message-ID' => 'message-id', 'List-Unsubscribe' => 'list-unsubscribe', 'X-Mailer' => 'x-mailer'] as $label => $name) {
+            $v = $p->root->header($name);
+            if ($v !== null && $v !== '') {
+                $rows .= '<tr><th>' . $e($label) . '</th><td>' . $e($one(\App\Mail\Mime\HeaderDecoder::decode($v))) . '</td></tr>';
+            }
+        }
+
+        $id = (int) $msg['id'];
+        $css = 'body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#111;background:#f8fafc}'
+            . 'main{max-width:1000px;margin:0 auto;padding:20px}h1{font-size:1.3em;margin:0 0 4px}h2{font-size:1.05em;margin:24px 0 8px}'
+            . 'section{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px}table{border-collapse:collapse;width:100%}'
+            . 'th{text-align:left;vertical-align:top;padding:4px 12px 4px 0;white-space:nowrap;font-weight:600}td{padding:4px 8px 4px 0;overflow-wrap:anywhere}'
+            . '.muted{color:#64748b}.small{font-size:.9em}.badge{display:inline-block;white-space:nowrap;padding:1px 8px;border-radius:999px;font-size:.9em;font-weight:600}'
+            . '.ok{background:#dcfce7;color:#166534}.bad{background:#fee2e2;color:#991b1b}.warn{background:#fef3c7;color:#92400e}'
+            . 'ol{list-style:none;margin:0;padding:0}li{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid #f1f5f9}li:last-child{border:0}'
+            . '.n{flex:0 0 22px;height:22px;border-radius:50%;background:#e2e8f0;text-align:center;font-size:.8em;line-height:22px}'
+            . 'pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;margin:0}'
+            . '.links a{margin-right:14px}a{color:#2563eb}'
+            . '@media (prefers-color-scheme:dark){body{background:#0f172a;color:#e2e8f0}section{background:#111827;border-color:#1f2937}'
+            . 'li{border-color:#1f2937}.n{background:#1f2937}.muted{color:#94a3b8}a{color:#93c5fd}}';
+        $size = strlen($raw);
+        $shown = $size > 2_000_000 ? substr($raw, 0, 2_000_000) : $raw;
+        return '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<meta name="referrer" content="no-referrer"><title>Quelltext: ' . $e($msg['subject']) . '</title><style>' . $css . '</style></head><body><main>'
+            . '<h1>' . $e($msg['subject'] !== '' ? $msg['subject'] : '(ohne Betreff)') . '</h1>'
+            . '<p class="links small"><a href="' . $e($base . '/message/' . $id . '/source') . '" download>Als .eml herunterladen</a>'
+            . '<a href="' . $e($base . '/message/' . $id . '/source?view=raw') . '" target="_blank" rel="noopener">Nur Rohtext</a>'
+            . '<span class="muted">' . number_format($size / 1024, 1, ',', '.') . ' KB</span></p>'
+            . '<h2>Absenderprüfung durch Ihren Mailserver</h2><section><table>' . $authHtml . '</table>' . $authNote . '</section>'
+            . ($hops !== '' ? '<h2>Weg der Mail (' . count($received) . ' Stationen, älteste zuerst)</h2><section><ol>' . $hops . '</ol></section>' : '')
+            . '<h2>Kopfzeilen</h2><section><table>' . $rows . '</table></section>'
+            . '<h2>Quelltext' . ($shown !== $raw ? ' (gekürzt auf 2 MB)' : '') . '</h2><section><pre>' . $e($shown) . '</pre></section>'
+            . '</main></body></html>';
     }
 
     /** Sammelaktionen: { ids: [], action: read|unread|flag|unflag|move|archive|spam|notspam|delete|delete_forever, folder_id? } */

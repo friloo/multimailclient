@@ -520,23 +520,38 @@ final class MailService
 
     public function parsed(array $msg): ParsedMessage
     {
-        return ParsedMessage::fromRaw($this->raw($msg));
+        return ParsedMessage::fromRaw($this->readable($msg));
+    }
+
+    /** Rohnachricht, an dieses Konto verschlüsselte S/MIME-Mails entschlüsselt. */
+    public function readable(array $msg, ?bool &$decrypted = null): string
+    {
+        $raw = $this->raw($msg);
+        $plain = self::safely(static fn () => Smime::decrypt($raw, (int) $msg['account_id']), null);
+        $decrypted = $plain !== null;
+        return $plain ?? $raw;
     }
 
     /** Vollständige Nachricht für die Anzeige (Text wird im Browser escaped, HTML separat im iframe). */
     public function detail(int $id, bool $markRead): array
     {
         $msg = $this->findOrFail($id);
-        $raw = $this->raw($msg);
+        $raw = $this->readable($msg, $decrypted);
         $p = ParsedMessage::fromRaw($raw);
         $crypto = self::safely(static fn () => Crypto::analyze($raw, $p), null);
+        if ($decrypted) {
+            $crypto = Crypto::decrypted($crypto, $p);
+        }
+        // Entschlüsselter Inhalt bleibt aus Suchindex und Vorschautext heraus – er soll nirgends im Klartext liegen
         try {
-            SearchIndex::store($msg, $p);
+            if (!$decrypted) {
+                SearchIndex::store($msg, $p);
+            }
         } catch (\Throwable $e) {
             Log::warning('Suchindex: ' . $e->getMessage());
         }
 
-        $snippet = $p->snippet(200);
+        $snippet = $decrypted ? '' : $p->snippet(200);
         $upd = [];
         if ($msg['snippet'] === '' && $snippet !== '') {
             $upd['snippet'] = $snippet;

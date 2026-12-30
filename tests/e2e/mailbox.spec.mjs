@@ -1,5 +1,5 @@
 // Postfach lesen: Posteingang, eigene Ordner (1.6.2: waren leer), Konto-Klick (1.6.3).
-import { test, expect, openSidebar } from './helpers.mjs';
+import { test, expect, openSidebar, api } from './helpers.mjs';
 
 test('Posteingang zeigt die Testmails', async ({ page }) => {
   await page.goto('/');
@@ -67,4 +67,19 @@ test('„Keine Antwort nötig“ nimmt eine Mail aus „Wartet auf mich“ – m
   await expect(page.locator('.toast', { hasText: 'Steht wieder unter' })).toBeVisible();
   await page.goto('/#/v/waiting');
   await expect(items).toHaveCount(3);
+});
+
+test('Quelltext-Ansicht zeigt Absenderprüfung, Kopfzeilen und Rohtext – ohne Skripte', async ({ page }) => {
+  await page.goto('/');
+  const list = await api(page, 'GET', '/api/messages?view=inbox&limit=50');
+  const msg = list.items.find((m) => m.subject === 'Angebot Gartenbau');
+  const res = await page.request.get(`/message/${msg.id}/source?view=1`);
+  expect(res.headers()['content-security-policy']).toContain('sandbox');
+  expect(res.headers()['content-security-policy']).not.toContain('script');
+  const html = await res.text();
+  expect(html).toContain('Absenderprüfung');
+  expect(html).toContain('anna@kunde.example');
+  expect(html).toContain('anbei das Angebot');
+  const raw = await page.request.get(`/message/${msg.id}/source?view=raw`);
+  expect(raw.headers()['content-type']).toContain('text/plain');
 });

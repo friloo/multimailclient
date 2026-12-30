@@ -8,7 +8,7 @@ use App\Mail\Mime\ParsedMessage;
 /**
  * Signierte und verschlüsselte Nachrichten erkennen.
  * S/MIME-Signaturen werden geprüft (unverändert? vertrauenswürdige Stelle? passt die Adresse?).
- * Entschlüsseln ist nicht möglich – der private Schlüssel gehört nicht auf den Server.
+ * Entschlüsseln geht nur für S/MIME und nur mit einem hochgeladenen Zertifikat (siehe Smime).
  * PGP wird nur erkannt, nicht geprüft.
  */
 final class Crypto
@@ -49,6 +49,22 @@ final class Crypto
         return null;
     }
 
+    /** Ergebnis für eine hier entschlüsselte Mail; eine Signatur darin bleibt erhalten. */
+    public static function decrypted(?array $inner, ParsedMessage $p): array
+    {
+        $r = $inner ?? self::result('smime', false, true, null, null, null, $p);
+        $r['encrypted'] = true;
+        $r['decrypted'] = true;
+        if ($inner !== null && $inner['signed']) {
+            $r['title'] = 'Verschlüsselt und ' . lcfirst($inner['title']);
+            $r['text'] = 'Die Nachricht kam verschlüsselt an und wurde mit Ihrem S/MIME-Schlüssel lesbar gemacht. ' . $inner['text'];
+        } else {
+            $r['title'] = 'Verschlüsselte Nachricht (S/MIME)';
+            $r['text'] = 'Die Nachricht kam verschlüsselt an und wurde mit Ihrem S/MIME-Schlüssel lesbar gemacht.';
+        }
+        return $r;
+    }
+
     /** 0 = nein, 1 = signiert, 2 = verschlüsselt (für die Liste) */
     public static function level(?array $info): int
     {
@@ -73,9 +89,17 @@ final class Crypto
             while (openssl_error_string() !== false) {
                 // Fehlerpuffer leeren
             }
-            $signer = self::signer((string) @file_get_contents($certs));
+            $certPem = (string) @file_get_contents($certs);
+            $signer = self::signer($certPem);
             if ($intact !== true) {
                 return [$intact === false ? 'invalid' : 'error', $signer];
+            }
+            // Unverändert signiert → Zertifikat merken, damit man an diese Adresse verschlüsselt antworten kann
+            if (preg_match('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', $certPem, $cm)) {
+                try {
+                    Smime::rememberCert($cm[0]);
+                } catch (\Throwable) {
+                }
             }
             $trusted = $caFile !== null ? openssl_pkcs7_verify($in, 0, null, [$caFile]) : openssl_pkcs7_verify($in, 0);
             while (openssl_error_string() !== false) {
@@ -124,7 +148,9 @@ final class Crypto
         $label = $kind === 'smime' ? 'S/MIME' : 'PGP';
         if ($encrypted) {
             $title = 'Verschlüsselte Nachricht (' . $label . ')';
-            $text = 'Der Inhalt ist verschlüsselt und kann hier nicht gelesen werden – Ihr privater Schlüssel liegt (zu Recht) nicht auf dem Server. Öffnen Sie die Nachricht in einem Mailprogramm mit Ihrem Schlüssel, etwa Thunderbird oder Outlook.';
+            $text = $kind === 'smime'
+                ? 'Der Inhalt ist verschlüsselt. Um ihn hier zu lesen, laden Sie unter Einstellungen → Sicherheit das passende S/MIME-Zertifikat hoch – oder öffnen Sie die Nachricht in einem Mailprogramm mit Ihrem Schlüssel, etwa Thunderbird oder Outlook.'
+                : 'Der Inhalt ist mit PGP verschlüsselt und kann hier nicht gelesen werden. Öffnen Sie die Nachricht in einem Mailprogramm mit Ihrem Schlüssel, etwa Thunderbird.';
         } elseif ($status === 'unchecked') {
             $title = 'Mit ' . $label . ' signiert';
             $text = 'Die Signatur wird hier nicht geprüft. Zum Prüfen öffnen Sie die Nachricht in einem Programm mit ' . $label . '-Unterstützung.';

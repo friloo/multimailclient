@@ -40,4 +40,18 @@ final class FreeSlotsTest extends TestCase
         $this->assertNotEmpty($slots);
         $this->assertStringStartsWith('2026-12-22', $slots[0]['start']);
     }
+
+    public function testBookingPageListsEveryFreeHalfHourOnChosenWeekdays(): void
+    {
+        $tz = 'Europe/Berlin';
+        // Sonntag, 20.12.2026, 12:00 Berlin; Montag 10–11 belegt
+        $now = (new \DateTimeImmutable('2026-12-20 12:00', new \DateTimeZone($tz)))->getTimestamp();
+        $at = static fn (string $s) => (new \DateTimeImmutable($s, new \DateTimeZone($tz)))->getTimestamp();
+        $busy = [[$at('2026-12-21 10:00'), $at('2026-12-21 11:00')]];
+        // nur montags und samstags, 9–12 Uhr, eine Woche
+        $slots = Calendar::freeSlots(30, 7, 500, 9, 12, $busy, $now, 100, $tz, false, '16');
+        $local = array_map(static fn ($s) => (new \DateTimeImmutable($s['start']))->setTimezone(new \DateTimeZone($tz))->format('D H:i'), $slots);
+        // Montag: 9:00 und 9:15-Luft → nur 9:00; nach dem Termin ab 11:15 → 11:30. Samstag: 9:00–11:30 lückenlos
+        $this->assertSame(['Mon 09:00', 'Mon 11:30', 'Sat 09:00', 'Sat 09:30', 'Sat 10:00', 'Sat 10:30', 'Sat 11:00', 'Sat 11:30'], $local);
+    }
 }

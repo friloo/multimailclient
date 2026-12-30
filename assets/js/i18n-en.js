@@ -1,6 +1,121 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Der Inhalt ist verschlüsselt. Um ihn hier zu lesen, laden Sie unter Einstellungen → Sicherheit das passende S/MIME-Zertifikat hoch – oder öffnen Sie die Nachricht in einem Mailprogramm mit Ihrem Schlüssel, etwa Thunderbird oder Outlook.": "The content is encrypted. To read it here, upload the matching S/MIME certificate under Settings → Security – or open the message in a mail program with your key, such as Thunderbird or Outlook.",
+"Der Inhalt ist mit PGP verschlüsselt und kann hier nicht gelesen werden. Öffnen Sie die Nachricht in einem Mailprogramm mit Ihrem Schlüssel, etwa Thunderbird.": "The content is encrypted with PGP and cannot be read here. Open the message in a mail program with your key, such as Thunderbird.",
+"Geprüft": "Checked",
+"Eine Terminanfrage wartet auf Ihre Bestätigung.": "One booking request is waiting for your confirmation.",
+"Terminbuchung": "Booking",
+"Systemzustand": "System health",
+"Anfrage ablehnen?": "Decline request?",
+"Bestätigt.": "Confirmed.",
+"Anfrage abgelehnt.": "Request declined.",
+"Bestätigen": "Confirm",
+"Über einen Link wählen andere selbst einen freien Termin in Ihrem Kalender. Eine Anfrage blockiert die Zeit sofort; die Einladung geht erst hinaus, wenn Sie bestätigen – außer Sie stellen eine Seite auf „sofort bestätigen“.": "Others pick a free slot in your calendar via a link. A request blocks the time right away; the invitation only goes out once you confirm – unless you set a page to “confirm immediately”.",
+"· ausgeschaltet": "· switched off",
+"· sofort bestätigt": "· confirmed immediately",
+"Link kopieren": "Copy link",
+"Noch keine Buchungsseite.": "No booking page yet.",
+"Buchungsseite anlegen": "Create booking page",
+"Offene Anfragen": "Open requests",
+"Keine offenen Anfragen.": "No open requests.",
+"Anstehende Buchungen": "Upcoming bookings",
+"Gespräch": "Meeting",
+"z. B. Telefon, Videokonferenz oder Adresse": "e.g. phone, video call or address",
+"1 Woche": "1 week",
+"2 Wochen": "2 weeks",
+"3 Wochen": "3 weeks",
+"1 Monat": "1 month",
+"2 Monate": "2 months",
+"Buchungsseite gespeichert.": "Booking page saved.",
+"Buchungsseite löschen?": "Delete booking page?",
+"Der Link funktioniert danach nicht mehr. Bereits gebuchte Termine bleiben im Kalender.": "The link will stop working. Events already booked stay in the calendar.",
+"Buchungsseite gelöscht.": "Booking page deleted.",
+"Neuer Link": "New link",
+"Neuen Link erzeugen?": "Create a new link?",
+"Der bisherige Link funktioniert danach nicht mehr.": "The current link will stop working.",
+"Neuer Link erzeugt.": "New link created.",
+"Buchungsseite bearbeiten": "Edit booking page",
+"Neue Buchungsseite": "New booking page",
+"Steht oben auf der Seite und im Termin, z. B. „Erstgespräch“.": "Shown at the top of the page and in the event, e.g. “Intro call”.",
+"Freiwillig – erscheint unter dem Titel.": "Optional – shown below the title.",
+"Buchbar für": "Bookable for",
+"Ab": "From",
+"Bis": "Until",
+"Wochentage": "Weekdays",
+"Einladung verschicken von": "Send invitation from",
+"Sofort bestätigen": "Confirm immediately",
+"Die Einladung geht ohne Ihre Prüfung direkt an die buchende Person.": "The invitation goes straight to the person booking, without your review.",
+"Seite eingeschaltet": "Page enabled",
+"in Ordnung": "OK",
+"prüfen": "check",
+"Problem": "Problem",
+"Ein Problem gefunden.": "One problem found.",
+"Alles läuft, ein Punkt sollte geprüft werden.": "Everything is running; one item should be checked.",
+"Alles in Ordnung.": "All good.",
+"Erneut prüfen": "Check again",
+"Versand": "Sending",
+"Datenbank": "Database",
+"Speicher": "Storage",
+"noch nie gelaufen": "never run",
+"Ohne Webcron holt der Server keine Mails, solange keine Seite offen ist – dann gibt es auch keine Push-Meldungen. Einrichten unter Einstellungen → Allgemein → Benachrichtigungen.": "Without the web cron the server fetches no mail while no page is open – and there are no push notifications either. Set it up under Settings → General → Notifications.",
+"Der letzte Lauf ist länger her als erwartet. Läuft der Cronjob beim Hoster noch?": "The last run was longer ago than expected. Is the cron job at your host still running?",
+"gerade eben": "just now",
+"ausgeschaltet": "switched off",
+"Fehler beim Abruf": "Error while fetching",
+"noch nicht abgerufen": "not fetched yet",
+"Das Postfach ist fast voll – neue Mails werden bald abgewiesen.": "The mailbox is almost full – new mail will soon be rejected.",
+"Geplante Nachrichten": "Scheduled messages",
+"nichts überfällig": "nothing overdue",
+"Geplante Nachrichten werden vom Webcron oder bei geöffneter Seite verschickt.": "Scheduled messages are sent by the web cron or while the page is open.",
+"PHP-Erweiterungen": "PHP extensions",
+"vollständig": "complete",
+"Arbeitsspeicher (memory_limit)": "Memory (memory_limit)",
+"unbegrenzt": "unlimited",
+"Für große Anhänge und Postfach-Umzüge sind 256M empfehlenswert.": "256M is recommended for large attachments and mailbox moves.",
+"Größte Hochladung": "Largest upload",
+"Größere Anhänge scheitern. upload_max_filesize und post_max_size beim Hoster erhöhen.": "Larger attachments fail. Increase upload_max_filesize and post_max_size at your host.",
+"Laufzeit je Aufruf (max_execution_time)": "Run time per request (max_execution_time)",
+"Aktualisierungen der Datenbank": "Database updates",
+"aktuell": "up to date",
+"Unter Einstellungen → Aktualisierung „Datenbank aktualisieren“ ausführen.": "Run “Update database” under Settings → Update.",
+"Ordner storage beschreibbar": "storage folder writable",
+"ja": "yes",
+"nein": "no",
+"Ohne Schreibrechte gehen Anhänge, Zwischenspeicher und Protokolle verloren.": "Without write permission, attachments, cache and logs are lost.",
+"Freier Platz": "Free space",
+"Fehler in den letzten 24 Stunden": "Errors in the last 24 hours",
+"abgelaufen": "expired",
+"Ein neues Zertifikat lässt sich unter Einstellungen → Sicherheit hochladen. Abgelaufene Zertifikate werden zum Signieren nicht mehr verwendet.": "Upload a new certificate under Settings → Security. Expired certificates are no longer used for signing.",
+"Digital signieren (S/MIME)": "Sign digitally (S/MIME)",
+"Wird digital signiert (S/MIME) – zum Abschalten klicken": "Will be signed digitally (S/MIME) – click to turn off",
+"Verschlüsseln (S/MIME)": "Encrypt (S/MIME)",
+"Wird verschlüsselt (S/MIME) – zum Abschalten klicken": "Will be encrypted (S/MIME) – click to turn off",
+"Für dieses Konto fehlt ein gültiges S/MIME-Zertifikat": "This account has no valid S/MIME certificate",
+"Für dieses Konto fehlt ein gültiges S/MIME-Zertifikat. Signieren abschalten oder unter Einstellungen → Sicherheit eins hochladen.": "This account has no valid S/MIME certificate. Turn off signing or upload one under Settings → Security.",
+"Keine Datei gewählt": "No file chosen",
+"Wählen Sie die Zertifikatsdatei (.p12 oder .pfx) mit privatem Schlüssel, wie Sie sie von Ihrer Zertifizierungsstelle oder aus Thunderbird/Outlook exportiert bekommen.": "Choose the certificate file (.p12 or .pfx) with the private key, as provided by your certificate authority or exported from Thunderbird/Outlook.",
+"Datei wählen …": "Choose file …",
+"Passwort der Datei": "File password",
+"Der private Schlüssel wird mit dem Schlüssel dieser Installation verschlüsselt gespeichert; das Passwort der Datei wird nicht gespeichert. Wer Zugriff auf den Server und dessen Konfiguration hat, könnte damit in Ihrem Namen signieren – laden Sie das Zertifikat nur hoch, wenn Sie dem Server vertrauen.": "The private key is stored encrypted with this installation's key; the file password is not stored. Anyone with access to the server and its configuration could sign in your name – only upload the certificate if you trust the server.",
+"Hochladen": "Upload",
+"Bitte eine Datei wählen.": "Please choose a file.",
+"Zertifikat gespeichert. Neue Mails dieses Kontos werden signiert.": "Certificate saved. New emails from this account will be signed.",
+"Auf diesem Server fehlt die PHP-Erweiterung „openssl“ – S/MIME ist nicht verfügbar.": "The PHP extension “openssl” is missing on this server – S/MIME is not available.",
+"Kein Zertifikat": "No certificate",
+"Neue Mails automatisch signieren": "Sign new emails automatically",
+"Zertifikat hochladen": "Upload certificate",
+"Zertifikat entfernen?": "Remove certificate?",
+"Zertifikat entfernt.": "Certificate removed.",
+"Mit einem S/MIME-Zertifikat werden Ihre Mails digital signiert (Empfänger sehen, dass sie unverändert von Ihnen stammen) und auf Wunsch verschlüsselt. Verschlüsselte Mails an Ihr Konto werden hier lesbar – aber nicht an die KI-Schnittstelle weitergegeben.": "With an S/MIME certificate your emails are signed digitally (recipients see that they come unchanged from you) and encrypted on request. Encrypted emails to your account become readable here – but are not passed on to the AI interface.",
+"Zertifikate Ihrer Kontakte": "Your contacts' certificates",
+"Zum Verschlüsseln braucht es das Zertifikat jedes Empfängers. Es wird automatisch übernommen, sobald von dort eine gültig signierte Mail eingeht und geöffnet wird.": "Encryption needs every recipient's certificate. It is taken over automatically as soon as a validly signed email from them arrives and is opened.",
+"Noch keine.": "None yet.",
+"Zertifikat übernommen.": "Certificate added.",
+"Zertifikat hinzufügen": "Add certificate",
+"S/MIME (Signieren und Verschlüsseln)": "S/MIME (signing and encryption)",
+"Verschlüsselte Nachricht (S/MIME)": "Encrypted message (S/MIME)",
+"Die Nachricht kam verschlüsselt an und wurde mit Ihrem S/MIME-Schlüssel lesbar gemacht.": "The message arrived encrypted and was made readable with your S/MIME key.",
 "Keine Antwort nötig": "No reply needed",
 "Keine Antwort nötig (x)": "No reply needed (x)",
 "Wieder unter „Wartet auf mich“ zeigen": "Show under “Waiting on me” again",
@@ -1398,6 +1513,122 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"Die Nachricht kam verschlüsselt an und wurde mit Ihrem S/MIME-Schlüssel lesbar gemacht. {1}",
+"The message arrived encrypted and was made readable with your S/MIME key. {1}"
+],
+[
+"{#1} Terminanfragen warten auf Ihre Bestätigung.",
+"{1} booking requests are waiting for your confirmation."
+],
+[
+"Der vorläufige Termin mit {1} wird entfernt. {2} bekommt keine Nachricht – schreiben Sie bei Bedarf selbst.",
+"The tentative event with {1} will be removed. {2} gets no message – write yourself if needed."
+],
+[
+"Bestätigt – Einladung an {1} gesendet.",
+"Confirmed – invitation sent to {1}."
+],
+[
+"· {#1} Minuten",
+"· {1} minutes"
+],
+[
+"Offene Anfragen ({#1})",
+"Open requests ({1})"
+],
+[
+"{#1} Probleme gefunden.",
+"{1} problems found."
+],
+[
+"Alles läuft, {#1} Punkte sollten geprüft werden.",
+"Everything is running; {1} items should be checked."
+],
+[
+"Geprüft {1}",
+"Checked {1}"
+],
+[
+"vor {#1} Minuten",
+"{1} minutes ago"
+],
+[
+"vor {#1} Stunden",
+"{1} hours ago"
+],
+[
+"vor {#1} Tagen",
+"{1} days ago"
+],
+[
+"zuletzt abgerufen {1} · Postfach zu {#2} % voll",
+"last fetched {1} · mailbox {2} % full"
+],
+[
+"zuletzt abgerufen {1}",
+"last fetched {1}"
+],
+[
+"{1} – S/MIME-Zertifikat",
+"{1} – S/MIME certificate"
+],
+[
+"läuft in {#1} Tagen ab",
+"expires in {1} days"
+],
+[
+"{#1} überfällig",
+"{1} overdue"
+],
+[
+"fehlt: {1}",
+"missing: {1}"
+],
+[
+"{#1} ausstehend",
+"{1} pending"
+],
+[
+"Kein Zertifikat für {1} – so nicht verschlüsselbar",
+"No certificate for {1} – cannot encrypt like this"
+],
+[
+"Verschlüsseln geht nicht: Für {1} liegt kein Zertifikat vor.",
+"Cannot encrypt: there is no certificate for {1}."
+],
+[
+"S/MIME-Zertifikat für {1}",
+"S/MIME certificate for {1}"
+],
+[
+"Mails von {1} werden dann nicht mehr signiert, und verschlüsselte Mails an dieses Konto sind hier nicht mehr lesbar.",
+"Emails from {1} will no longer be signed, and encrypted emails to this account can no longer be read here."
+],
+[
+"· ausgestellt von {1}",
+"· issued by {1}"
+],
+[
+"· gültig bis {1}",
+"· valid until {1}"
+],
+[
+"· abgelaufen am {1}",
+"· expired on {1}"
+],
+[
+"gültig bis {1}",
+"valid until {1}"
+],
+[
+"abgelaufen am {1}",
+"expired on {1}"
+],
+[
+"Verschlüsselt und {1}",
+"Encrypted and {1}"
+],
 [
 "{#1} Mails: keine Antwort nötig – nicht mehr unter „Wartet auf mich“.",
 "{#1} emails: no reply needed – removed from “Waiting on me”."

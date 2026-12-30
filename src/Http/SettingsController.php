@@ -549,6 +549,13 @@ final class SettingsController
         return Response::json(['ok' => true]);
     }
 
+    /** Systemzustand (nur Admins): Webcron, Konten, Versand, Server, Datenbank, Speicher, Fehler. */
+    public function health(Request $req): Response
+    {
+        \App\Core\Session::release();
+        return Response::json(['checks' => \App\Support\Health::checks(), 'checked_at' => gmdate('c')]);
+    }
+
     public function audit(Request $req): Response
     {
         $rows = Database::get()->all('SELECT * FROM #__audit_log ORDER BY id DESC LIMIT 300');

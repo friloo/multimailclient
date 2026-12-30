@@ -125,6 +125,7 @@ final class AppController
         foreach ($db->all('SELECT status, COUNT(*) AS n FROM #__drafts GROUP BY status ORDER BY status') as $d) {
             $parts[] = $d['status'] . '=' . $d['n'];
         }
+        $parts[] = 'b=' . \App\Calendar\Booking::openCount();
         return substr(hash('sha256', implode('|', $parts)), 0, 16);
     }
 
@@ -163,6 +164,7 @@ final class AppController
             'unified' => [
                 'inbox_unread' => $unifiedUnread, 'flagged' => $flagged, 'pending' => $pending, 'drafts' => $drafts,
                 'scheduled' => $scheduled, 'snoozed' => Snooze::count(), 'invites' => $invites, 'waiting' => $waiting,
+                'bookings' => \App\Calendar\Booking::openCount(),
             ],
         ];
     }

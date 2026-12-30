@@ -1340,3 +1340,55 @@ body.is-offline .offline-note { display: flex; }
 .device-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 14px 0 0; }
 .device-facts dt { color: var(--muted); }
 .device-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* Systemzustand */
+.health-summary { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; }
+.health-summary.health-ok { background: color-mix(in srgb, #16a34a 14%, transparent); color: #15803d; }
+.health-summary.health-warn { background: color-mix(in srgb, #d97706 16%, transparent); color: #b45309; }
+.health-summary.health-bad { background: color-mix(in srgb, #dc2626 14%, transparent); color: #b91c1c; }
+[data-theme="dark"] .health-summary.health-ok { color: #86efac; } [data-theme="dark"] .health-summary.health-warn { color: #fcd34d; } [data-theme="dark"] .health-summary.health-bad { color: #fca5a5; }
+.health-list { list-style: none; margin: 0; padding: 0; }
+.health-list li { display: flex; gap: 12px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.health-list li:last-child { border-bottom: 0; }
+.health-dot { flex: 0 0 10px; height: 10px; border-radius: 50%; margin-top: 6px; background: var(--muted); }
+.health-ok .health-dot { background: #16a34a; } .health-warn .health-dot { background: #d97706; } .health-bad .health-dot { background: #dc2626; }
+.health-main { flex: 1; min-width: 0; }
+.health-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.health-label { font-weight: 500; }
+.health-value { color: var(--muted); overflow-wrap: anywhere; }
+.health-hint { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+
+/* Öffentliche Buchungsseite */
+.book-card { max-width: 640px; }
+.book-owner { color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+.book-card h1 { margin: 0 0 6px; }
+.book-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); margin: 0 0 12px; }
+.book-desc { margin: 0 0 16px; }
+.book-step { font-size: 1.05rem; margin: 20px 0 8px; }
+.book-day { padding: 10px 0; border-top: 1px solid var(--border); }
+.book-day h3 { font-size: .95rem; margin: 0 0 8px; }
+.book-times { display: flex; flex-wrap: wrap; gap: 8px; }
+.book-times .btn { min-width: 72px; justify-content: center; }
+.book-chosen { margin: 16px 0; }
+.book-hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.book-done { margin-top: 16px; padding: 16px; border-radius: 12px; background: color-mix(in srgb, #16a34a 12%, transparent); }
+.book-done h2 { margin: 0 0 8px; font-size: 1.1rem; }
+
+/* Terminbuchung (Einstellungen) */
+.booking-pages, .booking-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.booking-page, .booking-item { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.booking-page:last-child, .booking-item:last-child { border-bottom: 0; }
+.booking-page.is-off { opacity: .6; }
+.booking-main { flex: 1 1 260px; min-width: 0; }
+.booking-url { font-size: .88em; overflow-wrap: anywhere; }
+.booking-note { white-space: pre-wrap; margin-top: 2px; }
+.booking-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.row-fields { display: flex; gap: 12px; flex-wrap: wrap; }
+.row-fields > .field { flex: 1 1 140px; }
+.weekday-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.weekday-checks .check { margin: 0; }
+.cal-booking-banner { margin: 8px 16px 0; text-decoration: none; color: inherit; } .cal-booking-banner b { margin-left: auto; color: var(--accent, #2563eb); }
+.card-sub { font-size: 1em; margin: 18px 0 4px; }
+.row-gap { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.smime-toggle.on { background: var(--primary-soft); color: var(--primary); }
+.smime-chip { color: var(--danger); }

@@ -2,6 +2,14 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.12.0
+
+- **Terminbuchungsseite** (*Einstellungen → Terminbuchung*): Andere wählen über einen Link einen freien Termin in Ihrem Kalender – ohne Anmeldung, auch ohne JavaScript. Die Anfrage blockiert die Zeit sofort; die Einladung geht erst hinaus, wenn Sie bestätigen (je Seite auf „sofort bestätigen“ umstellbar). Offene Anfragen zeigt der Kalender als Hinweis und Zahl in der Seitenleiste. Schutz gegen Formular-Roboter und Massenanfragen.
+- **S/MIME signieren und verschlüsseln:** Zertifikat je Konto als `.p12`/`.pfx` hochladen (*Einstellungen → Sicherheit*), dann werden Mails signiert; im Editor schalten Schild und Schloss Signieren und Verschlüsseln je Mail um. Zertifikate der Empfänger werden aus gültig signierten Mails übernommen oder lassen sich hinzufügen. An Sie verschlüsselte Mails – auch die eigene Kopie in „Gesendet“ – werden lesbar angezeigt; ihr Inhalt kommt nicht in den Suchindex und nicht an die KI.
+- **Systemzustand** (*Einstellungen → Systemzustand*, nur Admins): letzter Webcron-Lauf, Fehler beim Abruf, volle Postfächer, überfällige geplante Mails, PHP-Grenzen, ausstehende Datenbank-Aktualisierungen, freier Speicher, Fehler der letzten 24 Stunden und ablaufende Zertifikate – mit Hinweisen, was zu tun ist.
+- **Quelltext anzeigen** ist jetzt eine lesbare Seite: Absenderprüfung (SPF, DKIM, DMARC), der Weg der Mail über die Server mit Uhrzeiten, die wichtigsten Kopfzeilen und darunter der Rohtext; Download als `.eml` bleibt.
+- Freie-Zeiten-Suche: ganztägige Termine (Urlaub, Feiertage) blockieren auf Buchungsseiten den ganzen Tag.
+
 ## 1.11.4
 
 - Neue Mails erscheinen jetzt nach wenigen Sekunden in der offenen Liste: Das Fenster fragt alle 15 Sekunden kurz den Stand des Postfachs ab (nur solange es sichtbar ist) und lädt Liste und Zähler bei einer Änderung nach. Das gilt auch für Entwürfe und KI-Freigaben.

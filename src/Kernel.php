@@ -14,6 +14,7 @@ use App\Core\View;
 use App\Http\AppController;
 use App\Http\CalendarController;
 use App\Http\AuthController;
+use App\Http\BookingController;
 use App\Http\ComposeController;
 use App\Http\InstallController;
 use App\Http\AiController;
@@ -210,6 +211,24 @@ final class Kernel
         $r->post('/api/calendar/events/{id:\d+}/move', [$cal, 'move']);
         $r->post('/api/calendar/events/{id:\d+}/reminder', [$cal, 'reminder']);
         $r->get('/api/calendar/free', [$cal, 'free']);
+        $booking = new BookingController();
+        $r->get('/book/{token}', [$booking, 'show'], $stateless);
+        $r->post('/book/{token}', [$booking, 'submit'], $stateless);
+        $r->get('/api/booking', [$booking, 'index']);
+        $r->post('/api/booking/pages', [$booking, 'savePage']);
+        $r->post('/api/booking/pages/{id:\d+}', [$booking, 'savePage']);
+        $r->post('/api/booking/pages/{id:\d+}/renew', [$booking, 'renew']);
+        $r->post('/api/booking/pages/{id:\d+}/delete', [$booking, 'deletePage']);
+        $r->post('/api/booking/{id:\d+}/confirm', [$booking, 'confirm']);
+        $r->post('/api/booking/{id:\d+}/decline', [$booking, 'decline']);
+        $smime = new \App\Http\SmimeController();
+        $r->get('/api/smime', [$smime, 'index']);
+        $r->post('/api/smime/check', [$smime, 'check']);
+        $r->post('/api/smime/certs/import', [$smime, 'importCert']);
+        $r->post('/api/smime/certs/{id:\d+}/delete', [$smime, 'forgetCert']);
+        $r->post('/api/smime/{id:\d+}/import', [$smime, 'import']);
+        $r->post('/api/smime/{id:\d+}/delete', [$smime, 'remove']);
+        $r->post('/api/smime/{id:\d+}/default', [$smime, 'signDefault']);
         $r->get('/api/calendar/settings', [$cal, 'settings']);
         $r->post('/api/calendar/settings', [$cal, 'settings']);
         $r->post('/api/calendar/subscriptions', [$cal, 'saveSubscription']);
@@ -300,6 +319,7 @@ final class Kernel
         $r->post('/api/security/passkeys/{id}/rename', [$settings, 'passkeyRename']);
         $r->post('/api/security/passkeys/{id}/delete', [$settings, 'passkeyDelete']);
         $r->get('/api/audit', [$settings, 'audit'], ['admin' => true]);
+        $r->get('/api/health', [$settings, 'health'], ['admin' => true]);
 
         // Self-Updater (nur Administratoren, CSRF-geschützt)
         $admin = ['admin' => true];

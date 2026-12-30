@@ -11,6 +11,7 @@ const TABS = [
   ['general', 'Allgemein', 'settings'],
   ['rules', 'Regeln', 'filter'],
   ['devices', 'Geräte & Abgleich', 'refresh'],
+  ['booking', 'Terminbuchung', 'calendar'],
   ['snippets', 'Textbausteine', 'snippet'],
   ['tags', 'Schlagworte & Suchen', 'tag'],
   ['ai', 'KI-Schnittstelle', 'bot'],
@@ -18,6 +19,7 @@ const TABS = [
   ['update', 'Aktualisierung', 'cloud'],
   ['unsubscribes', 'Abmeldungen', 'unsubscribe'],
   ['backup', 'Sicherung', 'download'],
+  ['health', 'Systemzustand', 'activity'],
   ['audit', 'Protokoll', 'list'],
 ];
 
@@ -25,7 +27,7 @@ export function renderSettings(pane, tab, sub) {
   // Das Adressbuch ist jetzt eine eigene Seite
   if (tab === 'contacts') { location.replace('#/contacts/suggestions'); return; }
   const content = h('div', { class: 'settings-content' });
-  const tabs = TABS.filter(([id]) => !['update', 'audit', 'backup'].includes(id) || state.user.is_admin);
+  const tabs = TABS.filter(([id]) => !['update', 'audit', 'backup', 'health'].includes(id) || state.user.is_admin);
   // Auf dem Handy: Bereich per Auswahlliste statt einer langen, seitlich scrollenden Reiterleiste
   const picker = h('label', { class: 'settings-picker' }, icon((tabs.find(([id]) => id === tab) || tabs[0])[2], 18),
     h('select', { 'aria-label': 'Bereich', onchange: (e) => { location.hash = '#/settings/' + e.target.value; } },
@@ -48,7 +50,7 @@ export function renderSettings(pane, tab, sub) {
       h('nav', { class: 'settings-tabs' }, tabs.map(([id, label, ic]) =>
         h('a', { href: '#/settings/' + id, class: 'tab' + (id === tab ? ' active' : '') }, icon(ic, 16), label))),
       content));
-  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab, devices: devicesTab, snippets: snippetsTab, tags: tagsTab, backup: backupTab }[tab] || accountsTab;
+  const fn = { accounts: accountsTab, general: generalTab, rules: rulesTab, ai: aiTab, security: securityTab, update: updateTab, unsubscribes: unsubscribesTab, audit: auditTab, devices: devicesTab, snippets: snippetsTab, tags: tagsTab, backup: backupTab, health: healthTab, booking: bookingTab }[tab] || accountsTab;
   Promise.resolve(fn(content, sub)).catch(errorToast);
 }
 
@@ -986,6 +988,7 @@ async function securityTab(el) {
       } }, 'Passwort ändern')),
     card('Zwei-Faktor-Anmeldung', totpBox),
     passkeyCard(),
+    smimeCard(),
     spamCard(),
     card('Schutz vor schädlichen E-Mails',
       h('ul', { class: 'bullets' },
@@ -994,6 +997,78 @@ async function securityTab(el) {
         h('li', null, 'Externe Bilder werden standardmäßig blockiert (kein Tracking).'),
         h('li', null, 'Anhänge werden immer heruntergeladen statt im Browser ausgeführt.'))));
   drawTotp();
+}
+
+// S/MIME: eigenes Zertifikat je Konto, Zertifikate anderer
+const smDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' });
+function smimeCard() {
+  const box = h('div');
+  const pickFile = (accept, cb) => {
+    const inp = h('input', { type: 'file', accept, hidden: true, onchange: () => { if (inp.files[0]) cb(inp.files[0]); inp.remove(); } });
+    document.body.append(inp);
+    inp.click();
+  };
+  const upload = async (url, file, extra = {}) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    for (const [k, v] of Object.entries(extra)) fd.append(k, v);
+    return api(url, { method: 'POST', form: fd });
+  };
+  const importDialog = (acc, draw) => {
+    let file = null;
+    const fileLabel = h('span', { class: 'muted' }, 'Keine Datei gewählt');
+    const pw = h('input', { type: 'password', autocomplete: 'off' });
+    modal(`S/MIME-Zertifikat für ${acc.email}`, h('div', null,
+      h('p', { class: 'muted small' }, 'Wählen Sie die Zertifikatsdatei (.p12 oder .pfx) mit privatem Schlüssel, wie Sie sie von Ihrer Zertifizierungsstelle oder aus Thunderbird/Outlook exportiert bekommen.'),
+      h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Datei'),
+        h('div', { class: 'row-gap' }, h('button', { class: 'btn btn-small', onclick: () => pickFile('.p12,.pfx,application/x-pkcs12', (f) => { file = f; fileLabel.textContent = f.name; }) }, 'Datei wählen …'), fileLabel)),
+      field('Passwort der Datei', pw),
+      h('p', { class: 'muted small' }, 'Der private Schlüssel wird mit dem Schlüssel dieser Installation verschlüsselt gespeichert; das Passwort der Datei wird nicht gespeichert. Wer Zugriff auf den Server und dessen Konfiguration hat, könnte damit in Ihrem Namen signieren – laden Sie das Zertifikat nur hoch, wenn Sie dem Server vertrauen.')), {
+      actions: [{ label: 'Abbrechen' }, { label: 'Hochladen', primary: true, onclick: async () => {
+        if (!file) { toast('Bitte eine Datei wählen.', 'error'); return false; }
+        try { draw(await upload(`/api/smime/${acc.id}/import`, file, { password: pw.value })); toast('Zertifikat gespeichert. Neue Mails dieses Kontos werden signiert.', 'success'); return true; } catch (e) { errorToast(e); return false; }
+      } }],
+    });
+  };
+  const draw = (r) => {
+    if (!r.available) { mount(box, h('p', { class: 'muted' }, 'Auf diesem Server fehlt die PHP-Erweiterung „openssl“ – S/MIME ist nicht verfügbar.')); return; }
+    const accRows = r.accounts.map((x) => {
+      const acc = state.accounts.find((a) => a.id === x.account_id);
+      if (!acc) return null;
+      const id = x.identity;
+      return h('li', { class: 'booking-item' },
+        h('div', { class: 'booking-main' },
+          h('div', null, h('b', null, acc.email)),
+          id ? h('div', { class: 'small ' + (id.expired ? 'error-text' : 'muted') }, id.subject, id.issuer ? ` · ausgestellt von ${id.issuer}` : '', id.not_after ? (id.expired ? ` · abgelaufen am ${smDate(id.not_after)}` : ` · gültig bis ${smDate(id.not_after)}`) : '')
+            : h('div', { class: 'small muted' }, 'Kein Zertifikat'),
+          id ? h('label', { class: 'check inline small' }, h('input', { type: 'checkbox', checked: id.sign_default, onchange: async (e) => {
+            try { draw(await post(`/api/smime/${acc.id}/default`, { on: e.target.checked })); } catch (err) { errorToast(err); }
+          } }), h('span', null, 'Neue Mails automatisch signieren')) : null),
+        h('div', { class: 'booking-actions' },
+          h('button', { class: 'btn btn-small', onclick: () => importDialog(acc, draw) }, id ? 'Ersetzen' : 'Zertifikat hochladen'),
+          id ? h('button', { class: 'btn btn-small', onclick: async () => {
+            if (!(await confirmDialog('Zertifikat entfernen?', `Mails von ${acc.email} werden dann nicht mehr signiert, und verschlüsselte Mails an dieses Konto sind hier nicht mehr lesbar.`, { okLabel: 'Entfernen', danger: true }))) return;
+            try { draw(await post(`/api/smime/${acc.id}/delete`)); toast('Zertifikat entfernt.', 'success'); } catch (e) { errorToast(e); }
+          } }, 'Entfernen') : null));
+    });
+    const certRows = r.certs.map((c) => h('li', { class: 'booking-item' },
+      h('div', { class: 'booking-main' }, h('div', null, h('b', null, c.email), c.subject ? h('span', { class: 'muted' }, ' · ' + c.subject) : null),
+        h('div', { class: 'small ' + (c.expired ? 'error-text' : 'muted') }, c.not_after ? (c.expired ? `abgelaufen am ${smDate(c.not_after)}` : `gültig bis ${smDate(c.not_after)}`) : '')),
+      h('div', { class: 'booking-actions' }, h('button', { class: 'btn btn-small', onclick: async () => {
+        try { draw(await post(`/api/smime/certs/${c.id}/delete`)); } catch (e) { errorToast(e); }
+      } }, 'Vergessen'))));
+    mount(box,
+      h('p', { class: 'muted small' }, 'Mit einem S/MIME-Zertifikat werden Ihre Mails digital signiert (Empfänger sehen, dass sie unverändert von Ihnen stammen) und auf Wunsch verschlüsselt. Verschlüsselte Mails an Ihr Konto werden hier lesbar – aber nicht an die KI-Schnittstelle weitergegeben.'),
+      h('ul', { class: 'booking-list' }, accRows),
+      h('h3', { class: 'card-sub' }, 'Zertifikate Ihrer Kontakte'),
+      h('p', { class: 'muted small' }, 'Zum Verschlüsseln braucht es das Zertifikat jedes Empfängers. Es wird automatisch übernommen, sobald von dort eine gültig signierte Mail eingeht und geöffnet wird.'),
+      certRows.length ? h('ul', { class: 'booking-list' }, certRows) : h('p', { class: 'muted' }, 'Noch keine.'),
+      h('button', { class: 'btn btn-small', onclick: () => pickFile('.cer,.crt,.pem,.der', async (f) => {
+        try { draw(await upload('/api/smime/certs/import', f)); toast('Zertifikat übernommen.', 'success'); } catch (e) { errorToast(e); }
+      }) }, icon('plus', 15), 'Zertifikat hinzufügen'));
+  };
+  api('/api/smime').then(draw).catch(errorToast);
+  return card('S/MIME (Signieren und Verschlüsseln)', box);
 }
 
 // Lernender Spamfilter
@@ -1450,6 +1525,132 @@ async function auditTab(el) {
       h('tbody', null, r.items.map((x) => h('tr', null,
         h('td', { class: 'nowrap' }, formatFullDate(x.created_at.replace(' ', 'T') + 'Z')), h('td', null, x.actor), h('td', null, h('code', null, x.action)),
         h('td', { class: 'details' }, x.details && Object.keys(x.details).length ? JSON.stringify(x.details) : ''))))))));
+}
+
+// ---------------------------------------------------------------- Terminbuchung
+const WEEKDAYS = [['1', 'Mo'], ['2', 'Di'], ['3', 'Mi'], ['4', 'Do'], ['5', 'Fr'], ['6', 'Sa'], ['7', 'So']];
+const bookingWhen = (b) => {
+  const s = new Date(b.start), e = new Date(b.end);
+  return s.toLocaleDateString(LOCALE, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) + ', '
+    + s.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }) + '–' + e.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+};
+
+async function bookingTab(el) {
+  const draw = (r) => {
+    const open = r.bookings.filter((b) => b.status === 'requested');
+    const upcoming = r.bookings.filter((b) => b.status === 'confirmed');
+    const act = (b, what) => async () => {
+      if (what === 'decline' && !(await confirmDialog('Anfrage ablehnen?', `Der vorläufige Termin mit ${b.name} wird entfernt. ${b.name} bekommt keine Nachricht – schreiben Sie bei Bedarf selbst.`, { okLabel: 'Ablehnen', danger: true }))) return;
+      try {
+        const res = await post(`/api/booking/${b.id}/${what}`);
+        toast(what === 'confirm' ? (res.sent ? `Bestätigt – Einladung an ${b.email} gesendet.` : 'Bestätigt.') : 'Anfrage abgelehnt.', 'success');
+        draw(res);
+        api('/api/counts').then(applyCounts).catch(() => {});
+      } catch (e) { errorToast(e); }
+    };
+    const row = (b) => h('li', { class: 'booking-item' },
+      h('div', { class: 'booking-main' },
+        h('div', null, h('b', null, bookingWhen(b)), b.page_title ? h('span', { class: 'muted' }, ' · ', b.page_title) : null),
+        h('div', null, b.name, ' ', h('a', { href: '#/compose?to=' + encodeURIComponent(b.email), onclick: (e) => { e.preventDefault(); import('./compose.js').then((m) => m.openCompose({ to: b.email })); } }, '<' + b.email + '>')),
+        b.note ? h('div', { class: 'muted small booking-note' }, b.note) : null),
+      b.status === 'requested' ? h('div', { class: 'booking-actions' },
+        h('button', { class: 'btn btn-small btn-primary', onclick: act(b, 'confirm') }, icon('check', 15), 'Bestätigen'),
+        h('button', { class: 'btn btn-small', onclick: act(b, 'decline') }, 'Ablehnen')) : null);
+    mount(el,
+      card('Terminbuchung',
+        h('p', { class: 'muted small' }, 'Über einen Link wählen andere selbst einen freien Termin in Ihrem Kalender. Eine Anfrage blockiert die Zeit sofort; die Einladung geht erst hinaus, wenn Sie bestätigen – außer Sie stellen eine Seite auf „sofort bestätigen“.'),
+        r.pages.length ? h('ul', { class: 'booking-pages' }, r.pages.map((p) => {
+          const url = r.base_url + p.token;
+          return h('li', { class: 'booking-page' + (p.enabled ? '' : ' is-off') },
+            h('div', { class: 'booking-main' },
+              h('div', null, h('b', null, p.title), h('span', { class: 'muted' }, ` · ${p.duration_min} Minuten`, p.enabled ? '' : ' · ausgeschaltet', p.auto_confirm ? ' · sofort bestätigt' : '')),
+              h('div', { class: 'booking-url' }, h('a', { href: url, target: '_blank', rel: 'noopener' }, url))),
+            h('div', { class: 'booking-actions' },
+              h('button', { class: 'btn btn-small', onclick: () => copyText(url) }, icon('external', 15), 'Link kopieren'),
+              h('button', { class: 'btn btn-small', onclick: () => bookingPageDialog(p, draw) }, 'Bearbeiten')));
+        })) : h('p', null, 'Noch keine Buchungsseite.'),
+        h('button', { class: 'btn', onclick: () => bookingPageDialog(null, draw) }, icon('plus', 16), 'Buchungsseite anlegen')),
+      card(open.length ? `Offene Anfragen (${open.length})` : 'Offene Anfragen',
+        open.length ? h('ul', { class: 'booking-list' }, open.map(row)) : h('p', { class: 'muted' }, 'Keine offenen Anfragen.')),
+      upcoming.length ? card('Anstehende Buchungen', h('ul', { class: 'booking-list' }, upcoming.map(row))) : null);
+  };
+  draw(await api('/api/booking'));
+}
+
+function bookingPageDialog(p, onSaved) {
+  const v = p || { title: 'Gespräch', duration_min: 30, days_ahead: 14, day_start: 9, day_end: 17, weekdays: '12345', auto_confirm: false, enabled: true, description: '', location: '' };
+  const accounts = state.accounts.filter((a) => a.enabled);
+  const title = h('input', { value: v.title, maxlength: 200 });
+  const desc = h('textarea', { rows: 3, maxlength: 2000 }, v.description || '');
+  const location = h('input', { value: v.location || '', maxlength: 500, placeholder: 'z. B. Telefon, Videokonferenz oder Adresse' });
+  const duration = h('select', null, [15, 20, 30, 45, 60, 90, 120].map((m) => h('option', { value: m, selected: m === v.duration_min }, `${m} Minuten`)));
+  const days = h('select', null, [7, 14, 21, 30, 60].map((d) => h('option', { value: d, selected: d === v.days_ahead }, d === 7 ? '1 Woche' : d === 14 ? '2 Wochen' : d === 21 ? '3 Wochen' : d === 30 ? '1 Monat' : '2 Monate')));
+  const hours = (sel) => h('select', null, Array.from({ length: 25 }, (_, i) => h('option', { value: i, selected: i === sel }, String(i).padStart(2, '0') + ':00')));
+  const from = hours(v.day_start), to = hours(v.day_end);
+  const wd = WEEKDAYS.map(([n, l]) => h('label', { class: 'check inline' }, h('input', { type: 'checkbox', value: n, checked: v.weekdays.includes(n) }), h('span', null, l)));
+  const account = h('select', null, accounts.map((a) => h('option', { value: a.id, selected: a.id === v.account_id }, `${a.name} <${a.email}>`)));
+  const auto = h('input', { type: 'checkbox', checked: v.auto_confirm });
+  const enabled = h('input', { type: 'checkbox', checked: v.enabled });
+  const save = async (path) => {
+    try {
+      const r = await post(path, {
+        title: title.value.trim(), description: desc.value, location: location.value.trim(), duration_min: +duration.value, days_ahead: +days.value,
+        day_start: +from.value, day_end: +to.value, weekdays: wd.map((x) => x.querySelector('input')).filter((x) => x.checked).map((x) => x.value).join(''),
+        account_id: +account.value, auto_confirm: auto.checked, enabled: enabled.checked,
+      });
+      toast('Buchungsseite gespeichert.', 'success');
+      onSaved(r);
+      return true;
+    } catch (e) { errorToast(e); return false; }
+  };
+  const extra = p ? [
+    { label: 'Löschen', danger: true, onclick: async () => {
+      if (!(await confirmDialog('Buchungsseite löschen?', 'Der Link funktioniert danach nicht mehr. Bereits gebuchte Termine bleiben im Kalender.', { okLabel: 'Löschen', danger: true }))) return false;
+      try { onSaved(await post(`/api/booking/pages/${p.id}/delete`)); toast('Buchungsseite gelöscht.', 'success'); return true; } catch (e) { errorToast(e); return false; }
+    } },
+    { label: 'Neuer Link', onclick: async () => {
+      if (!(await confirmDialog('Neuen Link erzeugen?', 'Der bisherige Link funktioniert danach nicht mehr.', { okLabel: 'Neuer Link' }))) return false;
+      try { onSaved(await post(`/api/booking/pages/${p.id}/renew`)); toast('Neuer Link erzeugt.', 'success'); return true; } catch (e) { errorToast(e); return false; }
+    } },
+  ] : [];
+  modal(p ? 'Buchungsseite bearbeiten' : 'Neue Buchungsseite', h('div', { class: 'booking-editor' },
+    field('Titel', title, 'Steht oben auf der Seite und im Termin, z. B. „Erstgespräch“.'),
+    field('Beschreibung', desc, 'Freiwillig – erscheint unter dem Titel.'),
+    field('Ort', location),
+    h('div', { class: 'row-fields' }, field('Dauer', duration), field('Buchbar für', days)),
+    h('div', { class: 'row-fields' }, field('Ab', from), field('Bis', to)),
+    h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Wochentage'), h('div', { class: 'weekday-checks' }, wd)),
+    accounts.length > 1 ? field('Einladung verschicken von', account) : account,
+    check('Sofort bestätigen', auto, 'Die Einladung geht ohne Ihre Prüfung direkt an die buchende Person.'),
+    check('Seite eingeschaltet', enabled)), {
+    wide: true,
+    actions: [...extra, { label: 'Abbrechen' }, { label: 'Speichern', primary: true, onclick: () => save(p ? `/api/booking/pages/${p.id}` : '/api/booking/pages') }],
+  });
+  if (accounts.length <= 1) account.hidden = true;
+}
+
+// ---------------------------------------------------------------- Systemzustand (nur Admins)
+const HEALTH_LABEL = { ok: 'in Ordnung', warn: 'prüfen', bad: 'Problem', info: '' };
+async function healthTab(el) {
+  mount(el, card('Systemzustand', h('div', { class: 'spinner' })));
+  const r = await api('/api/health');
+  const bad = r.checks.filter((c) => c.status === 'bad').length;
+  const warn = r.checks.filter((c) => c.status === 'warn').length;
+  const groups = [...new Set(r.checks.map((c) => c.group))];
+  const summary = bad ? ['bad', bad === 1 ? 'Ein Problem gefunden.' : `${bad} Probleme gefunden.`]
+    : warn ? ['warn', warn === 1 ? 'Alles läuft, ein Punkt sollte geprüft werden.' : `Alles läuft, ${warn} Punkte sollten geprüft werden.`]
+      : ['ok', 'Alles in Ordnung.'];
+  mount(el,
+    card('Systemzustand',
+      h('div', { class: 'health-summary health-' + summary[0] }, icon(summary[0] === 'ok' ? 'check' : 'alert', 18), h('b', null, summary[1])),
+      h('p', { class: 'muted small' }, 'Geprüft ', formatFullDate(r.checked_at), '. ',
+        h('button', { class: 'link-btn small', onclick: () => healthTab(el) }, 'Erneut prüfen'))),
+    groups.map((g) => card(g, h('ul', { class: 'health-list' }, r.checks.filter((c) => c.group === g).map((c) =>
+      h('li', { class: 'health-' + c.status },
+        h('span', { class: 'health-dot', title: HEALTH_LABEL[c.status] }),
+        h('div', { class: 'health-main' },
+          h('div', { class: 'health-row' }, h('span', { class: 'health-label' }, c.label), h('span', { class: 'health-value' }, c.value)),
+          c.hint ? h('div', { class: 'muted small health-hint' }, c.hint) : null)))))));
 }
 
 // ---------------------------------------------------------------- Geräte & Abgleich (CardDAV/CalDAV)

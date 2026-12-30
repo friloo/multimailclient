@@ -353,7 +353,11 @@ final class McpServer
         $id = (int) ($a['message_id'] ?? $a['id'] ?? 0);
         $d = $this->mail->detail($id, (bool) ($a['mark_read'] ?? false));
         $text = $d['text'];
-        if (($text === null || trim($text) === '') && $d['has_html']) {
+        if (!empty($d['crypto']['decrypted'])) {
+            // Verschlüsselte Mails verlassen den Server nicht im Klartext – auch nicht an die KI
+            $text = '[Diese Nachricht ist mit S/MIME verschlüsselt. Ihr Inhalt wird über diese Schnittstelle nicht herausgegeben.]';
+            $d['attachments'] = [];
+        } elseif (($text === null || trim($text) === '') && $d['has_html']) {
             $p = $this->mail->parsed($this->mail->findOrFail($id));
             $text = HtmlToText::convert((string) $p->html);
         }

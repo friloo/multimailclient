@@ -483,6 +483,37 @@ function buildCompose(shell, draft) {
       h('button', { type: 'button', title: 'Keine Erinnerung', onclick: () => { followupAt = null; drawFollow(); markDirty(); } }, '×'));
   };
   const followBtn = h('button', { class: 'icon-btn', title: 'Erinnern, falls keine Antwort kommt', onmousedown: (e) => e.preventDefault(), onclick: (e) => followMenu(e.currentTarget) }, icon('bell'));
+  // S/MIME: Signieren/Verschlüsseln – nur sichtbar, wenn das Konto ein Zertifikat hat
+  let smimeSign = !!draft.smime_sign;
+  let smimeEnc = !!draft.smime_encrypt;
+  let smimeOk = false;
+  let smimeMissing = [];
+  const signBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => { smimeSign = !smimeSign; drawSmime(); markDirty(); } }, icon('shieldCheck'));
+  const encBtn = h('button', { class: 'icon-btn smime-toggle', hidden: true, onmousedown: (e) => e.preventDefault(), onclick: () => { smimeEnc = !smimeEnc; if (smimeEnc) smimeSign = true; drawSmime(); markDirty(); } }, icon('lock'));
+  const smimeChip = h('span', { class: 'followup-chip smime-chip', hidden: true });
+  function drawSmime() {
+    const show = smimeOk || smimeSign || smimeEnc;
+    signBtn.hidden = encBtn.hidden = !show;
+    signBtn.classList.toggle('on', smimeSign);
+    encBtn.classList.toggle('on', smimeEnc);
+    signBtn.setAttribute('aria-pressed', smimeSign ? 'true' : 'false');
+    encBtn.setAttribute('aria-pressed', smimeEnc ? 'true' : 'false');
+    signBtn.title = smimeSign ? 'Wird digital signiert (S/MIME) – zum Abschalten klicken' : 'Digital signieren (S/MIME)';
+    encBtn.title = smimeEnc ? 'Wird verschlüsselt (S/MIME) – zum Abschalten klicken' : 'Verschlüsseln (S/MIME)';
+    const problem = (smimeSign || smimeEnc) && !smimeOk ? 'Für dieses Konto fehlt ein gültiges S/MIME-Zertifikat'
+      : smimeEnc && smimeMissing.length ? `Kein Zertifikat für ${smimeMissing.join(', ')} – so nicht verschlüsselbar` : '';
+    smimeChip.hidden = !problem;
+    if (problem) mount(smimeChip, icon('alert', 13), problem);
+  }
+  const checkSmime = debounce(async () => {
+    const c = collect();
+    try {
+      const r = await post('/api/smime/check', { account_id: c.account_id, emails: [...c.to, ...c.cc, ...c.bcc].map((a) => a.email || a) });
+      smimeOk = r.available && r.identity;
+      smimeMissing = r.missing;
+      drawSmime();
+    } catch { /* ohne Prüfung bleibt alles, wie es ist */ }
+  }, 400);
   const snippetBtn = h('button', { class: 'icon-btn', title: 'Textbaustein einfügen (oder #kürzel + Tab)', onmousedown: (e) => e.preventDefault(), onclick: (e) => snippetMenu(e.currentTarget) }, icon('snippet'));
   const baseTitle = draft.ref_mode === 'forward' ? 'Weiterleiten' : draft.ref_mode ? 'Antworten' : 'Neue Nachricht';
   const titleEl = h('strong', { class: 'compose-title' }, draft.subject || baseTitle);
@@ -541,8 +572,11 @@ function buildCompose(shell, draft) {
       snippetBtn,
       h('button', { class: 'icon-btn hide-xs', title: 'Freie Zeiten aus dem Kalender vorschlagen', onmousedown: (e) => e.preventDefault(), onclick: () => freeSlotsDialog() }, icon('calendar')),
       followBtn,
+      signBtn,
+      encBtn,
       aiBtn,
       followChip,
+      smimeChip,
       fileInput,
       status,
       h('div', { class: 'spacer' }),
@@ -643,6 +677,8 @@ function buildCompose(shell, draft) {
     signature_id: sigHtml ? sigId : null,
     include_quote: includeQuote,
     followup_at: followupAt,
+    smime_sign: smimeSign,
+    smime_encrypt: smimeEnc,
   });
 
   const save = async (final = false) => {
@@ -661,11 +697,13 @@ function buildCompose(shell, draft) {
   };
   const autosave = debounce(() => { if (dirty) save(); }, 2000);
   function markDirty() { dirty = true; status.textContent = ''; autosave(); }
-  [to, cc, bcc].forEach((r) => r.onChange(markDirty));
+  [to, cc, bcc].forEach((r) => r.onChange(() => { markDirty(); checkSmime(); }));
+  if (!draft.local) checkSmime();
   subject.addEventListener('input', markDirty);
   from.addEventListener('change', async () => {
     // Anderes Konto → dessen Standard-Signatur, solange sie nicht bewusst entfernt wurde
     const accId = fromValue().account_id;
+    checkSmime();
     await loadSigs(accId);
     if (!sigRemoved) { const sg = defaultSig(accId); sigId = sg ? sg.id : null; sigHtml = sg ? sg.html : ''; }
     drawSig();
@@ -743,6 +781,8 @@ function buildCompose(shell, draft) {
     if (!(draft.attachments || []).length && mentionsAttachment(quill)
       && !(await confirmDialog('Anhang vergessen?', 'Im Text ist von einem Anhang die Rede, es ist aber keine Datei angehängt.', { okLabel: 'Ohne Anhang senden' }))) { return; }
     if (isAi && pending && !(await confirmDialog('Freigeben und senden?', `Die von der KI vorbereitete Nachricht wird jetzt an ${data.to.concat(data.cc, data.bcc).map(addrText).join(', ')} gesendet.`, { okLabel: 'Senden' }))) return;
+    if ((smimeSign || smimeEnc) && !smimeOk) { toast('Für dieses Konto fehlt ein gültiges S/MIME-Zertifikat. Signieren abschalten oder unter Einstellungen → Sicherheit eins hochladen.', 'error', 7000); return; }
+    if (smimeEnc && smimeMissing.length) { toast(`Verschlüsseln geht nicht: Für ${smimeMissing.join(', ')} liegt kein Zertifikat vor.`, 'error', 7000); return; }
     if (draft.local || !navigator.onLine) { toOutbox(data); return; }
     sendBtn.disabled = true;
     status.textContent = t('Wird gesendet …');

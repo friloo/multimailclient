@@ -213,7 +213,10 @@ function draw() {
   else view = narrow() ? compactMonth() : monthView();
   const wrap = h('div', { class: 'cal-view cal-view-' + cal.mode }, view);
   enableSwipeNav(wrap);
-  mount(pane, head, toolbar, chips, wrap);
+  const openBookings = state.unified?.bookings || 0;
+  const bookingBanner = openBookings ? h('a', { class: 'banner banner-info cal-booking-banner', href: '#/settings/booking' }, icon('calendar', 16),
+    h('span', null, openBookings === 1 ? 'Eine Terminanfrage wartet auf Ihre Bestätigung.' : `${openBookings} Terminanfragen warten auf Ihre Bestätigung.`), h('b', null, 'Ansehen')) : null;
+  mount(pane, head, bookingBanner, toolbar, chips, wrap);
   if (isGrid) placeTimeGrid(pane);
   else cal.lastKey = null;
 }

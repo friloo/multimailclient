@@ -660,11 +660,12 @@ final class Calendar
 
     /**
      * Freie Zeitfenster für Terminvorschläge: werktags zwischen $dayStart und $dayEnd (lokale Zeit),
-     * ab morgen bzw. in einer Stunde, höchstens $perDay je Tag.
+     * ab morgen bzw. in einer Stunde, höchstens $perDay je Tag. Ohne $spread (Buchungsseite) jedes
+     * freie Halbstunden-Raster im Zeitraum, an den Wochentagen aus $weekdays (1 = Montag … 7 = Sonntag).
      * @param list<array{0: int, 1: int}> $busy belegte Zeiten (Unix-Sekunden), sonst aus dem Kalender
      * @return list<array{start: string, end: string}> UTC als ISO 8601
      */
-    public static function freeSlots(int $minutes, int $days = 7, int $limit = 6, int $dayStart = 9, int $dayEnd = 17, ?array $busy = null, ?int $now = null, int $perDay = 2, ?string $tzName = null): array
+    public static function freeSlots(int $minutes, int $days = 7, int $limit = 6, int $dayStart = 9, int $dayEnd = 17, ?array $busy = null, ?int $now = null, int $perDay = 2, ?string $tzName = null, bool $spread = true, string $weekdays = '12345', bool $allDayBlocks = false): array
     {
         $minutes = max(15, min(480, $minutes));
         $days = max(1, min(30, $days));
@@ -675,8 +676,16 @@ final class Calendar
             $hiddenAcc = array_flip(self::hiddenAccounts());
             $hiddenSub = array_flip(Subscriptions::hidden());
             foreach (self::range(gmdate('Y-m-d H:i:s', $now), gmdate('Y-m-d H:i:s', $now + ($days + 3) * 86400)) as $e) {
-                // Ganztägiges (Feiertage, Urlaub als Hinweis) und Abgesagtes blockiert nicht
-                if ($e['all_day'] || $e['status'] === 'CANCELLED' || $e['my_partstat'] === 'DECLINED' || $e['hidden'] || self::isHiddenSource($e, $hiddenAcc, $hiddenSub)) {
+                // Abgesagtes blockiert nicht; Ganztägiges (Feiertage, Urlaub) nur auf Buchungsseiten –
+                // bei Vorschlägen für eine Mail ist es nur ein Hinweis
+                if ($e['status'] === 'CANCELLED' || $e['my_partstat'] === 'DECLINED' || $e['hidden'] || self::isHiddenSource($e, $hiddenAcc, $hiddenSub)) {
+                    continue;
+                }
+                if ($e['all_day']) {
+                    if ($allDayBlocks) {
+                        $busy[] = [(new \DateTimeImmutable(substr((string) $e['occ_start'], 0, 10), $tz))->getTimestamp() + 900,
+                            (new \DateTimeImmutable(substr((string) $e['occ_end'], 0, 10), $tz))->getTimestamp() - 900];
+                    }
                     continue;
                 }
                 $busy[] = [strtotime($e['occ_start']), strtotime($e['occ_end'])];
@@ -689,8 +698,11 @@ final class Calendar
         $day = (new \DateTimeImmutable('@' . $now))->setTimezone($tz)->setTime(0, 0);
         for ($d = 0; $d <= $days + 14 && count($out) < $limit; $d++) {
             $date = $day->modify("+{$d} days");
-            if ((int) $date->format('N') >= 6) {
-                continue; // Wochenende
+            if (!str_contains($weekdays, $date->format('N'))) {
+                continue; // standardmäßig Wochenende
+            }
+            if (!$spread && $d > $days) {
+                break; // Buchungsseite: genau der eingestellte Zeitraum
             }
             if ($d > $days + 2 && $out) {
                 break;
@@ -710,7 +722,9 @@ final class Calendar
                 if ($free) {
                     $out[] = ['start' => gmdate('Y-m-d\TH:i:s\Z', $t), 'end' => gmdate('Y-m-d\TH:i:s\Z', $t + $len)];
                     $n++;
-                    $t += max($len, 2 * 3600) - $step; // Vorschläge am selben Tag nicht direkt hintereinander
+                    if ($spread) {
+                        $t += max($len, 2 * 3600) - $step; // Vorschläge am selben Tag nicht direkt hintereinander
+                    }
                 }
             }
         }

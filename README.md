@@ -113,7 +113,8 @@ flowchart LR
 - 🧹 **Postfach aufräumen** – größte Absender und Nachrichten auf einen Blick
 - 📂 **„Wohin damit?“** – Ordnervorschlag, verschoben wird erst auf Klick
 - 🧠 **Lernender Spamfilter**, 🛡️ **Phishing-Warnung**, **Absender blockieren**
-- 🔏 **S/MIME und PGP** erkennen, S/MIME-Signaturen prüfen
+- 🔏 **S/MIME und PGP** erkennen, S/MIME-Signaturen prüfen, an Sie verschlüsselte S/MIME-Mails lesen
+- 🧾 **Quelltext** einer Mail lesbar aufbereitet – mit SPF/DKIM/DMARC und dem Weg über die Server
 - 📎 Vorschau für **PDF und Bilder**, **Anhänge-Übersicht**, **Drucken / PDF**, Export als `.eml`
 - 🔔 **Web-Push** mit Knöpfen *Archivieren*, *Gelesen*, *Später* – auch bei geschlossenem Browser
 - 🪟 Mails und Editor **in eigenem Fenster**
@@ -133,6 +134,7 @@ flowchart LR
 - 📅 **Freie Zeiten vorschlagen** – direkt aus dem Kalender in die Mail
 - 📴 **Offline schreiben** – der *Ausgang* sendet, sobald wieder Netz da ist
 - ✨ **Umformulieren mit KI** – freundlicher, kürzer, förmlicher, übersetzt
+- 🔏 **S/MIME signieren und verschlüsseln** – Zertifikate der Empfänger werden aus signierten Mails übernommen
 
 </td>
 </tr>
@@ -144,6 +146,7 @@ flowchart LR
 - **Einladungen** annehmen, ablehnen oder selbst verschicken (Outlook, Google, Apple, Teams …)
 - **Serientermine** und einzelne Ausnahmen, **Ziehen** zum Verschieben, **Erinnerungen** per Push und Mail
 - **Abonnierte Kalender** (.ics) – Feiertage, Schulferien, Vereinskalender
+- 🗓️ **Terminbuchungsseite** – andere wählen per Link einen freien Termin, Sie bestätigen mit einem Klick
 - 👥 **Kontakte** mit Telefon, Anschrift, Firma, Geburtstag, Notizen; vCard-Import und -Export
 - 📱 **Abgleich mit iPhone, iPad, Mac, Android und Thunderbird** – in beide Richtungen, per CalDAV/CardDAV
 
@@ -180,6 +183,7 @@ flowchart LR
 - Abruf im Hintergrund per **Cronjob** oder **Webcron**
 - ☀️ **Morgen-Mail**, **automatische Antworten**, **Abwesenheitsnotiz** (Sieve)
 - **Sicherung** der Einrichtung, **Postfach-Umzug** im Hintergrund
+- 🩺 **Systemzustand** auf einen Blick – Abruf, Konten, Server, Datenbank, Fehler
 - 🌍 **Deutsch** oder **Englisch**, mit Tastatur und Screenreader bedienbar
 - Auch mit **100 000 Mails** im Postfach flott
 
@@ -494,8 +498,21 @@ Domain direkt im Spam-Ordner; die Regel steht unter *Filterregeln* und lässt si
 
 Mit S/MIME oder PGP signierte bzw. verschlüsselte Mails tragen in der Liste ein Schild- oder Schloss-Symbol und im
 Lesebereich einen Hinweis. S/MIME-Signaturen werden geprüft: gültig, Aussteller unbekannt, abgelaufen oder verändert –
-und ob die Signatur zum Absender passt. Entschlüsseln kann MultiMailClient nicht; dafür braucht es Ihren privaten
-Schlüssel in einem anderen Programm.
+und ob die Signatur zum Absender passt. PGP wird nur erkannt.
+
+**Selbst signieren und verschlüsseln (S/MIME):** Unter *Einstellungen → Sicherheit* laden Sie je Konto Ihr Zertifikat
+als `.p12`/`.pfx`-Datei mit Passwort hoch. Danach werden neue Mails dieses Kontos automatisch signiert (abschaltbar);
+im Editor schalten Schild und Schloss **Signieren** und **Verschlüsseln** je Mail um.
+
+- Zum Verschlüsseln braucht es das Zertifikat jedes Empfängers. Es wird **automatisch übernommen**, sobald von dort
+  eine gültig signierte Mail eingeht und geöffnet wird – oder Sie fügen es als `.cer`/`.crt`/`.pem` hinzu. Fehlt eines,
+  sagt der Editor, für wen, und es geht nichts unverschlüsselt hinaus.
+- Verschlüsselt wird immer auch an Ihr eigenes Zertifikat. So bleibt die Kopie in *Gesendet* lesbar, und an Sie
+  verschlüsselte Mails werden im Lesebereich entschlüsselt angezeigt. Auf dem Mailserver liegt nur der verschlüsselte Inhalt.
+- Entschlüsselte Inhalte kommen nicht in den Suchindex und gehen nicht an die KI (weder Knöpfe noch MCP).
+- Der private Schlüssel wird ohne das Datei-Passwort, aber mit dem Schlüssel der Installation verschlüsselt gespeichert –
+  wie die Zugangsdaten der Konten. Wer Server und Konfiguration in der Hand hat, könnte damit signieren: Laden Sie das
+  Zertifikat nur hoch, wenn Sie Ihrem Webspace vertrauen.
 
 </details>
 
@@ -623,6 +640,24 @@ Laufen mehrere Adressen über ein Postfach (z. B. `info@` und `rechnung@`), trag
   erhalten, auch wenn Sie den Kontakt im Browser bearbeiten.
 - Die Adressvorschläge beim Schreiben kennen Ihre Kontakte; die selbstgelernten Adressen aus dem Adressbuch bleiben
   daneben bestehen.
+
+</details>
+
+<details>
+<summary><b>🗓️ Terminbuchungsseite</b></summary>
+
+Unter *Einstellungen → Terminbuchung* legen Sie eine oder mehrere Buchungsseiten an: Titel, Dauer, Zeitraum (z. B. die
+nächsten zwei Wochen), Uhrzeiten, Wochentage, Ort und das Konto, von dem die Einladung kommt. Den Link geben Sie weiter –
+in einer Mail, der Signatur oder auf Ihrer Website.
+
+- Wer den Link öffnet, sieht nur **freie Zeiten** (keine Termintitel) und bucht mit Name und E-Mail-Adresse. Die Seite
+  funktioniert ohne JavaScript und ohne Anmeldung.
+- Eine Anfrage **blockiert die Zeit sofort** als vorläufiger Termin. Die Einladung geht erst hinaus, wenn Sie unter
+  *Einstellungen → Terminbuchung* auf **Bestätigen** klicken; *Ablehnen* entfernt den vorläufigen Termin ohne Nachricht.
+  Offene Anfragen zeigt der Kalender als Hinweis und Zahl in der Seitenleiste, auf Wunsch kommt eine Push-Meldung.
+- *Sofort bestätigen* lässt sich je Seite einschalten – dann geht die Einladung ohne Prüfung hinaus.
+- Schutz gegen Missbrauch: unsichtbares Fangfeld gegen Formular-Roboter, höchstens drei Anfragen je Stunde und Absender,
+  höchstens 30 offene Anfragen. *Neuer Link* macht den alten ungültig.
 
 </details>
 
@@ -995,6 +1030,9 @@ Dazu:
 - 📎 Anhänge werden heruntergeladen statt im Browser geöffnet (außer unbedenkliche Bilder und PDF).
 - 🌐 **SSRF-Schutz** bei Abmelde-Links: nur HTTPS, nur öffentliche Adressen, Weiterleitungen einzeln geprüft.
 - 📋 **Protokoll** aller Änderungen – auch der Zugriffe der KI.
+- 🩺 **Systemzustand** (*Einstellungen → Systemzustand*, nur Admins): letzter Webcron-Lauf, Fehler beim Abruf, volle Postfächer,
+  überfällige geplante Mails, PHP-Grenzen, ausstehende Datenbank-Aktualisierungen, freier Platz, Fehler im Protokoll
+  und ablaufende S/MIME-Zertifikate.
 
 Ein Testsatz mit über 25 Angriffsmustern (XSS, mXSS, CSS-Tricks, SVG, Tracking) prüft den HTML-Filter bei jeder Änderung.
 
@@ -1048,6 +1086,7 @@ IP-Adresse, Datum und Uhrzeit an `update.loheide.cloud` übertragen. Inhalte (Ma
 | `update.loheide.cloud` | installierter Stand, IP-Adresse, Zeitpunkt | nur bei „Nach Updates suchen“ und „Aktualisieren“ |
 | der gewählte KI-Anbieter (Anthropic, OpenAI, Mistral, Google, OpenRouter oder Ihr eigener Server) | der umzuformulierende Text bzw. die geöffnete Mail (ohne Anhänge, auch für „Termin aus Mail“ und „Wohin damit?“ – dort zusätzlich Ordnernamen und bisherige Ablagen); beim Tagesüberblick und in der Morgen-Mail Absender, Betreff und Vorschau ungelesener Mails sowie Ihre Termine | nur auf Knopfdruck, nur mit eigenem Schlüssel |
 | Teilnehmer und Organisatoren von Terminen | Ihre Einladung bzw. Zu- oder Absage, als Mail von Ihrem Konto | nur wenn Sie einladen oder antworten |
+| Besucher Ihrer Buchungsseite | freie Zeiten im eingestellten Zeitraum (keine Termintitel), Ihr Name | nur für eingerichtete und eingeschaltete Buchungsseiten |
 | Push-Dienst Ihres Browsers (Google, Mozilla, Apple, Microsoft) | Ende-zu-Ende verschlüsselte Meldung (Absender und Betreff neuer Mails, Terminerinnerungen) | nur auf Geräten, für die Sie Push eingeschaltet haben |
 | Anbieter abonnierter Kalender | Abruf der `.ics`-Datei durch Ihren Server | alle sechs Stunden, nur für eingetragene Abos |
 | Ihre Telefone und Programme (CalDAV/CardDAV) | Termine und Kontakte | nur an Geräte, für die Sie ein Gerätepasswort erstellt haben |

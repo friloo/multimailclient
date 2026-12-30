@@ -67,6 +67,8 @@ final class Drafts
             'suggested_send_at' => MailService::iso($d['suggested_send_at'] ?? null),
             'followup_at' => MailService::iso($d['followup_at'] ?? null),
             'signature_id' => isset($d['signature_id']) ? (int) $d['signature_id'] : null,
+            'smime_sign' => (bool) ($d['smime_sign'] ?? false),
+            'smime_encrypt' => (bool) ($d['smime_encrypt'] ?? false),
             'attachments' => self::attachments((int) $d['id']),
             'preview' => mb_substr(HtmlToText::convert((string) $d['body_html'], false), 0, 200),
         ];
@@ -190,6 +192,10 @@ final class Drafts
         }
         if ($data['account_id'] !== null && ($acc = Accounts::find((int) $data['account_id'])) !== null) {
             [$data['signature_id'], $data['signature_html']] = Signatures::pick($acc, $mode);
+            $smime = Smime::identity((int) $acc['id']);
+            if ($smime !== null && (int) $smime['sign_default'] === 1) {
+                $data['smime_sign'] = 1;
+            }
         }
 
         $id = $db->insert('drafts', $data);
@@ -235,6 +241,11 @@ final class Drafts
         }
         if (array_key_exists('signature_id', $in)) {
             $upd['signature_id'] = $in['signature_id'] ? (int) $in['signature_id'] : null;
+        }
+        foreach (['smime_sign', 'smime_encrypt'] as $k) {
+            if (array_key_exists($k, $in)) {
+                $upd[$k] = filter_var($in[$k], FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+            }
         }
         if (array_key_exists('followup_at', $in)) {
             $ts = $in['followup_at'] ? strtotime((string) $in['followup_at']) : false;
@@ -583,9 +594,9 @@ final class Drafts
                 }
                 $b->attachments[] = ['filename' => $a['filename'], 'mime' => $a['mime'], 'data' => $data];
             }
-            $raw = $b->build();
-
             $rcpts = array_values(array_unique(array_map(static fn ($a) => $a['email'], array_merge($to, $cc, $bcc))));
+            $raw = Smime::protect($b->build(), (int) $account['id'], (bool) ($d['smime_sign'] ?? false), (bool) ($d['smime_encrypt'] ?? false), $rcpts);
+
             Accounts::smtp($account)->send($account['email'], $rcpts, $raw);
 
             $warning = null;

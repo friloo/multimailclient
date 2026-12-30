@@ -258,7 +258,7 @@ export function renderSidebar() {
       navItem('Zurückgestellt', 'clock', '#/v/snoozed', u.snoozed, { muted: true }),
       navItem('Newsletter', 'newspaper', '#/v/newsletters', 0),
       navItem('Gesendet', 'send', '#/v/sent', 0),
-      navItem('Kalender', 'calendar', '#/calendar', u.invites || 0, { prefix: '#/calendar', highlight: true }),
+      navItem('Kalender', 'calendar', '#/calendar', (u.invites || 0) + (u.bookings || 0), { prefix: '#/calendar', highlight: true }),
       navItem('Kontakte', 'users', '#/contacts', 0, { prefix: '#/contacts' }),
       navItem('Anhänge', 'paperclip', '#/attachments', 0),
       navItem('Aufräumen', 'archive', '#/cleanup', 0, { muted: true }),

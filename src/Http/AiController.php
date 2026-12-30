@@ -145,7 +145,7 @@ final class AiController
                 $out['note'] = 'Stundenlimit für KI-Anfragen erreicht – Vorschlag aus bisherigen Ablagen.';
             } else {
                 try {
-                    $p = $svc->parsed($msg);
+                    $p = \App\Mail\Mime\ParsedMessage::fromRaw($svc->raw($msg)); // verschlüsselte Mails gehen nicht entschlüsselt an die KI
                     $text = trim((string) $p->text);
                     if ($text === '' && $p->html !== null) {
                         $text = HtmlToText::convert($p->html, false);
@@ -190,7 +190,7 @@ final class AiController
             }
             $svc = new MailService();
             $msg = $svc->findOrFail((int) $req->input('message_id', 0));
-            $p = $svc->parsed($msg);
+            $p = \App\Mail\Mime\ParsedMessage::fromRaw($svc->raw($msg)); // verschlüsselte Mails gehen nicht entschlüsselt an die KI
             $text = trim((string) $p->text);
             if ($text === '' && $p->html !== null) {
                 $text = HtmlToText::convert($p->html, false);
@@ -229,7 +229,7 @@ final class AiController
                 if ($m === null) {
                     continue;
                 }
-                $p = $svc->parsed($m);
+                $p = \App\Mail\Mime\ParsedMessage::fromRaw($svc->raw($m)); // verschlüsselte Mails gehen nicht entschlüsselt an die KI
                 $text = trim((string) $p->text);
                 if ($text === '' && $p->html !== null) {
                     $text = HtmlToText::convert($p->html, false);
