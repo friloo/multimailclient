@@ -988,6 +988,7 @@ async function securityTab(el) {
       } }, 'Passwort ändern')),
     card('Zwei-Faktor-Anmeldung', totpBox),
     passkeyCard(),
+    sessionsCard(),
     smimeCard(),
     pgpCard(),
     spamCard(),
@@ -998,6 +999,39 @@ async function securityTab(el) {
         h('li', null, 'Externe Bilder werden standardmäßig blockiert (kein Tracking).'),
         h('li', null, 'Anhänge werden immer heruntergeladen statt im Browser ausgeführt.'))));
   drawTotp();
+}
+
+/** Angemeldete Geräte: Liste mit „Abmelden“ je Gerät und für alle anderen. */
+function sessionsCard() {
+  const box = h('div');
+  const ago = (iso) => {
+    const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (min < 5) return 'gerade aktiv';
+    if (min < 60) return `vor ${min} Minuten aktiv`;
+    if (min < 1440) return `vor ${Math.round(min / 60)} Stunden aktiv`;
+    return `zuletzt aktiv am ${new Date(iso).toLocaleDateString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+  };
+  const draw = async () => {
+    let items;
+    try { items = (await api('/api/security/sessions')).items; } catch (e) { errorToast(e); return; }
+    const others = items.filter((s) => !s.current);
+    mount(box,
+      h('p', { class: 'muted' }, 'Hier sind Sie gerade angemeldet. Kennen Sie ein Gerät nicht, melden Sie es ab und ändern Sie Ihr Passwort.'),
+      h('ul', { class: 'session-list' }, items.map((s) => h('li', null,
+        h('span', { class: 'session-icon' }, icon(s.mobile ? 'phone' : 'monitor', 18)),
+        h('div', { class: 'session-main' },
+          h('div', null, h('b', null, s.browser), s.os ? h('span', null, ' · ', s.os) : null, s.current ? h('span', { class: 'badge badge-ok' }, 'Dieses Gerät') : null),
+          h('div', { class: 'muted small' }, h('span', null, s.current ? 'gerade aktiv' : ago(s.last_seen_at)), s.ip ? h('span', null, ' · ', s.ip) : null)),
+        s.current ? null : h('button', { class: 'btn btn-small', onclick: async () => {
+          try { await post(`/api/security/sessions/${s.id}/revoke`); toast('Abgemeldet.', 'success'); draw(); } catch (e) { errorToast(e); }
+        } }, 'Abmelden')))),
+      others.length > 1 ? h('button', { class: 'btn btn-danger-outline', onclick: async () => {
+        if (!(await confirmDialog('Alle anderen Geräte abmelden?', 'Dort muss man sich danach neu anmelden. Dieses Gerät bleibt angemeldet.', { okLabel: 'Abmelden', danger: true }))) return;
+        try { const r = await post('/api/security/sessions/others/revoke'); toast(`${r.count} Gerät(e) abgemeldet.`, 'success'); draw(); } catch (e) { errorToast(e); }
+      } }, 'Alle anderen abmelden') : null);
+  };
+  draw();
+  return card('Angemeldete Geräte', box);
 }
 
 // S/MIME: eigenes Zertifikat je Konto, Zertifikate anderer

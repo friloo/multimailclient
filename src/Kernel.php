@@ -324,6 +324,9 @@ final class Kernel
         $r->post('/api/security/totp/enable', [$settings, 'totpEnable']);
         $r->post('/api/security/totp/disable', [$settings, 'totpDisable']);
         $r->get('/api/security/passkeys', [$settings, 'passkeys']);
+        $r->get('/api/security/sessions', [$settings, 'sessions']);
+        $r->post('/api/security/sessions/others/revoke', [$settings, 'sessionRevokeOthers']);
+        $r->post('/api/security/sessions/{id:\d+}/revoke', [$settings, 'sessionRevoke']);
         $r->get('/api/spam', [$settings, 'spamStats']);
         $r->get('/api/morning-mail', [$settings, 'morningMail']);
         $r->post('/api/morning-mail', [$settings, 'saveMorningMail']);

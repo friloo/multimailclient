@@ -10,6 +10,7 @@ use App\Core\Audit;
 use App\Core\Auth;
 use App\Core\Crypto;
 use App\Core\Database;
+use App\Core\LoginSessions;
 use App\Core\Passkeys;
 use App\Core\Request;
 use App\Core\Response;
@@ -555,6 +556,28 @@ final class SettingsController
         }
         Passkeys::delete((int) $user['id'], (int) $req->param('id'));
         return Response::json(['ok' => true]);
+    }
+
+    /** Angemeldete Geräte des Benutzers. */
+    public function sessions(Request $req): Response
+    {
+        return Response::json(['items' => LoginSessions::list((int) Auth::user()['id'])]);
+    }
+
+    public function sessionRevoke(Request $req): Response
+    {
+        $ok = LoginSessions::revoke((int) Auth::user()['id'], (int) $req->param('id'));
+        if ($ok) {
+            Audit::log('auth.session_revoked', ['id' => (int) $req->param('id')]);
+        }
+        return Response::json(['ok' => $ok]);
+    }
+
+    public function sessionRevokeOthers(Request $req): Response
+    {
+        $n = LoginSessions::revokeOthers((int) Auth::user()['id']);
+        Audit::log('auth.sessions_revoked', ['count' => $n]);
+        return Response::json(['ok' => true, 'count' => $n]);
     }
 
     /** Systemzustand (nur Admins): Webcron, Konten, Versand, Server, Datenbank, Speicher, Fehler. */

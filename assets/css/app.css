@@ -1511,3 +1511,11 @@ body.login-page { margin: 0; min-height: 100vh; min-height: 100dvh; background: 
   .login-box { position: relative; z-index: 2; margin: -56px 0 0; background: var(--panel); border-radius: 20px; padding: 28px 22px; box-shadow: 0 20px 50px -20px rgba(15, 23, 42, .35); }
   .login-head h1 { font-size: 1.55rem; }
 }
+
+/* Angemeldete Geräte */
+.session-list { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.session-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.session-icon { flex: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; background: var(--primary-soft); color: var(--primary); }
+.session-main { flex: 1; min-width: 0; }
+.session-main .badge { margin-left: 8px; }
+.badge.badge-ok { background: #16a34a; }

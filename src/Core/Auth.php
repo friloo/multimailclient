@@ -29,6 +29,15 @@ final class Auth
         if ($stamp !== (string) Session::get('pw_stamp', '')) {
             return null;
         }
+        // Auf einem anderen Gerät abgemeldet?
+        try {
+            if (!LoginSessions::check($id)) {
+                Session::forget('user_id');
+                return null;
+            }
+        } catch (\PDOException) {
+            // Tabelle fehlt (Update noch nicht eingespielt) – nicht aussperren
+        }
         return self::$user = $row;
     }
 
@@ -54,12 +63,17 @@ final class Auth
         Session::set('pw_stamp', (string) ($user['password_changed_at'] ?? ''));
         Session::set('is_admin', (bool) ($user['is_admin'] ?? false));
         Session::forget('totp_pending');
+        Session::forget('_ls');
         self::$user = null;
         Database::get()->update('users', ['last_login_at' => gmdate('Y-m-d H:i:s')], 'id = :id', ['id' => (int) $user['id']]);
     }
 
     public static function logout(): void
     {
+        try {
+            LoginSessions::endCurrent();
+        } catch (\PDOException) {
+        }
         self::$user = null;
         Session::destroy();
     }
