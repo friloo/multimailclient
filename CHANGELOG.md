@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.13.1
+
+- **Neue Anmeldeseite:** links eine Farbfläche mit den wichtigsten Funktionen, rechts das Formular mit Symbolen, Passwort-Auge, Hinweis auf die Feststelltaste und Ladeanzeige beim Anmelden. Auf dem Handy rückt das Formular als Karte unter einen farbigen Kopf; im dunklen Modus des Geräts erscheint es dunkel. Nach einem Tippfehler bleibt der Benutzername stehen.
+- Mehrfachauswahl: In einer schmalen Liste wurden nicht alle Knöpfe angezeigt (z. B. Schlagwort und Löschen fehlten). Was nicht in die Leiste passt, steht jetzt im Menü **⋯ Weitere Aktionen**.
+
 ## 1.13.0
 
 - **PGP verschlüsseln:** Öffentliche PGP-Schlüssel der Kontakte unter *Einstellungen → Sicherheit* einfügen oder im Web Key Directory der Domain suchen lassen (Proton, Posteo, mailbox.org …). Im Editor schaltet der Schlüssel-Knopf die Verschlüsselung ein; die Mail geht als PGP/MIME hinaus. RSA und Curve25519, gerechnet in PHP – ohne GnuPG auf dem Server. Schlüssel aus eingehenden Mails werden nicht automatisch übernommen.

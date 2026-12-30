@@ -46,3 +46,34 @@ if (box && window.PublicKeyCredential && window.isSecureContext) {
   box.hidden = false;
   btn.addEventListener('click', signIn);
 }
+
+// Passwort anzeigen, Hinweis auf Feststelltaste, Ladezustand beim Absenden
+const pw = document.getElementById('login-password');
+const toggle = document.getElementById('pw-toggle');
+const caps = document.getElementById('caps-hint');
+const form = document.getElementById('login-form');
+const submit = document.getElementById('login-submit');
+if (pw && toggle) {
+  toggle.hidden = false;
+  toggle.addEventListener('click', () => {
+    const show = pw.type === 'password';
+    pw.type = show ? 'text' : 'password';
+    toggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+    toggle.setAttribute('aria-label', show ? toggle.dataset.hide : toggle.dataset.show);
+    toggle.title = toggle.getAttribute('aria-label');
+    pw.focus();
+  });
+  const capsCheck = (e) => { if (caps && e.getModifierState) caps.hidden = !e.getModifierState('CapsLock'); };
+  pw.addEventListener('keydown', capsCheck);
+  pw.addEventListener('keyup', capsCheck);
+  pw.addEventListener('blur', () => { if (caps) caps.hidden = true; });
+}
+if (form && submit) {
+  form.addEventListener('submit', () => {
+    if (pw && pw.type === 'text') pw.type = 'password';
+    submit.classList.add('busy');
+    submit.querySelector('.ls-label').textContent = submit.dataset.busy;
+    // Doppelklicks abfangen, ohne das Absenden selbst zu verhindern
+    setTimeout(() => { submit.disabled = true; }, 0);
+  });
+}

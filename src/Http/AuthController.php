@@ -43,7 +43,7 @@ final class AuthController
         RateLimiter::hit($ip, $ok);
         if (!$ok) {
             Audit::log('auth.failed', ['username' => mb_substr($username, 0, 100)], 'anonym', $ip);
-            return $this->render($req, 'login', 'Benutzername oder Passwort ist falsch.', 401);
+            return $this->render($req, 'login', 'Benutzername oder Passwort ist falsch.', 401, mb_substr($username, 0, 100));
         }
         if (password_needs_rehash($user['password_hash'], PASSWORD_DEFAULT)) {
             Database::get()->update('users', ['password_hash' => password_hash($password, PASSWORD_DEFAULT)], 'id = :id', ['id' => (int) $user['id']]);
@@ -120,14 +120,15 @@ final class AuthController
         return $req->wantsJson() ? Response::json(['ok' => true]) : Response::redirect($req->url('/login'));
     }
 
-    private function render(Request $req, string $mode, ?string $error = null, int $status = 200): Response
+    private function render(Request $req, string $mode, ?string $error = null, int $status = 200, string $username = ''): Response
     {
         return Response::html(View::render('login', [
             'base' => $req->basePath,
             'csrf' => Session::csrfToken(),
             'mode' => $mode,
             'error' => $error,
+            'username' => $username,
             'title' => 'Anmelden',
-        ]), $status);
+        ], 'layout-login'), $status);
     }
 }

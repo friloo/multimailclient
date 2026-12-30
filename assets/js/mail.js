@@ -282,8 +282,28 @@ function updateBulkbar() {
     drawItems();
   } });
   const run = (action, extra = {}) => (list.allMatching ? bulkAll(action, extra) : doAction(ids, action, extra));
-  const btn = (ic, label, action) => h('button', { class: 'icon-btn', title: label, onclick: () => run(action) }, icon(ic));
+  // Aktionen: was nicht in die Leiste passt, wandert ins Menü „Weitere“
+  const act = (ic, label, onclick) => ({ ic, label, onclick });
+  const simple = (ic, label, action) => act(ic, label, () => run(action));
   const snoozed = state.route.view === 'snoozed';
+  const actions = [
+    simple('mailOpen', 'Als gelesen markieren', 'read'),
+    simple('mail', 'Als ungelesen markieren', 'unread'),
+    simple('star', 'Markieren', 'flag'),
+    simple('archive', 'Archivieren', 'archive'),
+    state.route.view === 'waiting' ? simple('check', 'Keine Antwort nötig', 'noreply') : null,
+    state.route.view === 'awaiting' ? simple('check', 'Keine Antwort erwartet', 'noreply') : null,
+    snoozed ? simple('inbox', 'Zurückstellen aufheben', 'unsnooze')
+      : act('clock', 'Zurückstellen', (anchor) => snoozeMenu(anchor, (until, noReply) => run('snooze', { until, no_reply: noReply }))),
+    list.allMatching ? null : act('folderMove', 'Verschieben', () => moveDialog(ids)),
+    list.allMatching ? null : act('tag', 'Schlagwort', (anchor) => tagMenu(anchor, ids, commonKeywords(ids))),
+    simple('trash', 'Löschen', 'delete'),
+  ].filter(Boolean);
+  const buttons = actions.map((a) => h('button', { class: 'icon-btn', title: a.label, 'aria-label': a.label, onclick: (e) => a.onclick(e.currentTarget) }, icon(a.ic)));
+  const moreBtn = h('button', { class: 'icon-btn', title: 'Weitere Aktionen', 'aria-label': 'Weitere Aktionen', hidden: true, onclick: (e) => {
+    const anchor = e.currentTarget;
+    popupMenu(anchor, actions.filter((a, i) => buttons[i].hidden).map((a) => ({ label: a.label, icon: a.ic, onclick: () => a.onclick(anchor) })));
+  } }, icon('more'));
   // Alle geladenen ausgewählt, aber es gibt mehr Treffer → „Alle … auswählen“ anbieten
   const offerAll = !list.allMatching && n === list.items.length && list.total > list.items.length;
   mount(ui.bulkbar,
@@ -292,18 +312,22 @@ function updateBulkbar() {
     offerAll ? h('button', { class: 'link-btn small', onclick: () => { list.allMatching = true; updateBulkbar(); } }, `Alle ${list.total} auswählen`) : null,
     list.allMatching ? h('button', { class: 'link-btn small', onclick: () => { list.allMatching = false; updateBulkbar(); } }, 'Nur sichtbare') : null,
     h('div', { class: 'spacer' }),
-    btn('mailOpen', 'Als gelesen markieren', 'read'),
-    btn('mail', 'Als ungelesen markieren', 'unread'),
-    btn('star', 'Markieren', 'flag'),
-    btn('archive', 'Archivieren', 'archive'),
-    state.route.view === 'waiting' ? btn('check', 'Keine Antwort nötig', 'noreply') : null,
-    state.route.view === 'awaiting' ? btn('check', 'Keine Antwort erwartet', 'noreply') : null,
-    snoozed ? btn('inbox', 'Zurückstellen aufheben', 'unsnooze')
-      : h('button', { class: 'icon-btn', title: 'Zurückstellen', onclick: (e) => snoozeMenu(e.currentTarget, (until, noReply) => run('snooze', { until, no_reply: noReply })) }, icon('clock')),
-    list.allMatching ? null : h('button', { class: 'icon-btn', title: 'Verschieben', onclick: () => moveDialog(ids) }, icon('folderMove')),
-    list.allMatching ? null : h('button', { class: 'icon-btn', title: 'Schlagwort', onclick: (e) => tagMenu(e.currentTarget, ids, commonKeywords(ids)) }, icon('tag')),
-    btn('trash', 'Löschen', 'delete'),
-    h('button', { class: 'icon-btn', title: 'Auswahl aufheben', onclick: () => { list.selected.clear(); list.allMatching = false; drawItems(); } }, icon('close')));
+    buttons,
+    moreBtn,
+    h('button', { class: 'icon-btn', title: 'Auswahl aufheben', 'aria-label': 'Auswahl aufheben', onclick: () => { list.selected.clear(); list.allMatching = false; drawItems(); } }, icon('close')));
+  ui.fitBulkbar = () => {
+    buttons.forEach((b) => { b.hidden = false; });
+    moreBtn.hidden = true;
+    const bar = ui.bulkbar;
+    if (bar.hidden || bar.scrollWidth <= bar.clientWidth) return;
+    moreBtn.hidden = false;
+    for (let i = buttons.length - 1; i >= 0 && bar.scrollWidth > bar.clientWidth; i--) buttons[i].hidden = true;
+  };
+  ui.fitBulkbar();
+  if (!ui.bulkObserver && window.ResizeObserver) {
+    ui.bulkObserver = new ResizeObserver(() => ui.fitBulkbar?.());
+    ui.bulkObserver.observe(ui.bulkbar);
+  }
 }
 
 function commonKeywords(ids) {
