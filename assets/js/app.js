@@ -77,6 +77,7 @@ export function applyTheme() {
   const themeName = state.settings.theme || 'auto';
   document.documentElement.dataset.theme = themeName;
   document.documentElement.dataset.density = state.settings.density === 'compact' ? 'compact' : 'comfortable';
+  document.documentElement.classList.toggle('ui-modern', state.settings.ui_style !== 'classic');
   document.querySelectorAll('.density-btn').forEach(drawDensityBtn);
 }
 

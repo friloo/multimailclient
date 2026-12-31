@@ -297,6 +297,7 @@ final class SettingsController
             'theme' => static fn ($v) => in_array($v, ['auto', 'light', 'dark'], true) ? $v : 'auto',
             'language' => static fn ($v) => $v === 'en' ? 'en' : 'de',
             'density' => static fn ($v) => $v === 'compact' ? 'compact' : 'comfortable',
+            'ui_style' => static fn ($v) => $v === 'classic' ? 'classic' : 'modern',
             'sender_icons' => static fn ($v) => filter_var($v, FILTER_VALIDATE_BOOLEAN),
             'undo_send_seconds' => static fn ($v) => max(0, min(30, (int) $v)),
             'link_threshold_mb' => static fn ($v) => max(0, min(25, (int) $v)),

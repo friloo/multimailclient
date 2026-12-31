@@ -1,6 +1,6 @@
 <?php /** @var string $base @var string $csrf @var string $version @var string $theme @var string $lang @var string $density */ ?>
 <!DOCTYPE html>
-<html lang="<?= e($lang ?? 'de') ?>" data-theme="<?= e($theme) ?>" data-density="<?= e($density ?? 'comfortable') ?>">
+<html lang="<?= e($lang ?? 'de') ?>" data-theme="<?= e($theme) ?>" data-density="<?= e($density ?? 'comfortable') ?>"<?= ($ui_style ?? 'modern') === 'modern' ? ' class="ui-modern"' : '' ?>>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -19,6 +19,7 @@
     <link rel="manifest" href="<?= e($base) ?>/manifest.webmanifest">
     <link rel="stylesheet" href="<?= e($base) ?>/assets/vendor/quill/quill.snow.css?v=<?= e($version) ?>">
     <link rel="stylesheet" href="<?= e($base) ?>/assets/css/app.css?v=<?= e($version) ?>">
+    <link rel="stylesheet" href="<?= e($base) ?>/assets/css/modern.css?v=<?= e($version) ?>">
     <script src="<?= e($base) ?>/assets/vendor/quill/quill.js?v=<?= e($version) ?>" defer></script>
     <script src="<?= e($base) ?>/assets/vendor/qrcode/qrcode.js?v=<?= e($version) ?>" defer></script>
     <script type="module" src="<?= e($base) ?>/assets/js/main.js?v=<?= e($version) ?>"></script>

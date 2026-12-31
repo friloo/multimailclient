@@ -1,4 +1,4 @@
-/* MultiMailClient – modernes Erscheinungsbild (Vorschau). Wirkt nur mit <html class="ui-modern">. */
+/* MultiMailClient – modernes Erscheinungsbild (Standard; abschaltbar unter Einstellungen → Allgemein). Wirkt nur mit <html class="ui-modern">. */
 html.ui-modern {
   --bg: #eef1f7;
   --panel: #ffffff;
@@ -91,7 +91,7 @@ html.ui-modern .msg-item.active::after, html.ui-modern .msg-item.active + .msg-i
 html.ui-modern .msg-item.active { background: var(--active); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent); }
 html.ui-modern .msg-item.selected { background: var(--primary-soft); }
 html.ui-modern .msg-item.unread::before { left: 5px; width: 7px; height: 7px; margin-top: -3.5px; box-shadow: 0 0 0 3px var(--primary-soft); }
-html.ui-modern .acc-bar { top: 14px; bottom: auto; height: 22px; width: 3px; border-radius: 3px; left: 1px; opacity: .85; }
+html.ui-modern .acc-bar { top: 14px; bottom: auto; height: 22px; width: 3px; border-radius: 3px; left: 1px; opacity: .55; }
 html.ui-modern .avatar { box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), 0 1px 2px rgba(16,24,40,.12); letter-spacing: .02em; }
 html.ui-modern .row1 .from { font-weight: 600; }
 html.ui-modern .row2 .subject { color: color-mix(in srgb, var(--text) 85%, var(--muted)); }
@@ -123,9 +123,16 @@ html.ui-modern .card { border-radius: 16px; box-shadow: var(--shadow); }
 html.ui-modern input:not([type=checkbox]):not([type=radio]), html.ui-modern select, html.ui-modern textarea { border-radius: 10px; }
 html.ui-modern .modal { border-radius: 20px; }
 
+/* Mittlere Breite: Seitenleiste ist ein ausklappbares Menü */
+@media (max-width: 1100px) {
+  html.ui-modern .shell { padding-left: calc(var(--sal) + var(--gap)); }
+  html.ui-modern .sidebar { background: var(--panel-2); padding: 10px 8px; }
+}
+
 /* Schmale Bildschirme: Karten bis zum Rand, wie bisher */
 @media (max-width: 900px) {
   html.ui-modern .shell { padding: var(--sat) var(--sar) var(--sab) var(--sal); gap: 0; }
   html.ui-modern .main { gap: 0; }
   html.ui-modern .list-pane, html.ui-modern .reader-pane, html.ui-modern .page-pane { border-radius: 0; border: 0; box-shadow: none; }
+  html.ui-modern .shell { background: var(--panel); padding-left: var(--sal); }
 }

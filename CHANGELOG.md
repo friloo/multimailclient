@@ -2,6 +2,12 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.16.0
+
+- **Modernes Erscheinungsbild:** Nachrichtenliste, Lesebereich und Seiten liegen als abgerundete, schwebende Karten auf einem leicht getönten Hintergrund. Die Liste hat luftige Zeilen ohne harte Trennlinien, die KI-Funktionen erscheinen als Pillen-Knöpfe. Dazu kommen ein kräftigerer Betreff, eine begrenzte Zeilenlänge beim Lesen, Indigo als Akzentfarbe und ein eigens abgestimmter Dunkelmodus.
+  - Das neue Design ist Standard. Die bisherige Ansicht gibt es weiter unter *Einstellungen → Allgemein → Erscheinungsbild → Klassisch*.
+  - Auf dem Smartphone bleibt die Ansicht randlos; es werden keine externen Schriften geladen.
+
 ## 1.15.0
 
 - **Gespeicherte Inhalte verschlüsselt:** Mail-Zwischenspeicher, Anhänge von Entwürfen und Download-Links liegen nur noch verschlüsselt im Ordner `storage/`; in der Datenbank sind Entwurfstexte, Signaturen, Textbausteine, Kontakte (vCards), Termine (Beschreibung und Kalenderdaten), Serienmails, Texte der automatischen Antwort und Protokoll-Details verschlüsselt. Ein Abzug der Datenbank oder des Webspace zeigt diese Inhalte nicht mehr.

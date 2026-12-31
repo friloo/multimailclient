@@ -19,6 +19,7 @@ final class Settings
             'theme' => 'auto',                   // auto | light | dark
             'language' => 'de',                  // de | en (Oberfläche)
             'density' => 'comfortable',
+            'ui_style' => 'modern',              // modern | classic
             'sender_icons' => true,             // Favicon der Absender-Domain als Bild
             'undo_send_seconds' => 10,          // Senden rückgängig: Wartezeit in Sekunden (0 = aus)
             'page_size' => 50,

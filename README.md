@@ -385,6 +385,7 @@ Unter *Einstellungen → Allgemein*:
 - **Sprache / Language** – Deutsch (Standard) oder Englisch. Datums- und Zahlenformate folgen der Sprache.
   Inhalte, die Sie selbst angelegt haben (Ordner, Regeln, Signaturen), und die Texte der KI bleiben, wie sie sind;
   einzelne Meldungen des Servers erscheinen noch auf Deutsch.
+- **Erscheinungsbild** – *Modern* (Standard: Spalten als schwebende Karten mit runden Ecken) oder *Klassisch* (die bisherige, flächige Ansicht).
 - **Farbschema** – hell, dunkel oder wie das Betriebssystem.
 - **Darstellungsdichte** – *Normal* mit Vorschauzeile oder *Kompakt* mit kleineren Abständen, schmalerer Seitenleiste
   und mehr Nachrichten pro Bildschirm. Schneller geht's mit dem Knopf oben in der Nachrichtenliste oder der Taste

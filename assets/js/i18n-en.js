@@ -1,6 +1,10 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Erscheinungsbild": "Appearance",
+"Modern": "Modern",
+"Klassisch": "Classic",
+"Modern: Spalten als schwebende Karten mit runden Ecken. Klassisch: die bisherige, flächige Ansicht.": "Modern: columns as floating cards with rounded corners. Classic: the previous flat layout.",
 "Inhalte verschlüsselt": "Content encrypted",
 "In config/config.php fehlt ein gültiger app_key.": "config/config.php has no valid app_key.",
 "Mail-Zwischenspeicher, Anhänge, Entwürfe, Signaturen, Textbausteine, Kontakte, Termine, Serienmails und Protokoll-Details. Der Schlüssel steht in config/config.php – bewahren Sie eine Kopie davon sicher auf.": "Cached emails, attachments, drafts, signatures, text snippets, contacts, events, mail merges and log details. The key is in config/config.php – keep a copy of it somewhere safe.",

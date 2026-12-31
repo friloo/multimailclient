@@ -527,6 +527,8 @@ async function generalTab(el) {
   // Vorschau sofort, gespeichert wird mit „Speichern“
   density.addEventListener('change', () => { document.documentElement.dataset.density = density.value; });
   theme.addEventListener('change', () => { document.documentElement.dataset.theme = theme.value; });
+  const uiStyle = h('select', null, [['modern', 'Modern'], ['classic', 'Klassisch']].map(([v, l]) => h('option', { value: v, selected: (s.ui_style || 'modern') === v }, l)));
+  uiStyle.addEventListener('change', () => { document.documentElement.classList.toggle('ui-modern', uiStyle.value !== 'classic'); });
   const images = h('select', null, [['block', 'Blockieren (empfohlen)'], ['allow', 'Immer laden']].map(([v, l]) => h('option', { value: v, selected: s.images_default === v }, l)));
   const markRead = h('input', { type: 'checkbox', checked: s.mark_read_on_open });
   const senderIcons = h('input', { type: 'checkbox', checked: s.sender_icons });
@@ -542,6 +544,7 @@ async function generalTab(el) {
   mount(el,
     card('Darstellung',
       field('Sprache / Language', language),
+      field('Erscheinungsbild', uiStyle, 'Modern: Spalten als schwebende Karten mit runden Ecken. Klassisch: die bisherige, flächige Ansicht.'),
       field('Farbschema', theme),
       field('Darstellungsdichte', density, 'Kompakt verkleinert Abstände, Schrift und Spalten. Umschalten jederzeit mit der Taste „d“.'),
       field('Externe Bilder in HTML-Mails', images, 'Blockieren verhindert Tracking-Pixel. Pro Absender freischaltbar.'),
@@ -567,7 +570,7 @@ async function generalTab(el) {
     h('div', { class: 'actions' }, h('button', { class: 'btn btn-primary', onclick: async () => {
       try {
         const r = await post('/api/settings', {
-          theme: theme.value, density: density.value, images_default: images.value, mark_read_on_open: markRead.checked, sender_icons: senderIcons.checked, sync_interval: Number(interval.value),
+          theme: theme.value, ui_style: uiStyle.value, density: density.value, images_default: images.value, mark_read_on_open: markRead.checked, sender_icons: senderIcons.checked, sync_interval: Number(interval.value),
           page_size: Number(pageSize.value), timezone: tz.value, mail_cache_mb: Number(cache.value), privacy_url: privacy.value, undo_send_seconds: Number(undo.value),
           link_threshold_mb: Number(linkMb.value), link_days: Number(linkDays.value),
           search_fulltext: fulltext.checked, language: language.value,

@@ -51,6 +51,7 @@ final class AppController
             'theme' => (string) Settings::get('theme', 'auto'),
             'lang' => Settings::get('language', 'de') === 'en' ? 'en' : 'de',
             'density' => Settings::get('density', 'comfortable') === 'compact' ? 'compact' : 'comfortable',
+            'ui_style' => Settings::get('ui_style', 'modern') === 'classic' ? 'classic' : 'modern',
         ], null))->header('Cache-Control', 'no-store');
     }
 
@@ -217,6 +218,7 @@ final class AppController
             'theme' => $s['theme'],
             'language' => ($s['language'] ?? 'de') === 'en' ? 'en' : 'de',
             'density' => $s['density'] === 'compact' ? 'compact' : 'comfortable',
+            'ui_style' => ($s['ui_style'] ?? 'modern') === 'classic' ? 'classic' : 'modern',
             'sender_icons' => (bool) ($s['sender_icons'] ?? true),
             'undo_send_seconds' => (int) ($s['undo_send_seconds'] ?? 10),
             'link_threshold_mb' => (int) ($s['link_threshold_mb'] ?? 10),
