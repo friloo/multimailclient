@@ -1,0 +1,131 @@
+/* MultiMailClient – modernes Erscheinungsbild (Vorschau). Wirkt nur mit <html class="ui-modern">. */
+html.ui-modern {
+  --bg: #eef1f7;
+  --panel: #ffffff;
+  --panel-2: #f7f8fc;
+  --hover: #f1f4fa;
+  --active: #e8eeff;
+  --border: #e6e9f2;
+  --muted: #5b6478;
+  --primary: #4f46e5;
+  --primary-fill: #4f46e5;
+  --primary-h: #4338ca;
+  --primary-soft: #eef0ff;
+  --radius: 14px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px -6px rgba(16, 24, 40, .10);
+  --font: "Inter var", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --gap: 10px;
+}
+html.ui-modern[data-theme="dark"] {
+  --bg: #090d18;
+  --panel: #111726;
+  --panel-2: #0d1322;
+  --hover: #182136;
+  --active: #1d2747;
+  --border: #1c2438;
+  --muted: #9aa6bd;
+  --primary: #8b93ff;
+  --primary-fill: #5b5bf0;
+  --primary-h: #4f46e5;
+  --primary-soft: #1c2050;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 10px 30px -8px rgba(0, 0, 0, .6);
+}
+
+/* Hintergrund mit leichtem Farbverlauf, Spalten als schwebende Karten */
+html.ui-modern body {
+  background:
+    radial-gradient(1200px 600px at 100% -10%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, color-mix(in srgb, #06b6d4 7%, transparent), transparent 60%),
+    var(--bg);
+  letter-spacing: -.003em;
+}
+html.ui-modern .shell { background: transparent; gap: var(--gap); padding: calc(var(--sat) + var(--gap)) calc(var(--sar) + var(--gap)) calc(var(--sab) + var(--gap)) var(--sal); }
+html.ui-modern .main { gap: var(--gap); }
+html.ui-modern .sidebar { background: transparent; border-right: 0; padding: 4px 4px 4px 10px; }
+html.ui-modern .list-pane,
+html.ui-modern .reader-pane,
+html.ui-modern .page-pane {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden;
+}
+html.ui-modern .list-pane { border-right: 1px solid var(--border); }
+
+/* Seitenleiste */
+html.ui-modern .brand-link { font-size: 1.12rem; letter-spacing: -.02em; }
+html.ui-modern .btn-compose {
+  border: 0; border-radius: 14px; padding: 11px; font-weight: 600;
+  background: linear-gradient(135deg, #6366f1, #4f46e5 45%, #2563eb);
+  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--primary) 70%, transparent), inset 0 1px 0 rgba(255,255,255,.18);
+}
+html.ui-modern .btn-compose:hover { filter: brightness(1.06); }
+html.ui-modern .nav-item { border-radius: 10px; min-height: 36px; transition: background .12s, color .12s; }
+html.ui-modern .nav-item:hover { background: color-mix(in srgb, var(--panel) 70%, transparent); }
+html.ui-modern .nav-item.active {
+  background: var(--panel); color: var(--primary); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 0 0 1px var(--border);
+}
+html.ui-modern .badge { border-radius: 8px; line-height: 20px; font-weight: 600; }
+html.ui-modern .badge.muted { background: color-mix(in srgb, var(--muted) 12%, transparent); }
+html.ui-modern .acc, html.ui-modern .side-foot { border-top-color: color-mix(in srgb, var(--border) 70%, transparent); }
+
+/* Kopf und Suche */
+html.ui-modern .pane-head { padding: 14px 16px 8px; }
+html.ui-modern .pane-title h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: -.025em; }
+html.ui-modern .search {
+  margin: 0 14px 10px; border-radius: 12px; background: var(--panel-2); border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+html.ui-modern .search:focus-within { background: var(--panel); box-shadow: inset 0 0 0 1px var(--primary), 0 0 0 4px var(--primary-soft); }
+html.ui-modern .icon-btn { border-radius: 10px; }
+
+/* Liste: luftige, abgerundete Zeilen statt Trennlinien */
+html.ui-modern .msg-list { border-top: 0; padding: 2px 8px 10px; }
+html.ui-modern .msg-item {
+  border-bottom: 0; border-radius: 12px; margin: 1px 0; padding: 11px 12px 11px 16px; background: transparent;
+}
+html.ui-modern .msg-item + .msg-item::after {
+  content: ""; position: absolute; top: -1px; left: 62px; right: 12px; height: 1px; background: var(--border); opacity: .7;
+}
+html.ui-modern .msg-item:hover { background: var(--hover); }
+html.ui-modern .msg-item:hover::after, html.ui-modern .msg-item:hover + .msg-item::after,
+html.ui-modern .msg-item.active::after, html.ui-modern .msg-item.active + .msg-item::after { opacity: 0; }
+html.ui-modern .msg-item.active { background: var(--active); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 22%, transparent); }
+html.ui-modern .msg-item.selected { background: var(--primary-soft); }
+html.ui-modern .msg-item.unread::before { left: 5px; width: 7px; height: 7px; margin-top: -3.5px; box-shadow: 0 0 0 3px var(--primary-soft); }
+html.ui-modern .acc-bar { top: 14px; bottom: auto; height: 22px; width: 3px; border-radius: 3px; left: 1px; opacity: .85; }
+html.ui-modern .avatar { box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), 0 1px 2px rgba(16,24,40,.12); letter-spacing: .02em; }
+html.ui-modern .row1 .from { font-weight: 600; }
+html.ui-modern .row2 .subject { color: color-mix(in srgb, var(--text) 85%, var(--muted)); }
+html.ui-modern .msg-item.unread .row2 .subject { color: var(--text); }
+
+/* Lesebereich */
+html.ui-modern .reader-toolbar {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent); padding: 10px 14px; gap: 4px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent); backdrop-filter: saturate(1.4) blur(10px);
+}
+html.ui-modern .reader-toolbar .icon-btn { width: 36px; height: 36px; }
+html.ui-modern .reader-scroll { padding: 26px clamp(22px, 4vw, 48px) 40px; }
+html.ui-modern .reader-scroll > * { max-width: 860px; }
+html.ui-modern .subject-line, html.ui-modern .reader-scroll > h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -.03em; line-height: 1.2; margin-bottom: 18px; }
+html.ui-modern .meta { align-items: center; }
+html.ui-modern .ai-tools { gap: 6px; margin: 2px 0 16px; }
+html.ui-modern .ai-tools .btn {
+  border-radius: 999px; padding: 5px 12px; font-size: .88em; font-weight: 500;
+  background: color-mix(in srgb, var(--ai) 8%, var(--panel)); border: 1px solid color-mix(in srgb, var(--ai) 18%, transparent);
+}
+html.ui-modern .ai-tools .btn:hover { background: color-mix(in srgb, var(--ai) 14%, var(--panel)); }
+html.ui-modern .banner { border-radius: 14px; }
+html.ui-modern .reader-actions .btn { border-radius: 12px; padding: 9px 16px; font-weight: 500; box-shadow: 0 1px 2px rgba(16,24,40,.05); }
+
+/* Knöpfe, Karten, Eingaben allgemein */
+html.ui-modern .btn { border-radius: 10px; }
+html.ui-modern .btn-primary { background: linear-gradient(135deg, #6366f1, #4f46e5); border-color: transparent; box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--primary) 60%, transparent); }
+html.ui-modern .card { border-radius: 16px; box-shadow: var(--shadow); }
+html.ui-modern input:not([type=checkbox]):not([type=radio]), html.ui-modern select, html.ui-modern textarea { border-radius: 10px; }
+html.ui-modern .modal { border-radius: 20px; }
+
+/* Schmale Bildschirme: Karten bis zum Rand, wie bisher */
+@media (max-width: 900px) {
+  html.ui-modern .shell { padding: var(--sat) var(--sar) var(--sab) var(--sal); gap: 0; }
+  html.ui-modern .main { gap: 0; }
+  html.ui-modern .list-pane, html.ui-modern .reader-pane, html.ui-modern .page-pane { border-radius: 0; border: 0; box-shadow: none; }
+}
