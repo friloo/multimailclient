@@ -174,7 +174,7 @@ flowchart LR
 ### 🔐 Sicherheit & Datenschutz
 - Anmeldung mit **Passkey** oder Passwort mit **Zwei-Faktor-Code** (TOTP)
 - Vier Schutzschichten für HTML-Mails, externe Bilder blockiert
-- Zugangsdaten **verschlüsselt** gespeichert
+- Zugangsdaten **verschlüsselt** gespeichert – ebenso Mail-Zwischenspeicher, Anhänge, Entwürfe, Kontakte und Termine
 - Telefone nur mit widerrufbaren **Gerätepasswörtern**
 - **Angemeldete Geräte** im Blick – einzeln oder alle anderen abmelden
 - **Protokoll** aller Änderungen – auch der Zugriffe der KI
@@ -1090,6 +1090,15 @@ Eine E-Mail ist fremder Inhalt – MultiMailClient behandelt sie auch so. HTML-M
 Dazu:
 
 - 🔐 Passwörter der Mailkonten und die KI-Schlüssel werden **verschlüsselt** gespeichert (libsodium bzw. AES-256-GCM).
+- 🗄️ **Gespeicherte Inhalte verschlüsselt:** Mail-Zwischenspeicher (`storage/mail`), Anhänge von Entwürfen und
+  Download-Links liegen nur verschlüsselt auf dem Server; in der Datenbank ebenso Entwurfstexte, Signaturen,
+  Textbausteine, Kontakte (vCards), Termine, Serienmails, Texte der automatischen Antwort und Protokoll-Details
+  (XChaCha20-Poly1305 bzw. AES-256-GCM). Ein Abzug der Datenbank oder des Webspace-Ordners – etwa aus den Sicherungen des
+  Hosters – zeigt diese Inhalte nicht. Lesbar bleibt, wonach gesucht und sortiert wird: Betreff, Absender und Empfänger,
+  der Suchindex, Namen und Adressen von Kontakten, Titel und Zeiten von Terminen. Der Schlüssel steht in
+  `config/config.php` – **bewahren Sie eine Kopie dieser Datei sicher auf**. Wer den ganzen Webspace samt dieser Datei
+  lesen kann, kann auch entschlüsseln; die Mails beim Mailanbieter betrifft das nicht. Bestehende Inhalte werden nach dem
+  Update im Hintergrund verschlüsselt (*Einstellungen → Systemzustand* zeigt den Fortschritt).
 - 🔑 **Passkeys** (WebAuthn) – Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN, nicht abfischbar; sonst
   **Zwei-Faktor-Anmeldung** (TOTP) mit jeder Authenticator-App.
 - 💻 **Angemeldete Geräte** (*Einstellungen → Sicherheit*): Browser, System und letzte Aktivität jeder Anmeldung;

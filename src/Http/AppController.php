@@ -302,6 +302,9 @@ final class AppController
             'Serienmails' => static function () use ($deadline) {
                 \App\Mail\Mailings::process($deadline);
             },
+            'Gespeicherte Inhalte verschlüsseln' => static function () use ($deadline) {
+                \App\Support\VaultMigration::run($deadline);
+            },
             'Automatische Antworten' => static function () use ($deadline) {
                 AutoReply::run($deadline);
             },

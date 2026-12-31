@@ -7,6 +7,7 @@ use App\Core\Audit;
 use App\Core\Database;
 use App\Core\Log;
 use App\Core\Paths;
+use App\Core\Vault;
 use App\Mail\Mime\AddressParser;
 
 /**
@@ -416,7 +417,7 @@ final class Drafts
         $storage = bin2hex(random_bytes(16)) . '.bin';
         $path = self::attachmentPath($draftId, $storage);
         Paths::ensureDir(dirname($path));
-        if (@file_put_contents($path, $bytes) === false) {
+        if (!Vault::writeFile($path, $bytes)) {
             throw new \RuntimeException('Anhang kann nicht gespeichert werden – Schreibrechte für storage/ prüfen.');
         }
         $id = $db->insert('draft_attachments', [
@@ -471,6 +472,7 @@ final class Drafts
         if (!$ok) {
             throw new \RuntimeException('Anhang kann nicht gespeichert werden – Schreibrechte für storage/ prüfen.');
         }
+        Vault::encryptFileInPlace($path);
         $id = $db->insert('draft_attachments', [
             'draft_id' => $draftId,
             'filename' => mb_substr($filename, 0, 255),
@@ -591,8 +593,8 @@ final class Drafts
                 }
             }
             foreach ($db->all('SELECT * FROM #__draft_attachments WHERE draft_id = :d AND as_link = 0 ORDER BY id', ['d' => $id]) as $a) {
-                $data = @file_get_contents(self::attachmentPath($id, $a['storage_name']));
-                if ($data === false) {
+                $data = Vault::readFile(self::attachmentPath($id, $a['storage_name']));
+                if ($data === null) {
                     throw new \RuntimeException('Anhang fehlt: ' . $a['filename']);
                 }
                 $b->attachments[] = ['filename' => $a['filename'], 'mime' => $a['mime'], 'data' => $data];

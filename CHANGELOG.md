@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.15.0
+
+- **Gespeicherte Inhalte verschlüsselt:** Mail-Zwischenspeicher, Anhänge von Entwürfen und Download-Links liegen nur noch verschlüsselt im Ordner `storage/`; in der Datenbank sind Entwurfstexte, Signaturen, Textbausteine, Kontakte (vCards), Termine (Beschreibung und Kalenderdaten), Serienmails, Texte der automatischen Antwort und Protokoll-Details verschlüsselt. Ein Abzug der Datenbank oder des Webspace zeigt diese Inhalte nicht mehr.
+  - Lesbar bleiben Felder, nach denen gesucht und sortiert wird (Betreff, Absender, Suchindex, Kontaktnamen und -adressen, Termintitel und -zeiten).
+  - Bestehende Inhalte werden nach dem Update im Hintergrund verschlüsselt; *Einstellungen → Systemzustand* zeigt den Stand.
+  - Der Schlüssel steht in `config/config.php` – bitte eine Kopie dieser Datei sicher aufbewahren (Hinweis auch unter *Einstellungen → Sicherung*).
+
 ## 1.14.0
 
 - **Serienmails:** eine Nachricht einzeln an viele Empfänger – aus den Kontakten oder als eingefügte Liste/CSV-Datei, mit Platzhaltern wie `{Vorname}` oder `{Vorname|zusammen}` (jede CSV-Spalte wird zum Platzhalter). Vorschau mit Warnungen, Start erst nach Bestätigung; gesendet wird gedrosselt (einstellbar, Standard 100 pro Stunde) über den Cronjob, mit Fortschritt, Anhalten, Fortsetzen und Abbrechen. Zu finden unter *Kontakte → Serienmail* und in der Befehlspalette.

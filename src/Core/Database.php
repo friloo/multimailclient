@@ -19,6 +19,8 @@ final class Database
     {
         $this->pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
         $this->pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+        // Verschlüsselte Felder (Vault) beim Lesen automatisch entschlüsseln
+        $this->pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [Statement::class]);
     }
 
     public static function connect(array $cfg): self
@@ -117,6 +119,7 @@ final class Database
 
     public function insert(string $table, array $data): int
     {
+        $data = Vault::sealData($table, $data);
         $cols = array_keys($data);
         $sql = 'INSERT INTO #__' . $table . ' (' . implode(', ', array_map(fn ($c) => $this->quoteIdent($c), $cols))
             . ') VALUES (' . implode(', ', array_map(fn ($c) => ':' . $c, $cols)) . ')';
@@ -126,6 +129,7 @@ final class Database
 
     public function update(string $table, array $data, string $where, array $whereParams = []): int
     {
+        $data = Vault::sealData($table, $data);
         $sets = [];
         $params = [];
         foreach ($data as $col => $val) {

@@ -54,7 +54,7 @@ final class Response
     {
         $r = new self('', 200, [
             'Content-Type' => $contentType,
-            'Content-Length' => (string) filesize($path),
+            'Content-Length' => (string) Vault::plainSize($path),
             'Cache-Control' => 'private, no-store',
         ]);
         if ($downloadName !== null) {
@@ -112,7 +112,7 @@ final class Response
             }
         }
         if ($this->file !== null) {
-            readfile($this->file);
+            Vault::output($this->file);
             if ($this->deleteFileAfterSend) {
                 @unlink($this->file);
             }

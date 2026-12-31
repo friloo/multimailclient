@@ -110,6 +110,16 @@ final class Health
             $add('Speicher', 'Freier Platz', $free < 200 * 1024 * 1024 ? 'warn' : 'ok', self::size((int) $free));
         }
 
+        // ---- Verschlüsselung gespeicherter Inhalte
+        if (!\App\Core\Vault::enabled()) {
+            $add('Speicher', 'Inhalte verschlüsselt', 'bad', 'nein', 'In config/config.php fehlt ein gültiger app_key.');
+        } elseif (VaultMigration::done()) {
+            $add('Speicher', 'Inhalte verschlüsselt', 'ok', 'ja', 'Mail-Zwischenspeicher, Anhänge, Entwürfe, Signaturen, Textbausteine, Kontakte, Termine, Serienmails und Protokoll-Details. Der Schlüssel steht in config/config.php – bewahren Sie eine Kopie davon sicher auf.');
+        } else {
+            $p = VaultMigration::pendingFields();
+            $add('Speicher', 'Inhalte verschlüsselt', 'info', 'läuft', 'Ältere Inhalte werden im Hintergrund verschlüsselt' . ($p ? " (noch {$p} Datenbankeinträge)" : '') . '. Das geschieht beim Abruf über den Webcron oder bei geöffneter Seite.');
+        }
+
         // ---- Fehlerprotokoll
         [$count, $recent] = self::recentErrors();
         $add('Protokoll', 'Fehler in den letzten 24 Stunden', $count === 0 ? 'ok' : ($count > 20 ? 'bad' : 'warn'), (string) $count,

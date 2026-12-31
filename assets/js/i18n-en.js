@@ -1,6 +1,13 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Inhalte verschlüsselt": "Content encrypted",
+"In config/config.php fehlt ein gültiger app_key.": "config/config.php has no valid app_key.",
+"Mail-Zwischenspeicher, Anhänge, Entwürfe, Signaturen, Textbausteine, Kontakte, Termine, Serienmails und Protokoll-Details. Der Schlüssel steht in config/config.php – bewahren Sie eine Kopie davon sicher auf.": "Cached emails, attachments, drafts, signatures, text snippets, contacts, events, mail merges and log details. The key is in config/config.php – keep a copy of it somewhere safe.",
+"Ältere Inhalte werden im Hintergrund verschlüsselt. Das geschieht beim Abruf über den Webcron oder bei geöffneter Seite.": "Older content is being encrypted in the background. This happens during web cron runs or while the page is open.",
+"Schlüssel für gespeicherte Inhalte": "Key for stored content",
+"Mail-Zwischenspeicher, Anhänge, Entwürfe, Signaturen, Textbausteine, Kontakte, Termine und Serienmails liegen verschlüsselt auf dem Server. Der Schlüssel dazu steht in der Datei config/config.php (app_key).": "Cached emails, attachments, drafts, signatures, text snippets, contacts, events and mail merges are stored encrypted on the server. The key is in the file config/config.php (app_key).",
+"Bewahren Sie eine Kopie dieser Datei sicher auf, getrennt vom Server – etwa im Passwort-Manager. Ohne sie lassen sich diese Inhalte nicht mehr lesen; die E-Mails selbst kommen dann neu vom Mailserver.": "Keep a copy of this file somewhere safe, away from the server – for example in your password manager. Without it this content can no longer be read; the emails themselves are then fetched again from the mail server.",
 "Angemeldete Geräte": "Signed-in devices",
 "Hier sind Sie gerade angemeldet. Kennen Sie ein Gerät nicht, melden Sie es ab und ändern Sie Ihr Passwort.": "You're currently signed in on these devices. If you don't recognise one, sign it out and change your password.",
 "Dieses Gerät": "This device",
@@ -1643,6 +1650,10 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"Ältere Inhalte werden im Hintergrund verschlüsselt (noch {#1} Datenbankeinträge). Das geschieht beim Abruf über den Webcron oder bei geöffneter Seite.",
+"Older content is being encrypted in the background ({1} database entries left). This happens during web cron runs or while the page is open."
+],
 [
 "vor {#1} Minuten aktiv",
 "active {1} minutes ago"

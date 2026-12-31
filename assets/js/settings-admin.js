@@ -107,5 +107,8 @@ export async function backupTab(el) {
     card('Sicherung einlesen',
       h('p', { class: 'muted' }, 'Zum Umzug auf einen neuen Server oder nach einer Neuinstallation. Vorhandene Konten, Regeln und Textbausteine bleiben unverändert; neue Konten werden ausgeschaltet angelegt, bis Sie das Passwort eintragen.'),
       fileInput, result,
-      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => fileInput.click() }, icon('upload', 16), 'Sicherungsdatei wählen …'))));
+      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => fileInput.click() }, icon('upload', 16), 'Sicherungsdatei wählen …'))),
+    card('Schlüssel für gespeicherte Inhalte',
+      h('p', { class: 'muted' }, 'Mail-Zwischenspeicher, Anhänge, Entwürfe, Signaturen, Textbausteine, Kontakte, Termine und Serienmails liegen verschlüsselt auf dem Server. Der Schlüssel dazu steht in der Datei config/config.php (app_key).'),
+      h('p', { class: 'muted' }, 'Bewahren Sie eine Kopie dieser Datei sicher auf, getrennt vom Server – etwa im Passwort-Manager. Ohne sie lassen sich diese Inhalte nicht mehr lesen; die E-Mails selbst kommen dann neu vom Mailserver.')));
 }

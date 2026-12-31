@@ -10,6 +10,7 @@ use App\Core\Database;
 use App\Core\I18n;
 use App\Core\Paths;
 use App\Core\Settings;
+use App\Core\Vault;
 use App\Support\Push;
 
 /**
@@ -75,7 +76,8 @@ final class SharedFiles
         if (!@copy($source, $dest)) {
             throw new \RuntimeException('Datei für den Download-Link kann nicht gespeichert werden – Schreibrechte für storage/ prüfen.');
         }
-        $size = (int) filesize($dest);
+        Vault::encryptFileInPlace($dest); // Quelle war noch unverschlüsselt (Altbestand)
+        $size = Vault::plainSize($dest);
         $expires = gmdate('Y-m-d H:i:s', time() + ($days ?? self::days()) * 86400);
         $id = $db->insert('shared_files', [
             'token' => $token,

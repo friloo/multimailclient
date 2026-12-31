@@ -5,6 +5,7 @@ namespace App\Mail;
 
 use App\Core\Paths;
 use App\Core\Settings;
+use App\Core\Vault;
 
 /** Zwischenspeicher für vollständige Nachrichten (storage/mail/…/<id>.eml). */
 final class MessageCache
@@ -22,15 +23,19 @@ final class MessageCache
             return null;
         }
         @touch($p);
-        $data = @file_get_contents($p);
-        return $data === false ? null : $data;
+        try {
+            return Vault::readFile($p);
+        } catch (\RuntimeException) {
+            @unlink($p); // unlesbar (z. B. anderer Schlüssel): neu vom Server holen
+            return null;
+        }
     }
 
     public static function put(int $messageId, string $raw): void
     {
         $p = self::path($messageId);
         Paths::ensureDir(dirname($p));
-        @file_put_contents($p, $raw, LOCK_EX);
+        Vault::writeFile($p, $raw, true);
         if (random_int(1, 40) === 1) {
             self::prune();
         }
