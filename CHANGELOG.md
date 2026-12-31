@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.16.1
+
+- **Behoben:** Im modernen Erscheinungsbild war die Schrift bei Farbschema „Wie System“ und dunkel eingestelltem Gerät (z. B. iPhone im Dunkelmodus) hell auf hellem Grund. Die Ansicht folgt jetzt auch dort dem dunklen Farbschema.
+
 ## 1.16.0
 
 - **Modernes Erscheinungsbild:** Nachrichtenliste, Lesebereich und Seiten liegen als abgerundete, schwebende Karten auf einem leicht getönten Hintergrund. Die Liste hat luftige Zeilen ohne harte Trennlinien, die KI-Funktionen erscheinen als Pillen-Knöpfe. Dazu kommen ein kräftigerer Betreff, eine begrenzte Zeilenlänge beim Lesen, Indigo als Akzentfarbe und ein eigens abgestimmter Dunkelmodus.
