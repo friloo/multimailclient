@@ -43,7 +43,13 @@ final class Autoconfig
         $email = trim($email);
         $at = strrpos($email, '@');
         $domain = $at === false ? '' : strtolower(substr($email, $at + 1));
-        $domain = function_exists('idn_to_ascii') ? ((string) @idn_to_ascii($domain) ?: $domain) : $domain;
+        if ($domain !== '' && function_exists('idn_to_ascii')) {
+            try {
+                $domain = (string) @idn_to_ascii($domain) ?: $domain;
+            } catch (\ValueError) {
+                $domain = ''; // PHP 8.4 wirft bei leeren oder zu langen Namen
+            }
+        }
         if ($at === false || !preg_match('/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/', $domain)) {
             throw new \InvalidArgumentException('Bitte eine gültige E-Mail-Adresse eingeben.');
         }
