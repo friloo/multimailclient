@@ -22,7 +22,7 @@ test('Termin über die Buchungsseite anfragen und bestätigen', async ({ page, b
   await pub.goto(url);
   await expect(pub.locator('h1')).toHaveText(title);
   const first = pub.locator('.book-times a').first();
-  const time = await first.textContent();
+  const start = await first.getAttribute('data-start');
   await first.click();
   await pub.fill('input[name=name]', who);
   await pub.fill('input[name=email]', 'max@kunde.example');
@@ -31,10 +31,10 @@ test('Termin über die Buchungsseite anfragen und bestätigen', async ({ page, b
   await pub.click('button[type=submit]');
   await expect(pub.locator('.book-done h2')).toHaveText('Anfrage gesendet');
 
-  // Dieselbe Zeit ist danach nicht mehr frei
+  // Dieselbe Zeit ist danach nicht mehr frei (genau dieser Zeitpunkt – der erste Tag kann inzwischen ein anderer sein)
   await pub.goto(url);
-  const firstDay = await pub.locator('.book-day').first().locator('.book-times a').allTextContents();
-  expect(firstDay).not.toContain(time);
+  await expect(pub.locator('.book-times a').first()).toBeVisible();
+  await expect(pub.locator(`.book-times a[data-start="${start}"]`)).toHaveCount(0);
   await ctx.close();
 
   // Bestätigen in den Einstellungen

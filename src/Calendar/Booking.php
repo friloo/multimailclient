@@ -138,6 +138,25 @@ final class Booking
     // ------------------------------------------------------------------ Freie Zeiten
 
     /** @return list<array{start: string, end: string}> UTC */
+    /**
+     * Angefragte Zeit unter den freien Zeiten suchen. Fünf Minuten Nachsicht beim Mindestvorlauf:
+     * Wer eine angezeigte Zeit wählt und das Formular ausfüllt, soll nicht knapp an der Grenze scheitern.
+     */
+    private static function matchSlot(array $page, string $start, ?int $now = null): ?array
+    {
+        $now ??= time();
+        $ts = strtotime($start);
+        if ($ts === false || $ts <= $now) {
+            return null;
+        }
+        foreach (self::slots($page, $now - 300) as $s) {
+            if (strtotime($s['start']) === $ts) {
+                return $s;
+            }
+        }
+        return null;
+    }
+
     public static function slots(array $page, ?int $now = null): array
     {
         $slots = Calendar::freeSlots((int) $page['duration_min'], (int) $page['days_ahead'], 500, (int) $page['day_start'], (int) $page['day_end'],
@@ -191,14 +210,7 @@ final class Booking
         // Zwei gleichzeitige Buchungen desselben Zeitraums verhindern
         $db->value("SELECT GET_LOCK(CONCAT(DATABASE(), '.mmc_booking'), 10)");
         try {
-            $ts = strtotime($start);
-            $slot = null;
-            foreach (self::slots($page) as $s) {
-                if ($ts !== false && strtotime($s['start']) === $ts) {
-                    $slot = $s;
-                    break;
-                }
-            }
+            $slot = self::matchSlot($page, $start);
             if ($slot === null) {
                 throw new \InvalidArgumentException('Dieser Termin ist leider nicht mehr frei. Bitte einen anderen wählen.');
             }
@@ -303,14 +315,7 @@ final class Booking
         $db = Database::get();
         $db->value("SELECT GET_LOCK(CONCAT(DATABASE(), '.mmc_booking'), 10)");
         try {
-            $ts = strtotime($start);
-            $slot = null;
-            foreach (self::slots($page) as $s) {
-                if ($ts !== false && strtotime($s['start']) === $ts) {
-                    $slot = $s;
-                    break;
-                }
-            }
+            $slot = self::matchSlot($page, $start);
             if ($slot === null) {
                 throw new \InvalidArgumentException('Dieser Termin ist leider nicht mehr frei. Bitte einen anderen wählen.');
             }
