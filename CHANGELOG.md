@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.17.1
+
+- **Neues App-Symbol passend zum Schriftzug:** ein weißes „m“ mit türkisem Punkt auf dem Indigo-Verlauf – als Browser-Symbol, auf dem Home-Bildschirm und in Push-Benachrichtigungen. Die Farbe der Browserleiste ist jetzt ebenfalls Indigo.
+  - Auf dem iPhone übernimmt ein bereits angelegtes Home-Bildschirm-Symbol das neue Bild erst, wenn man es entfernt und neu hinzufügt.
+
 ## 1.17.0
 
 - **Neuer Schriftzug:** „multimail“ in Kleinbuchstaben mit farbigen i-Punkten (Indigo und Türkis) – oben in der Seitenleiste, auf der Anmeldeseite, auf den einfachen Seiten und im README. Die Buchstaben sind als feste Formen eingebettet: Der Schriftzug sieht überall gleich aus, lädt keine Schrift nach und folgt dem hellen und dunklen Farbschema.

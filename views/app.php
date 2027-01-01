@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex, nofollow">
-    <meta name="theme-color" content="#2563eb">
+    <meta name="theme-color" content="#4f46e5">
     <meta name="mmc-base" content="<?= e($base) ?>">
     <meta name="mmc-csrf" content="<?= e($csrf) ?>">
     <meta name="mmc-version" content="<?= e($version) ?>">
