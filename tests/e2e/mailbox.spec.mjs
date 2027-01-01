@@ -1,5 +1,5 @@
 // Postfach lesen: Posteingang, eigene Ordner (1.6.2: waren leer), Konto-Klick (1.6.3).
-import { test, expect, openSidebar, api } from './helpers.mjs';
+import { test, expect, openSidebar, api, isMobile } from './helpers.mjs';
 
 test('Posteingang zeigt die Testmails', async ({ page }) => {
   await page.goto('/');
@@ -159,4 +159,20 @@ test('Befehlspalette (Strg+K): Einstellungen anspringen und Mails finden', async
   await hit.click();
   await expect(page).toHaveURL(/#\/q\/Gartenbau\/\d+/);
   await expect(page.locator('.reader-scroll')).toContainText('anbei das Angebot');
+});
+
+test('Mail auf einen Ordner ziehen verschiebt sie – mit Rückgängig', async ({ page }, testInfo) => {
+  test.skip(isMobile(testInfo), 'Ziehen gibt es nur am Computer');
+  await page.goto('/');
+  await page.locator('.sidebar a.acc-name').first().click();
+  const items = page.locator('.msg-item');
+  const mail = items.filter({ hasText: 'Grillen am Samstag?' });
+  await expect(mail).toBeVisible();
+  const target = page.locator('.sidebar .acc-folders a.nav-item', { hasText: 'E2E-Projekte' });
+  await mail.dragTo(target);
+  const note = page.locator('.toast', { hasText: 'Verschoben (1).' });
+  await expect(note).toBeVisible();
+  await expect(mail).toHaveCount(0);
+  await note.getByRole('button', { name: 'Rückgängig' }).click();
+  await expect(mail).toBeVisible();
 });

@@ -1578,3 +1578,9 @@ body.login-page { margin: 0; min-height: 100vh; min-height: 100dvh; background: 
 .mailing-sample-body { margin-top: 6px; }
 .mailing-sample-body p { margin: 0 0 .6em; }
 .mailing-rcpts td { padding: 6px 8px; }
+
+/* Nachrichten auf Ordner ziehen */
+.drag-ghost { position: fixed; top: -100px; left: -100px; display: flex; align-items: center; gap: 8px; max-width: 320px; padding: 8px 12px; border-radius: 10px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 18px rgba(0, 0, 0, .2); }
+.msg-item.dragging { opacity: .45; }
+body.dragging-mail .acc-folders .nav-item { transition: background-color .1s; }
+.nav-item.drop-target { background: var(--primary-soft); color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }

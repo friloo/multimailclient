@@ -258,6 +258,11 @@ function itemEl(m) {
       m.has_attachments ? h('span', { class: 'clip', title: 'Anhang' }, icon('paperclip', 14)) : null,
       star),
     h('div', { class: 'row3' }, m.snippet || ' ')));
+  if (!isNarrow()) {
+    el.draggable = true;
+    el.addEventListener('dragstart', (e) => startMessageDrag(e, m));
+    el.addEventListener('dragend', endMessageDrag);
+  }
   el.addEventListener('click', (e) => {
     if (e.shiftKey || e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -268,6 +273,43 @@ function itemEl(m) {
     }
   });
   return el;
+}
+
+// ---------------------------------------------------------------- Ziehen auf Ordner
+let dragged = null;
+
+/** Gezogene Nachrichten: { ids, accountId, folders } oder null. */
+export function draggedMessages() {
+  return dragged;
+}
+
+function startMessageDrag(e, m) {
+  const ids = list.selected.has(m.id) ? [...list.selected] : [m.id];
+  const items = ids.map((id) => list.items.find((x) => x.id === id)).filter(Boolean);
+  const accs = new Set(items.map((x) => x.account_id));
+  dragged = { ids, accountId: accs.size === 1 ? items[0].account_id : null, folders: new Set(items.map((x) => x.folder_id)) };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', items.map((x) => x.subject || '(kein Betreff)').join('\n'));
+  const ghost = h('div', { class: 'drag-ghost' }, icon('mail', 16), ids.length > 1 ? `${ids.length} Nachrichten` : (m.subject || '(kein Betreff)'));
+  document.body.append(ghost);
+  e.dataTransfer.setDragImage(ghost, 14, 14);
+  setTimeout(() => ghost.remove(), 0);
+  ids.forEach((id) => ui.msgList?.querySelector(`.msg-item[data-id="${id}"]`)?.classList.add('dragging'));
+  document.body.classList.add('dragging-mail');
+}
+
+function endMessageDrag() {
+  dragged = null;
+  document.body.classList.remove('dragging-mail');
+  document.querySelectorAll('.msg-item.dragging, .nav-item.drop-target').forEach((n) => n.classList.remove('dragging', 'drop-target'));
+}
+
+/** Auf einen Ordner fallen lassen: verschieben (mit Rückgängig wie bei anderen Massenaktionen). */
+export function dropMessages(folderId) {
+  const d = dragged;
+  endMessageDrag();
+  if (!d) return;
+  doAction(d.ids, 'move', { folder_id: folderId });
 }
 
 function updateBulkbar() {

@@ -1,7 +1,7 @@
 // MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
 import { LOGO } from './logo.js';
 import { h, icon, api, post, mount, toast, actionToast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog, LOCALE, t } from './lib.js';
-import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing } from './mail.js';
+import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing, draggedMessages, dropMessages } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
 import { renderSettings } from './settings.js';
 import { renderCalendar, load as reloadCalendar } from './calendar.js';
@@ -311,11 +311,17 @@ export function renderSidebar() {
       inbox && inbox.unread ? h('span', { class: 'badge' }, String(inbox.unread)) : null,
       h('button', { class: 'icon-btn small acc-menu', title: 'Kontomenü', onclick: (e) => accountMenu(e.currentTarget, a) }, icon('more', 16)));
     const list = h('div', { class: 'acc-folders', hidden: collapsed },
-      a.folders.filter((f) => f.selectable || f.role).map((f) => navItem(f.label, ROLE_ICON[f.role] || 'folder', '#/f/' + f.id,
+      a.folders.filter((f) => f.selectable || f.role).map((f) => folderDrop(navItem(f.label, ROLE_ICON[f.role] || 'folder', '#/f/' + f.id,
         f.role === 'sent' || f.role === 'drafts' || f.role === 'trash' ? 0 : f.unread,
-        { indent: f.depth, muted: f.role === 'junk' })));
+        { indent: f.depth, muted: f.role === 'junk' }), a, f)));
     const node = h('div', { class: 'acc' + (sameDomainAsPrev ? ' same-domain' : ''), 'data-id': a.id }, head, list);
     accountDrag(node, head, a);
+    // Nachrichten über ein eingeklapptes Konto ziehen: kurz warten, dann aufklappen
+    let openTimer = null;
+    head.addEventListener('dragenter', () => {
+      if (collapsed && draggedMessages()?.accountId === a.id && !openTimer) openTimer = setTimeout(() => { toggleCollapsed(a.id); }, 600);
+    });
+    head.addEventListener('dragleave', (e) => { if (!head.contains(e.relatedTarget)) { clearTimeout(openTimer); openTimer = null; } });
     return node;
   };
 
@@ -354,6 +360,27 @@ function saveCollapsed() {
       .then((r) => { state.settings = r.settings; localStorage.setItem('mmc.collapsed.synced', '1'); })
       .catch(() => {});
   }, 600);
+}
+
+// Nachrichten aus der Liste auf einen Ordner ziehen (nur Ordner desselben Kontos)
+function folderDrop(el, a, f) {
+  const accepts = () => {
+    const d = draggedMessages();
+    return d && f.selectable && d.accountId === a.id && !(d.folders.size === 1 && d.folders.has(f.id));
+  };
+  el.addEventListener('dragover', (e) => {
+    if (!accepts()) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    el.classList.add('drop-target');
+  });
+  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove('drop-target'); });
+  el.addEventListener('drop', (e) => {
+    if (!accepts()) return;
+    e.preventDefault();
+    dropMessages(f.id);
+  });
+  return el;
 }
 
 // Reihenfolge der Konten: Kopfzeile ziehen und vor/hinter einem anderen Konto ablegen
