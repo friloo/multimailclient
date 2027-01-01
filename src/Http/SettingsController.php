@@ -71,6 +71,18 @@ final class SettingsController
         return Response::json(['ok' => true] + AppController::countsData());
     }
 
+    /** Serverdaten zu einer Adresse ermitteln (übermittelt nur die Domain). */
+    public function discoverAccount(Request $req): Response
+    {
+        Session::release();
+        @set_time_limit(45);
+        try {
+            return Response::json((new \App\Mail\Autoconfig())->discover((string) $req->input('email', '')));
+        } catch (\InvalidArgumentException $e) {
+            return Response::error($e->getMessage(), 422);
+        }
+    }
+
     /** Verbindungstest. Bei bestehendem Konto ohne neues Passwort wird das gespeicherte genutzt. */
     public function testAccount(Request $req): Response
     {

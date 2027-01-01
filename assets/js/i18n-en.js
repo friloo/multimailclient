@@ -1,6 +1,16 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Bitte zuerst die E-Mail-Adresse eingeben.": "Please enter the email address first.",
+"Serverdaten werden gesucht …": "Looking up server settings …",
+"Keine Serverdaten gefunden. Bitte die Angaben Ihres Anbieters eintragen.": "No server settings found. Please enter the details from your provider.",
+"Fragt den Anbieter der Domain und das Thunderbird-Verzeichnis. Übermittelt wird nur die Domain.": "Asks the domain's provider and the Thunderbird directory. Only the domain is sent.",
+"Automatisch ermitteln": "Detect automatically",
+"Bekannte Anbieter füllen die Serverdaten sofort aus. Bei eigener Domain sucht das Programm die Daten nach Eingabe der Adresse selbst – klappt das nicht, die Angaben des Hosters verwenden.": "Known providers fill in the server settings right away. For your own domain, the settings are looked up once you enter the address – if that fails, use the details from your host.",
+"Autoconfig des Anbieters": "Provider autoconfig",
+"Thunderbird-Verzeichnis": "Thunderbird directory",
+"DNS-Einträge (SRV)": "DNS records (SRV)",
+"Verbindungsprobe": "Connection probe",
 "Schnellantwort": "Quick reply",
 "Senden (Strg+Enter)": "Send (Ctrl+Enter)",
 "Mit Formatierung, Anhängen und Zitat weiterschreiben": "Continue with formatting, attachments and quote",
@@ -1685,6 +1695,14 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"Serverdaten gefunden ({1}): {2} und {3}.",
+"Server settings found ({1}): {2} and {3}."
+],
+[
+"Serverdaten gefunden ({1}): {2}.",
+"Server settings found ({1}): {2}."
+],
 [
 "Antwort an {1} …",
 "Reply to {1} …"

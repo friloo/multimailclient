@@ -208,16 +208,45 @@ async function accountForm(el, a) {
     if (!p) return;
     [f.imap_host.value, f.imap_port.value, f.imap_security.value, f.smtp_host.value, f.smtp_port.value, f.smtp_security.value] = p;
   };
-  preset.addEventListener('change', () => applyPreset(preset.value));
+  preset.addEventListener('change', () => { applyPreset(preset.value); mount(found); });
+  // Automatisch ermitteln: Autoconfig des Anbieters, Thunderbird-Verzeichnis, DNS, Verbindungsprobe
+  const found = h('div', { class: 'discover-result small' });
+  let autoFilled = false;
+  let discoverRun = 0;
+  const discover = async (manual = false) => {
+    const email = f.email.value.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { if (manual) { toast('Bitte zuerst die E-Mail-Adresse eingeben.', 'error'); f.email.focus(); } return; }
+    const run = ++discoverRun;
+    mount(found, h('span', { class: 'spinner tiny' }), ' ', h('span', null, 'Serverdaten werden gesucht …'));
+    try {
+      const r = await post('/api/accounts/discover', { email });
+      if (run !== discoverRun) return;
+      if (!r.found) {
+        mount(found, h('span', { class: 'muted' }, icon('alert', 14), ' ', 'Keine Serverdaten gefunden. Bitte die Angaben Ihres Anbieters eintragen.'));
+        return;
+      }
+      if (!manual && f.imap_host.value && !autoFilled) return; // inzwischen von Hand ausgefüllt
+      preset.value = '';
+      [f.imap_host.value, f.imap_port.value, f.imap_security.value] = [r.imap.host, r.imap.port, r.imap.security];
+      [f.smtp_host.value, f.smtp_port.value, f.smtp_security.value] = [r.smtp.host, r.smtp.port, r.smtp.security];
+      if (r.username && !f.imap_user.value) f.imap_user.value = r.username;
+      autoFilled = true;
+      mount(found, h('span', { class: 'ok-text' }, icon('check', 14), ' ', h('span', null, r.imap.host === r.smtp.host ? `Serverdaten gefunden (${r.source}): ${r.imap.host}.` : `Serverdaten gefunden (${r.source}): ${r.imap.host} und ${r.smtp.host}.`)));
+    } catch (e) {
+      if (run === discoverRun) mount(found, h('span', { class: 'error-text' }, e.message));
+    }
+  };
+  const discoverBtn = h('button', { type: 'button', class: 'btn btn-small', title: 'Fragt den Anbieter der Domain und das Thunderbird-Verzeichnis. Übermittelt wird nur die Domain.', onclick: () => discover(true) }, icon('search', 15), 'Automatisch ermitteln');
   f.email.addEventListener('change', () => {
     const domain = f.email.value.split('@')[1]?.toLowerCase();
     if (!domain) return;
     f.name.placeholder = f.email.value;
-    if (f.imap_host.value) return;
+    if (!isNew || (f.imap_host.value && !autoFilled)) return;
     const hit = Object.entries(PRESETS).find(([, p]) => (p[2] || []).includes(domain));
-    if (hit) { preset.value = hit[0]; applyPreset(hit[0]); }
-    else { f.imap_host.value = 'imap.' + domain; f.smtp_host.value = 'smtp.' + domain; }
+    if (hit) { preset.value = hit[0]; applyPreset(hit[0]); autoFilled = true; mount(found); }
+    else discover();
   });
+  for (const k of ['imap_host', 'imap_port', 'smtp_host', 'smtp_port']) f[k].addEventListener('input', () => { autoFilled = false; });
 
   const aliases = h('textarea', { rows: 3, spellcheck: 'false', placeholder: 'Rechnungen <rechnung@beispiel.de>\ninfo@beispiel.de' },
     (v.aliases || []).map((x) => (x.name ? `${x.name} <${x.email}>` : x.email)).join('\n'));
@@ -275,7 +304,11 @@ async function accountForm(el, a) {
         field('Bezeichnung', f.name),
         field('Absendername', f.display_name, 'So erscheinen Sie bei den Empfängern.'),
         field('Farbe', f.color)),
-      isNew ? field('Anbieter', preset, 'Füllt die Serverdaten aus. Bei eigener Domain die Angaben des Hosters verwenden.') : null,
+      isNew ? h('div', { class: 'field' },
+        h('span', { class: 'field-label' }, 'Anbieter'),
+        h('div', { class: 'row-inline' }, preset, discoverBtn),
+        found,
+        h('small', { class: 'hint' }, 'Bekannte Anbieter füllen die Serverdaten sofort aus. Bei eigener Domain sucht das Programm die Daten nach Eingabe der Adresse selbst – klappt das nicht, die Angaben des Hosters verwenden.')) : null,
       h('h3', null, 'Posteingang (IMAP)'),
       h('div', { class: 'grid3' }, field('Server', f.imap_host), field('Port', f.imap_port), field('Verschlüsselung', f.imap_security)),
       h('div', { class: 'grid2' }, field('Benutzer', f.imap_user), field('Passwort', f.imap_pass)),

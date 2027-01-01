@@ -1594,3 +1594,8 @@ body.dragging-mail .acc-folders .nav-item { transition: background-color .1s; }
 .quick-foot { display: none; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 12px 10px 38px; }
 .quick-reply.open .quick-foot { display: flex; }
 .quick-spacer { flex: 1; }
+
+/* Konto automatisch einrichten */
+.row-inline > select { flex: 1 1 auto; min-width: 0; }
+.row-inline > .btn { flex: none; }
+.discover-result:not(:empty) { margin-top: 6px; display: flex; align-items: center; gap: 4px; }

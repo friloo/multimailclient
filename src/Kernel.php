@@ -267,6 +267,7 @@ final class Kernel
         $r->get('/api/accounts', [$settings, 'accounts']);
         $r->post('/api/accounts', [$settings, 'createAccount']);
         $r->post('/api/accounts/test', [$settings, 'testAccount']);
+        $r->post('/api/accounts/discover', [$settings, 'discoverAccount']);
         $r->post('/api/accounts/{id:\d+}', [$settings, 'updateAccount']);
         $r->post('/api/accounts/{id:\d+}/delete', [$settings, 'deleteAccount']);
         $r->post('/api/accounts/order', [$settings, 'orderAccounts']);
