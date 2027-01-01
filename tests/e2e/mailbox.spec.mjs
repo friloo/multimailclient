@@ -176,3 +176,31 @@ test('Mail auf einen Ordner ziehen verschiebt sie – mit Rückgängig', async (
   await note.getByRole('button', { name: 'Rückgängig' }).click();
   await expect(mail).toBeVisible();
 });
+
+test('Schnellantwort unter der Mail: Text und Zitat gehen raus', async ({ page }, testInfo) => {
+  test.skip(isMobile(testInfo), 'einmal auf dem Desktop genügt');
+  const token = `Schnellantwort-${Date.now()}`;
+  await page.goto('/');
+  await page.locator('.sidebar').getByText('E2E-Projekte', { exact: true }).click();
+  await page.locator('.msg-item', { hasText: 'Projektplan Q1' }).click();
+  const box = page.locator('.quick-reply');
+  await box.locator('textarea').fill(`Danke, passt.\n\n${token}`);
+  await expect(box).toHaveClass(/open/);
+  await box.locator('textarea').press('Control+Enter');
+  await expect(page.locator('.toast-action', { hasText: 'Wird gesendet' })).toBeVisible();
+  await expect(page.locator('.toast-action', { hasText: 'Wird gesendet' })).toHaveCount(0, { timeout: 30_000 });
+  await expect(box.locator('textarea')).toHaveValue('');
+
+  let html = '';
+  await expect.poll(async () => {
+    await api(page, 'POST', '/api/sync', { force: true }).catch(() => null);
+    const list = await api(page, 'GET', '/api/messages?view=sent');
+    for (const m of (list.items || []).filter((x) => x.subject === 'AW: Projektplan Q1')) {
+      html = await page.evaluate(async (id) => (await fetch(`/message/${id}/html`)).text(), m.id);
+      if (html.includes(token)) return true;
+    }
+    return false;
+  }, { timeout: 30_000, intervals: [1000, 2000, 3000] }).toBe(true);
+  expect(html).toContain('Danke, passt.');
+  expect(html).toContain('<blockquote'); // Zitat der ursprünglichen Mail
+});

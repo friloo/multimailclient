@@ -1,6 +1,10 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Schnellantwort": "Quick reply",
+"Senden (Strg+Enter)": "Send (Ctrl+Enter)",
+"Mit Formatierung, Anhängen und Zitat weiterschreiben": "Continue with formatting, attachments and quote",
+"Im Editor öffnen": "Open in editor",
 "Noch keine Schlüsselsicherung heruntergeladen.": "No key backup downloaded yet.",
 "Schlüssel gesichert": "Key backed up",
 "Laden Sie unter Einstellungen → Sicherung eine Schlüsselsicherung herunter. Ohne sie sind die gespeicherten Inhalte nach einem Serverumzug oder einer Neuinstallation verloren.": "Download a key backup under Settings → Backup. Without it, stored content is lost after moving servers or reinstalling.",
@@ -1681,6 +1685,10 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"Antwort an {1} …",
+"Reply to {1} …"
+],
 [
 "Zuletzt gesichert am {1}",
 "Last backed up on {1}"

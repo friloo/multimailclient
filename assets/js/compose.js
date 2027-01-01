@@ -106,6 +106,37 @@ function undoSendToast(draftId, seconds) {
   }, 1000);
 }
 
+/** Klartext aus der Schnellantwort als HTML-Absätze. */
+export function textToHtml(text) {
+  const esc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return text.trim().split(/\n{2,}/).map((p) => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('');
+}
+
+/**
+ * Schnellantwort aus dem Lesebereich: Antwort-Entwurf anlegen (mit Signatur und Zitat wie im Editor)
+ * und senden – mit „Senden rückgängig“, wenn eingestellt. Gibt true zurück, wenn der Versand läuft.
+ */
+export async function quickReply({ mode, refId, text }) {
+  const r = await post('/api/drafts', { mode, ref_message_id: refId, body_html: textToHtml(text) });
+  const d = r.draft;
+  if (!(d.to || []).length && !(d.cc || []).length) {
+    openCompose({ draftId: d.id });
+    return false;
+  }
+  if (!navigator.onLine) { openCompose({ draftId: d.id }); return false; }
+  const undoSec = Number(state.settings.undo_send_seconds || 0);
+  if (undoSec > 0) {
+    applyCounts(await post(`/api/drafts/${d.id}/schedule`, { draft: {}, delay: undoSec }));
+    undoSendToast(d.id, undoSec);
+    return true;
+  }
+  const s = await post(`/api/drafts/${d.id}/send`, { draft: {} });
+  applyCounts(s);
+  toast(s.warning || 'Nachricht gesendet.', s.warning ? 'info' : 'success', s.warning ? 8000 : 3000);
+  window.dispatchEvent(new CustomEvent('mmc-send-done', { detail: { ok: !s.warning } }));
+  return true;
+}
+
 // Schnellauswahl fürs Umformulieren (Schlüssel wie in App\Ai\Rewriter::PRESETS)
 const AI_PRESETS = [
   ['improve', 'Verbessern', 'sparkles'],

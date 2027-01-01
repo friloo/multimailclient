@@ -5,7 +5,7 @@ import {
   formatWhen, timePresets, pickDateTime, pullToRefresh, announce, t, LANG,
 } from './lib.js';
 import { state, ui, applyCounts, viewHref, viewTitle, toggleDrawer, syncNow, accountById, folderById, isDark, toggleDensity, drawDensityBtn } from './app.js';
-import { openCompose } from './compose.js';
+import { openCompose, quickReply, textToHtml } from './compose.js';
 import { openRuleEditor } from './settings-rules.js';
 import { canPreview, openLightbox } from './lightbox.js';
 import { showEvent, rsvpButtons, whenText, editEvent } from './calendar.js';
@@ -717,10 +717,65 @@ function renderReader() {
       d.calendar?.events?.length ? inviteCards(d) : null,
       body,
       atts,
+      d.folder_role === 'drafts' ? null : quickReplyBox(d),
       h('div', { class: 'reader-actions' },
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply', refId: d.id }) }, icon('reply', 16), 'Antworten'),
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'reply_all', refId: d.id }) }, icon('replyAll', 16), 'Allen antworten'),
         h('button', { class: 'btn', onclick: () => openCompose({ mode: 'forward', refId: d.id }) }, icon('forward', 16), 'Weiterleiten'))));
+}
+
+// ---------------------------------------------------------------- Schnellantwort
+const quickTexts = new Map(); // Nachricht → angefangener Text (bleibt beim Blättern erhalten)
+
+function quickReplyBox(d) {
+  const many = d.to.length + d.cc.length > 1;
+  let mode = quickTexts.get(d.id)?.mode || 'reply';
+  const recipient = (d.reply_to?.[0]?.name || d.reply_to?.[0]?.email) || d.from.name || d.from.email;
+  const area = h('textarea', { class: 'quick-text', rows: 1, placeholder: `Antwort an ${recipient} …`, 'aria-label': 'Schnellantwort' });
+  area.value = quickTexts.get(d.id)?.text || '';
+  const sendBtn = h('button', { class: 'btn btn-primary btn-small', title: 'Senden (Strg+Enter)', onclick: () => send() }, icon('send', 15), 'Senden');
+  const modeBtns = many ? h('div', { class: 'seg', role: 'group', 'aria-label': 'Empfänger' },
+    ['reply', 'reply_all'].map((m) => h('button', { type: 'button', class: 'seg-btn' + (mode === m ? ' active' : ''), 'aria-pressed': String(mode === m), onclick: (e) => {
+      mode = m;
+      e.currentTarget.parentNode.querySelectorAll('.seg-btn').forEach((b) => { const on = b === e.currentTarget; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+      remember();
+    } }, m === 'reply' ? 'Antworten' : 'Allen antworten'))) : null;
+  const box = h('div', { class: 'quick-reply' + (area.value ? ' open' : '') },
+    h('div', { class: 'quick-row' }, icon('reply', 16), area),
+    h('div', { class: 'quick-foot' },
+      modeBtns,
+      h('span', { class: 'quick-spacer' }),
+      h('button', { class: 'btn btn-small', title: 'Mit Formatierung, Anhängen und Zitat weiterschreiben', onclick: () => {
+        const text = area.value;
+        quickTexts.delete(d.id);
+        openCompose({ mode, refId: d.id, bodyHtml: text.trim() ? textToHtml(text) : undefined });
+      } }, icon('maximize', 15), 'Im Editor öffnen'),
+      sendBtn));
+  const grow = () => { area.style.height = 'auto'; area.style.height = Math.min(area.scrollHeight, 320) + 'px'; };
+  const remember = () => { if (area.value.trim()) quickTexts.set(d.id, { text: area.value, mode }); else quickTexts.delete(d.id); };
+  area.addEventListener('focus', () => box.classList.add('open'));
+  area.addEventListener('blur', () => { if (!area.value.trim()) setTimeout(() => { if (!box.contains(document.activeElement)) box.classList.remove('open'); }, 150); });
+  area.addEventListener('input', () => { grow(); remember(); });
+  area.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
+    if (e.key === 'Escape') { e.stopPropagation(); area.blur(); }
+  });
+  if (area.value) requestAnimationFrame(grow);
+  async function send() {
+    const text = area.value;
+    if (!text.trim()) { area.focus(); return; }
+    sendBtn.disabled = true;
+    try {
+      if (await quickReply({ mode, refId: d.id, text })) {
+        quickTexts.delete(d.id);
+        area.value = '';
+        grow();
+        box.classList.remove('open');
+        if (current?.id === d.id) { current.answered = true; }
+      } else quickTexts.delete(d.id);
+    } catch (e) { errorToast(e); } finally { sendBtn.disabled = false; }
+  }
+  return box;
 }
 
 /** Einladung, Absage oder Antwort aus der Mail – mit Zusagen/Absagen direkt im Lesebereich. */
