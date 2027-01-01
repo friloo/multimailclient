@@ -179,7 +179,8 @@ flowchart LR
 ### 🔐 Sicherheit & Datenschutz
 - Anmeldung mit **Passkey** oder Passwort mit **Zwei-Faktor-Code** (TOTP)
 - Vier Schutzschichten für HTML-Mails, externe Bilder blockiert
-- Zugangsdaten **verschlüsselt** gespeichert – ebenso Mail-Zwischenspeicher, Anhänge, Entwürfe, Kontakte und Termine
+- Zugangsdaten **verschlüsselt** gespeichert – ebenso Betreff, Namen und Vorschau jeder Mail, Mail-Zwischenspeicher,
+  Anhänge, Entwürfe, Kontakte und Termine; die Suche arbeitet mit einem **verschlüsselten Index**
 - 🔑 **Schlüsselsicherung** mit eigenem Passwort – nach einem Umzug einfach wieder einspielen
 - Telefone nur mit widerrufbaren **Gerätepasswörtern**
 - **Angemeldete Geräte** im Blick – einzeln oder alle anderen abmelden
@@ -1135,8 +1136,12 @@ Dazu:
   Download-Links liegen nur verschlüsselt auf dem Server; in der Datenbank ebenso Entwurfstexte, Signaturen,
   Textbausteine, Kontakte (vCards), Termine, Serienmails, Texte der automatischen Antwort und Protokoll-Details
   (XChaCha20-Poly1305 bzw. AES-256-GCM). Ein Abzug der Datenbank oder des Webspace-Ordners – etwa aus den Sicherungen des
-  Hosters – zeigt diese Inhalte nicht. Lesbar bleibt, wonach gesucht und sortiert wird: Betreff, Absender und Empfänger,
-  der Suchindex, Namen und Adressen von Kontakten, Titel und Zeiten von Terminen. Der Schlüssel steht in
+  Hosters – zeigt diese Inhalte nicht. Seit 1.19 gilt das auch für **Betreff, Absendername, Empfänger und Vorschau**
+  jeder Mail, Namen in Kontakten und im Adressbuch sowie Titel, Ort und Beschreibung von Terminen. Der **Suchindex**
+  enthält dann keine Wörter mehr, sondern nur noch Kennungen (HMAC mit eigenem Teilschlüssel): Gesucht wird weiter
+  nach Wortanfängen in Betreff, Namen, Adressen und Anhangnamen und nach ganzen Wörtern im Text.
+  Lesbar bleiben die **Absenderadresse** (Regeln, Spamfilter, Newsletter und Aufräumen sortieren danach), Datum, Größe,
+  Ordner und Markierungen sowie die Zeiten von Terminen. Der Schlüssel steht in
   `config/config.php` – sichern Sie ihn unter *Einstellungen → Sicherung → Schlüssel sichern …* mit eigenem Passwort
   ([mehr](#-daten--umzug)). Wer den ganzen Webspace samt dieser Datei
   lesen kann, kann auch entschlüsseln; die Mails beim Mailanbieter betrifft das nicht. Bestehende Inhalte werden nach dem

@@ -12,11 +12,13 @@ final class SearchTest extends TestCase
     protected function setUp(): void
     {
         SearchIndex::setAvailable(false);
+        \App\Core\Vault::setKey(''); // Klartext-Suche (ohne Schlüssel)
     }
 
     protected function tearDown(): void
     {
         SearchIndex::setAvailable(null);
+        \App\Core\Vault::setKey(null);
     }
 
     public function testBooleanQueryUsesPrefixesAndDropsOperators(): void

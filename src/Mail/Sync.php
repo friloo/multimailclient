@@ -270,6 +270,11 @@ final class Sync
                 } catch (\Throwable $e) {
                     Log::warning('Anhänge-Übersicht: ' . $e->getMessage());
                 }
+                try {
+                    SearchIndex::storeHeaders(['id' => $newId] + $row);
+                } catch (\Throwable $e) {
+                    Log::warning('Suchindex: ' . $e->getMessage());
+                }
             }
             // Filterregeln nur für wirklich neu eingegangene Post – nicht beim ersten Abgleich eines Kontos
             if ($newId > 0 && ($folder['role'] ?? null) === 'inbox' && (int) ($folder['last_uid'] ?? 0) > 0 && (int) $uid > (int) $folder['last_uid']) {
@@ -384,6 +389,25 @@ final class Sync
         ];
     }
 
+    /**
+     * Stellt die Vorschau eine Frage – vor dem zitierten Teil („… schrieb:“ / „… wrote:“)?
+     * Für „Wartet auf andere“; gespeichert als eigenes Merkmal, weil die Vorschau verschlüsselt sein kann.
+     */
+    public static function asksQuestion(string $snippet): bool
+    {
+        $q = mb_strpos($snippet, '?');
+        if ($q === false) {
+            return false;
+        }
+        foreach ([' schrieb', ' wrote'] as $marker) {
+            $m = mb_strpos($snippet, $marker);
+            if ($m !== false && $m < $q) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** Adressliste als JSON – begrenzt (Massenmails) und UTF-8-sicher. */
     /** IMAP-Schlagworte (ohne Systemmarken) als „ wort1 wort2 “ – die Leerzeichen erlauben LIKE '% wort %'. */
     public static function keywords(array $flagsLower): string
@@ -496,6 +520,8 @@ final class Sync
     /** @return int neue ID, 0 wenn die Nachricht schon bekannt war */
     private function insertIgnore(array $row): int
     {
+        $row['asks'] = self::asksQuestion((string) ($row['snippet'] ?? '')) ? 1 : 0;
+        $row = \App\Core\Vault::sealData('messages', $row);
         $cols = array_keys($row);
         $verb = $this->db->driver() === 'mysql' ? 'INSERT IGNORE' : 'INSERT OR IGNORE';
         $sql = $verb . ' INTO #__messages (' . implode(', ', $cols) . ') VALUES (:' . implode(', :', $cols) . ')';

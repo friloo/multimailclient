@@ -108,7 +108,6 @@ final class AppController
             return Response::json(['mails' => [], 'contacts' => [], 'events' => []]);
         }
         $db = Database::get();
-        $like = '%' . addcslashes($q, '%_\\') . '%';
         $mails = [];
         try {
             foreach ((new MailService())->list('all', $q, 6)['items'] as $m) {
@@ -117,17 +116,24 @@ final class AppController
         } catch (\Throwable $e) {
             Log::warning('Befehlspalette, Mailsuche: ' . $e->getMessage());
         }
-        $contacts = $db->all(
-            'SELECT id, email, name FROM #__contacts WHERE hidden = 0 AND (email LIKE :a OR name LIKE :b) ORDER BY sent_count DESC, received_count DESC LIMIT 5',
-            ['a' => $like, 'b' => $like]
-        );
-        $events = array_map(static fn ($e) => [
-            'id' => (int) $e['id'], 'summary' => $e['summary'], 'location' => $e['location'],
-            'start' => MailService::iso($e['start_at']), 'all_day' => (bool) $e['all_day'],
-        ], $db->all(
-            'SELECT id, summary, location, start_at, all_day FROM #__events WHERE hidden = 0 AND (summary LIKE :a OR location LIKE :b) AND start_at >= :from ORDER BY start_at ASC LIMIT 5',
-            ['a' => $like, 'b' => $like, 'from' => gmdate('Y-m-d H:i:s', time() - 30 * 86400)]
-        ));
+        $contacts = array_slice(\App\Mail\Contacts::matching($q), 0, 5);
+        // Termine: Titel und Ort sind verschlüsselt – gefiltert wird nach dem Lesen
+        $ql = mb_strtolower($q);
+        $events = [];
+        foreach ($db->all(
+            'SELECT id, summary, location, start_at, all_day FROM #__events WHERE hidden = 0 AND start_at >= :from ORDER BY start_at ASC LIMIT 5000',
+            ['from' => gmdate('Y-m-d H:i:s', time() - 30 * 86400)]
+        ) as $e) {
+            if (str_contains(mb_strtolower((string) $e['summary']), $ql) || str_contains(mb_strtolower((string) $e['location']), $ql)) {
+                $events[] = [
+                    'id' => (int) $e['id'], 'summary' => $e['summary'], 'location' => $e['location'],
+                    'start' => MailService::iso($e['start_at']), 'all_day' => (bool) $e['all_day'],
+                ];
+                if (count($events) >= 5) {
+                    break;
+                }
+            }
+        }
         return Response::json([
             'mails' => $mails,
             'contacts' => array_map(static fn ($c) => ['id' => (int) $c['id'], 'email' => $c['email'], 'name' => $c['name']], $contacts),
@@ -305,7 +311,8 @@ final class AppController
                 \App\Mail\Mailings::process($deadline);
             },
             'Gespeicherte Inhalte verschlüsseln' => static function () use ($deadline) {
-                \App\Support\VaultMigration::run($deadline);
+                // Höchstens 20 s je Lauf – bei großen Postfächern bleibt so Zeit für den Rest
+                \App\Support\VaultMigration::run(min($deadline, microtime(true) + 20));
             },
             'Automatische Antworten' => static function () use ($deadline) {
                 AutoReply::run($deadline);
@@ -332,6 +339,10 @@ final class AppController
                 }
             },
             'Suchindex' => static function () use ($deadline) {
+                if (microtime(true) < $deadline - 5) {
+                    // Mit Verschlüsselung: Kopfzeilen nachtragen, alte Klartext-Einträge umwandeln
+                    SearchIndex::convert(min($deadline - 2, microtime(true) + 15));
+                }
                 if (microtime(true) < $deadline - 5 && SearchIndex::enabled() && SearchIndex::available()) {
                     SearchIndex::backfill($deadline - 2);
                 }

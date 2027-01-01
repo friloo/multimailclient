@@ -30,13 +30,16 @@ final class Vault
      * Datenbank suchen oder sortieren muss, bleibt lesbar.
      */
     public const FIELDS = [
-        'drafts' => ['body_html', 'ai_note'],
+        // Stufe 2 (1.19): auch Betreff, Namen, Vorschau und Empfänger – gesucht wird über den Blind-Index (BlindIndex)
+        'messages' => ['subject', 'from_name', 'snippet', 'to_list', 'cc_list', 'reply_to'],
+        'contacts' => ['name'],
+        'drafts' => ['body_html', 'ai_note', 'subject', 'to_list', 'cc_list', 'bcc_list'],
         'signatures' => ['html', 'builder'],
         'snippets' => ['body_html'],
-        'events' => ['description'],
+        'events' => ['description', 'summary', 'location'],
         'cal_objects' => ['data'],
-        'address_cards' => ['vcard'],
-        'mailings' => ['body_text'],
+        'address_cards' => ['vcard', 'fn', 'sort_key', 'org', 'emails', 'phones'],
+        'mailings' => ['body_text', 'subject'],
         'mailing_recipients' => ['vars'],
         'audit_log' => ['details'],
         'auto_replies' => ['body'],
@@ -49,10 +52,13 @@ final class Vault
     /** @var list<string> Frühere Schlüssel (config previous_keys) – nur zum Lesen. */
     private static array $old = [];
     private static bool $loaded = false;
+    /** @var array<string, string> */
+    private static array $subkeys = [];
 
     /** Nur für Tests: Schlüssel setzen (null = aus der Konfiguration, '' = aus). */
     public static function setKey(?string $raw, array $previousRaw = []): void
     {
+        self::$subkeys = [];
         self::$key = $raw === null || $raw === '' ? null : self::derive($raw);
         self::$old = array_map([self::class, 'derive'], $previousRaw);
         self::$loaded = $raw !== null;
@@ -62,6 +68,7 @@ final class Vault
     public static function reload(): void
     {
         self::$loaded = false;
+        self::$subkeys = [];
         self::$key = null;
         self::$old = [];
     }
@@ -100,6 +107,19 @@ final class Vault
         return hash_hkdf('sha256', $raw, 32, 'multimailclient data at rest v1');
     }
 
+    /**
+     * Eigener Teilschlüssel für einen Zweck (z. B. den Blind-Index der Suche), abgeleitet vom aktuellen Schlüssel.
+     * null ohne Schlüssel.
+     */
+    public static function subkey(string $purpose): ?string
+    {
+        $key = self::key();
+        if ($key === null) {
+            return null;
+        }
+        return self::$subkeys[$purpose] ??= hash_hkdf('sha256', $key, 32, 'multimailclient ' . $purpose);
+    }
+
     private static function sodium(): bool
     {
         return function_exists('sodium_crypto_aead_xchacha20poly1305_ietf_encrypt');
@@ -112,10 +132,10 @@ final class Vault
         return is_string($v) && str_starts_with($v, self::PREFIX);
     }
 
-    /** Wert verschlüsseln. Leere Werte, null und bereits Verschlüsseltes bleiben, wie sie sind. */
+    /** Wert verschlüsseln. Leere Werte (auch leere Listen „[]“), null und bereits Verschlüsseltes bleiben, wie sie sind. */
     public static function seal(mixed $v): mixed
     {
-        if (!is_string($v) || $v === '' || self::isSealed($v) || ($key = self::key()) === null) {
+        if (!is_string($v) || $v === '' || $v === '[]' || self::isSealed($v) || ($key = self::key()) === null) {
             return $v;
         }
         $packed = function_exists('gzdeflate') && strlen($v) > 200 ? gzdeflate($v, 6) : false;

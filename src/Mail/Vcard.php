@@ -134,7 +134,9 @@ final class Vcard
     /** Alle sichtbaren Kontakte als vCard 3.0. */
     public static function export(): string
     {
-        $rows = Database::get()->all('SELECT email, name FROM #__contacts WHERE hidden = 0 ORDER BY name, email');
+        $rows = Database::get()->all('SELECT email, name FROM #__contacts WHERE hidden = 0');
+        // Namen sind verschlüsselt gespeichert – sortiert wird nach dem Lesen
+        usort($rows, static fn ($a, $b) => [mb_strtolower((string) $a['name']), $a['email']] <=> [mb_strtolower((string) $b['name']), $b['email']]);
         $out = '';
         foreach ($rows as $r) {
             $name = trim((string) $r['name']);

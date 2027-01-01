@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Mail;
 
 use App\Calendar\Calendar;
+use App\Core\BlindIndex;
 use App\Core\Database;
 use App\Core\Log;
 use App\Core\Settings;
@@ -205,9 +206,7 @@ final class MailService
                 $where = 'm.folder_id IN ' . $inList($ids($role('sent')))
                     . " AND m.reply_dismissed = 0 AND m.auto_submitted = 0 AND m.has_calendar = 0 AND m.thread_key <> '' AND COALESCE(m.to_list, '') NOT IN ('', '[]')"
                     . ' AND m.sort_at >= :asince AND m.sort_at <= :auntil'
-                    . " AND (COALESCE(m.in_reply_to, '') = '' OR m.snooze_no_reply = 1 OR (INSTR(m.snippet, '?') > 0"
-                    . " AND (INSTR(m.snippet, ' schrieb') = 0 OR INSTR(m.snippet, '?') < INSTR(m.snippet, ' schrieb'))"
-                    . " AND (INSTR(m.snippet, ' wrote') = 0 OR INSTR(m.snippet, '?') < INSTR(m.snippet, ' wrote'))))"
+                    . " AND (COALESCE(m.in_reply_to, '') = '' OR m.snooze_no_reply = 1 OR m.asks = 1)"
                     . ' AND NOT EXISTS (SELECT 1 FROM #__messages t WHERE t.thread_key = m.thread_key'
                     . ' AND t.id <> m.id AND t.sort_at > m.sort_at AND t.folder_id IN ' . $inList($ids($notRole('trash', 'junk'))) . ')';
                 if ((int) \App\Core\Settings::get('mailings_used', 0)) {
@@ -293,6 +292,7 @@ final class MailService
     /** @return array{0: string, 1: array, 2: ?string} */
     private static function searchParts(string $q): array
     {
+        $hashed = SearchIndex::hashed();
         $parts = [];
         $params = [];
         $free = [];
@@ -310,12 +310,25 @@ final class MailService
             switch ($prefix) {
                 case 'from':
                 case 'von':
-                    $parts[] = "(m.from_name LIKE :{$k} OR m.from_email LIKE :{$k}b)";
-                    $params[$k] = $like;
+                    if ($hashed) {
+                        // Name verschlüsselt: über den Blind-Index; die Adresse selbst steht im Klartext
+                        [$bc, $bp] = SearchIndex::blindCondition(BlindIndex::queryGroups($term, ['f'], false), $k . 'x');
+                        $parts[] = "(m.from_email LIKE :{$k}b OR {$bc})";
+                        $params += $bp;
+                    } else {
+                        $parts[] = "(m.from_name LIKE :{$k} OR m.from_email LIKE :{$k}b)";
+                        $params[$k] = $like;
+                    }
                     $params[$k . 'b'] = $like;
                     break;
                 case 'to':
                 case 'an':
+                    if ($hashed) {
+                        [$bc, $bp] = SearchIndex::blindCondition(BlindIndex::queryGroups($term, ['t'], false), $k . 'x');
+                        $parts[] = $bc;
+                        $params += $bp;
+                        break;
+                    }
                     $parts[] = "(m.to_list LIKE :{$k} OR m.cc_list LIKE :{$k}b)";
                     $params[$k] = $like;
                     $params[$k . 'b'] = $like;
@@ -328,6 +341,12 @@ final class MailService
                     break;
                 case 'subject':
                 case 'betreff':
+                    if ($hashed) {
+                        [$bc, $bp] = SearchIndex::blindCondition(BlindIndex::queryGroups($term, ['s'], false), $k . 'x');
+                        $parts[] = $bc;
+                        $params += $bp;
+                        break;
+                    }
                     $parts[] = "m.subject LIKE :{$k}";
                     $params[$k] = $like;
                     break;
@@ -401,7 +420,20 @@ final class MailService
             }
         }
         $match = null;
-        if ($free) {
+        if ($free && $hashed) {
+            // Verschlüsselt: nur über den Blind-Index (Kopfzeilen werden beim Abgleich sofort eingetragen)
+            foreach (self::likeKeys($freeLike) as $pk) {
+                unset($params[substr($pk, 1)]);
+            }
+            $groups = [];
+            foreach ($free as $w) {
+                array_push($groups, ...BlindIndex::queryGroups($w, BlindIndex::HEAD_FIELDS, true));
+            }
+            [$bc, $bp] = SearchIndex::blindCondition($groups, 'ftq');
+            $parts[] = $bc;
+            $params += $bp;
+            $match = SearchIndex::available() ? BlindIndex::booleanQuery($groups) : null;
+        } elseif ($free) {
             $likeAll = '(' . implode(' AND ', $freeLike) . ')';
             $match = SearchIndex::available() && SearchIndex::enabled() ? SearchIndex::booleanQuery($free) : null;
             if ($match !== null) {
@@ -414,6 +446,13 @@ final class MailService
             }
         }
         return [$parts ? implode(' AND ', $parts) : '1 = 1', $params, $match];
+    }
+
+    /** @return list<string> Platzhalter (:name) in LIKE-Ausdrücken */
+    private static function likeKeys(array $likes): array
+    {
+        preg_match_all('/:[a-z0-9_]+/i', implode(' ', $likes), $m);
+        return $m[0];
     }
 
     /** „30d“, „6w“, „3m“, „1y“ (auch t/j) in Sekunden. */
@@ -576,6 +615,7 @@ final class MailService
         $upd = [];
         if ($msg['snippet'] === '' && $snippet !== '') {
             $upd['snippet'] = $snippet;
+            $upd['asks'] = Sync::asksQuestion($snippet) ? 1 : 0;
         }
         // Signaturdateien (smime.p7s, signature.asc) sind keine Anhänge für den Nutzer
         $visible = array_values(array_filter($p->attachments, static fn ($a) => !$a['inline'] && !in_array($a['mime'], Crypto::SIGNATURE_TYPES, true)));

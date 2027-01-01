@@ -2,6 +2,14 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.19.0
+
+- **Verschlüsselung Stufe 2:** Auch **Betreff, Absendername, Empfänger und Vorschau** jeder Mail liegen jetzt nur noch verschlüsselt in der Datenbank – ebenso Namen in Kontakten und im Adressbuch, Titel, Ort und Beschreibung von Terminen sowie Betreff und Empfänger von Entwürfen und Serienmails. Ein Datenbankabzug zeigt davon nichts mehr.
+  - Der **Suchindex** speichert keine Wörter mehr, sondern nur Kennungen (HMAC mit eigenem Teilschlüssel). Gefunden wird wie gewohnt: Wortanfänge in Betreff, Namen, Adressen und Anhangnamen, ganze Wörter im Text; `von:`, `an:` und `betreff:` funktionieren weiter. Betreff und Absender sind sofort nach dem Abgleich suchbar, auch bei ausgeschaltetem Volltext.
+  - Lesbar bleibt die **Absenderadresse** – Regeln, Spamfilter, Newsletter, Aufräumen und Ordnervorschläge sortieren danach –, dazu Datum, Größe, Ordner und Markierungen.
+  - Bestehende Einträge werden nach dem Update im Hintergrund verschlüsselt, der vorhandene Suchindex wird ohne Mailserver umgewandelt. Ohne Schlüssel (ältere Installationen) bleibt alles wie bisher.
+  - Kontaktvorschläge, Adressbuch und Befehlspalette filtern jetzt nach dem Entschlüsseln.
+
 ## 1.18.0
 
 - **Schlüssel sichern und wieder einspielen:** *Einstellungen → Sicherung → Schlüssel sichern …* lädt den Schlüssel der verschlüsselten Inhalte als Datei herunter, geschützt durch ein eigenes Sicherungspasswort. Nach einem Serverumzug oder einer Neuinstallation spielt *Schlüssel einspielen …* ihn wieder ein – zusätzlich zum vorhandenen, sodass alte und neue Inhalte lesbar bleiben. Beides nur mit dem Anmeldepasswort.

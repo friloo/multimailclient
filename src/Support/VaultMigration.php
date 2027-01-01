@@ -64,7 +64,7 @@ final class VaultMigration
 
     private static function plainWhere(string $col): string
     {
-        return "`{$col}` IS NOT NULL AND `{$col}` <> '' AND `{$col}` NOT LIKE '~mmc1:%'";
+        return "`{$col}` IS NOT NULL AND `{$col}` <> '' AND `{$col}` <> '[]' AND `{$col}` NOT LIKE '~mmc1:%'";
     }
 
     private static function fields(float $deadline, ?bool &$done): int

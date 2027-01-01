@@ -65,25 +65,49 @@ final class AddressBook
         return Database::get()->one('SELECT * FROM #__address_cards WHERE uri = :u', ['u' => $uri]);
     }
 
+    /** Höchstzahl gelesener Kontakte je Suche (Namen und Adressen sind verschlüsselt gespeichert). */
+    private const SCAN_LIMIT = 20000;
+
+    /**
+     * Alle Kontakte für Liste und Suche – entschlüsselt, gefiltert und sortiert in PHP, weil Name, Firma und
+     * Adressen verschlüsselt in der Datenbank stehen. Adressbücher sind klein genug dafür.
+     * @return list<array>
+     */
+    private static function rows(string $q = ''): array
+    {
+        $rows = Database::get()->all(
+            'SELECT id, uid, fn, sort_key, org, emails, phones, birthday, has_photo, etag, updated_at FROM #__address_cards ORDER BY id LIMIT ' . self::SCAN_LIMIT
+        );
+        $ql = mb_strtolower(trim($q));
+        if ($ql !== '') {
+            $rows = array_values(array_filter($rows, static function ($r) use ($ql) {
+                foreach (['fn', 'org', 'emails', 'phones'] as $c) {
+                    if (str_contains(mb_strtolower((string) $r[$c]), $ql)) {
+                        return true;
+                    }
+                }
+                return false;
+            }));
+        }
+        usort($rows, static fn ($a, $b) => [(string) $a['sort_key'] === '', self::collate((string) $a['sort_key']), (int) $a['id']]
+            <=> [(string) $b['sort_key'] === '', self::collate((string) $b['sort_key']), (int) $b['id']]);
+        return $rows;
+    }
+
+    /** Vergleichsschlüssel wie die Datenbank-Sortierung: ohne Groß/klein, Umlaute wie Grundbuchstaben. */
+    private static function collate(string $s): string
+    {
+        return strtr(mb_strtolower($s), ['ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'ß' => 'ss', 'é' => 'e', 'è' => 'e', 'á' => 'a', 'à' => 'a']);
+    }
+
     /** @return array{items: list<array>, total: int} */
     public static function list(string $q = '', int $limit = 200, int $offset = 0): array
     {
-        $db = Database::get();
-        $where = '1 = 1';
-        $p = [];
-        $q = trim($q);
-        if ($q !== '') {
-            $esc = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-            $where = '(fn LIKE :a OR org LIKE :b OR emails LIKE :c OR phones LIKE :d)';
-            $p = ['a' => $esc, 'b' => $esc, 'c' => $esc, 'd' => $esc];
-        }
-        $total = (int) $db->value("SELECT COUNT(*) FROM #__address_cards WHERE {$where}", $p);
-        $rows = $db->all(
-            "SELECT id, uid, fn, sort_key, org, emails, phones, birthday, has_photo, etag, updated_at FROM #__address_cards WHERE {$where}
-             ORDER BY sort_key = '', sort_key, id LIMIT " . max(1, min(1000, $limit)) . ' OFFSET ' . max(0, $offset),
-            $p
-        );
-        return ['items' => array_map([self::class, 'toListItem'], $rows), 'total' => $total];
+        $rows = self::rows($q);
+        return [
+            'items' => array_map([self::class, 'toListItem'], array_slice($rows, max(0, $offset), max(1, min(1000, $limit)))),
+            'total' => count($rows),
+        ];
     }
 
     /**
@@ -281,10 +305,9 @@ final class AddressBook
         if ($email === '') {
             return null;
         }
-        $esc = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $email);
-        foreach (Database::get()->all('SELECT * FROM #__address_cards WHERE emails LIKE :e LIMIT 20', ['e' => '%' . $esc . '%']) as $r) {
-            if (in_array($email, explode(' ', (string) $r['emails']), true)) {
-                return $r;
+        foreach (self::rows($email) as $r) {
+            if (in_array($email, explode(' ', mb_strtolower((string) $r['emails'])), true)) {
+                return self::find((int) $r['id']);
             }
         }
         return null;
@@ -297,14 +320,11 @@ final class AddressBook
         if ($q === '') {
             return [];
         }
-        $esc = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
         $out = [];
-        $rows = Database::get()->all(
-            "SELECT fn, emails FROM #__address_cards WHERE emails <> '' AND (fn LIKE :a OR fn LIKE :b OR emails LIKE :c OR org LIKE :d)
-             ORDER BY fn LIKE :p DESC, sort_key LIMIT 20",
-            ['a' => $esc . '%', 'b' => '% ' . $esc . '%', 'c' => '%' . $esc . '%', 'd' => $esc . '%', 'p' => $esc . '%']
-        );
         $ql = mb_strtolower($q);
+        $rows = array_values(array_filter(self::rows($q), static fn ($r) => (string) $r['emails'] !== ''));
+        // Namen, die mit dem Suchwort beginnen, zuerst
+        usort($rows, static fn ($a, $b) => (int) !str_starts_with(mb_strtolower((string) $a['fn']), $ql) <=> (int) !str_starts_with(mb_strtolower((string) $b['fn']), $ql));
         foreach ($rows as $r) {
             $nameHit = str_contains(mb_strtolower((string) $r['fn']), $ql);
             foreach (array_filter(explode(' ', (string) $r['emails'])) as $e) {
@@ -369,7 +389,10 @@ final class AddressBook
     public static function export(): string
     {
         $out = '';
-        foreach (Database::get()->all('SELECT vcard FROM #__address_cards ORDER BY sort_key, id') as $r) {
+        foreach (array_map(static fn ($r) => self::find((int) $r['id']), self::rows()) as $r) {
+            if ($r === null) {
+                continue;
+            }
             $out .= rtrim((string) $r['vcard'], "\r\n") . "\r\n";
         }
         return $out;

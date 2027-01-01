@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Mail;
 
 use App\Core\Database;
+use App\Core\Vault;
 use App\Core\Settings;
 use App\Mail\Mime\AddressParser;
 
@@ -43,7 +44,7 @@ final class Contacts
                 name = IF(name_locked = 0 AND VALUES(name) <> '', VALUES(name), name),
                 last_seen = GREATEST(COALESCE(last_seen, VALUES(last_seen)), VALUES(last_seen)),
                 updated_at = VALUES(updated_at)",
-            ['e' => mb_substr($email, 0, 255), 'n' => $name, 'w' => $when, 'c' => $now, 'u' => $now]
+            ['e' => mb_substr($email, 0, 255), 'n' => Vault::seal($name), 'w' => $when, 'c' => $now, 'u' => $now]
         );
     }
 
@@ -55,6 +56,35 @@ final class Contacts
         }
     }
 
+    /** Höchstzahl der Einträge, die für eine Suche gelesen werden (die Namen sind verschlüsselt). */
+    private const SCAN_LIMIT = 20000;
+
+    /**
+     * Passende Einträge – gefiltert nach dem Entschlüsseln, weil die Namen verschlüsselt gespeichert sind.
+     * Sortiert nach: Treffer am Wortanfang zuerst, dann wie oft geschrieben/empfangen, dann zuletzt gesehen.
+     * @return list<array>
+     */
+    public static function matching(string $q, string $order = 'suggest'): array
+    {
+        $ql = mb_strtolower(trim($q));
+        $rows = Database::get()->all('SELECT * FROM #__contacts WHERE hidden = 0 ORDER BY (sent_count * 5 + received_count) DESC, last_seen DESC LIMIT ' . self::SCAN_LIMIT);
+        if ($ql === '') {
+            return $rows;
+        }
+        $hits = [];
+        foreach ($rows as $i => $r) {
+            $email = mb_strtolower((string) $r['email']);
+            $name = mb_strtolower((string) $r['name']);
+            if (!str_contains($email, $ql) && !str_contains($name, $ql)) {
+                continue;
+            }
+            $start = str_starts_with($email, $ql) || str_starts_with($name, $ql) || str_contains($name, ' ' . $ql);
+            $hits[] = [$order === 'suggest' && !$start ? 1 : 0, $i, $r];
+        }
+        usort($hits, static fn ($a, $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+        return array_column($hits, 2);
+    }
+
     /** Vorschläge fürs Empfängerfeld. */
     public static function suggest(string $q, int $limit = 8): array
     {
@@ -62,36 +92,18 @@ final class Contacts
         if (mb_strlen($q) < 1) {
             return [];
         }
-        $esc = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q);
-        $rows = Database::get()->all(
-            "SELECT email, name, sent_count, received_count FROM #__contacts
-             WHERE hidden = 0 AND (email LIKE :a OR name LIKE :b OR name LIKE :c)
-             ORDER BY (email LIKE :p OR name LIKE :p2 OR name LIKE :p3) DESC,
-                      (sent_count * 5 + received_count) DESC, last_seen DESC
-             LIMIT " . max(1, min(20, $limit)),
-            ['a' => "%{$esc}%", 'b' => "{$esc}%", 'c' => "% {$esc}%", 'p' => "{$esc}%", 'p2' => "{$esc}%", 'p3' => "% {$esc}%"]
-        );
+        $rows = array_slice(self::matching($q), 0, max(1, min(20, $limit)));
         return array_map(static fn ($r) => ['email' => $r['email'], 'name' => $r['name']], $rows);
     }
 
     /** Liste fürs Adressbuch in den Einstellungen. */
     public static function list(string $q = '', int $limit = 100, int $offset = 0): array
     {
-        $db = Database::get();
-        $where = 'hidden = 0';
-        $params = [];
-        if (trim($q) !== '') {
-            $esc = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($q)) . '%';
-            $where .= ' AND (email LIKE :a OR name LIKE :b)';
-            $params = ['a' => $esc, 'b' => $esc];
-        }
-        $total = (int) $db->value("SELECT COUNT(*) FROM #__contacts WHERE {$where}", $params);
-        $rows = $db->all(
-            "SELECT * FROM #__contacts WHERE {$where} ORDER BY (sent_count * 5 + received_count) DESC, last_seen DESC
-             LIMIT " . max(1, min(500, $limit)) . ' OFFSET ' . max(0, $offset),
-            $params
-        );
-        return ['total' => $total, 'items' => array_map([self::class, 'toPublic'], $rows)];
+        $rows = self::matching($q, 'list');
+        return [
+            'total' => count($rows),
+            'items' => array_map([self::class, 'toPublic'], array_slice($rows, max(0, $offset), max(1, min(500, $limit)))),
+        ];
     }
 
     public static function toPublic(array $r): array
@@ -193,7 +205,7 @@ final class Contacts
                 'INSERT INTO #__contacts (email, name, sent_count, received_count, last_seen, created_at, updated_at)
                  VALUES (:e, :n, :s, :r, :l, :c, :u)
                  ON DUPLICATE KEY UPDATE sent_count = GREATEST(sent_count, VALUES(sent_count)), received_count = GREATEST(received_count, VALUES(received_count))',
-                ['e' => mb_substr($e, 0, 255), 'n' => mb_substr(trim($c['name'], " \"'"), 0, 255), 's' => $c['sent'], 'r' => $c['recv'], 'l' => $c['last'], 'c' => $now, 'u' => $now]
+                ['e' => mb_substr($e, 0, 255), 'n' => Vault::seal(mb_substr(trim($c['name'], " \"'"), 0, 255)), 's' => $c['sent'], 'r' => $c['recv'], 'l' => $c['last'], 'c' => $now, 'u' => $now]
             );
         }
         Settings::set('contacts_backfilled', true);

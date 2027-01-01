@@ -38,8 +38,15 @@ final class Attachments
         $q = trim($q);
         if ($q !== '') {
             $esc = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
-            $where[] = '(a.filename LIKE :q1 OR m.subject LIKE :q2 OR m.from_name LIKE :q3 OR m.from_email LIKE :q4)';
-            $params += ['q1' => $esc, 'q2' => $esc, 'q3' => $esc, 'q4' => $esc];
+            if (SearchIndex::hashed()) {
+                // Betreff und Name sind verschlüsselt: über den Blind-Index (Dateinamen und Adressen im Klartext)
+                [$bc, $bp] = SearchIndex::blindCondition(\App\Core\BlindIndex::queryGroups($q, ['s', 'f'], false), 'aq');
+                $where[] = "(a.filename LIKE :q1 OR m.from_email LIKE :q4 OR {$bc})";
+                $params += ['q1' => $esc, 'q4' => $esc] + $bp;
+            } else {
+                $where[] = '(a.filename LIKE :q1 OR m.subject LIKE :q2 OR m.from_name LIKE :q3 OR m.from_email LIKE :q4)';
+                $params += ['q1' => $esc, 'q2' => $esc, 'q3' => $esc, 'q4' => $esc];
+            }
         }
         $sqlWhere = implode(' AND ', $where);
         $from = '#__attachments a JOIN #__messages m ON m.id = a.message_id JOIN #__folders f ON f.id = m.folder_id JOIN #__accounts acc ON acc.id = m.account_id';
