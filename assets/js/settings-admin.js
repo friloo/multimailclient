@@ -1,5 +1,5 @@
 // MultiMailClient – Einstellungen nur für Admins: Abmeldungen, Protokoll, Systemzustand, Sicherung.
-import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, formatFullDate } from './lib.js';
+import { h, icon, api, post, mount, toast, errorToast, BASE, confirmDialog, promptDialog, formatFullDate, modal } from './lib.js';
 import { applyCounts } from './app.js';
 import { check, card } from './settings-common.js';
 
@@ -108,7 +108,87 @@ export async function backupTab(el) {
       h('p', { class: 'muted' }, 'Zum Umzug auf einen neuen Server oder nach einer Neuinstallation. Vorhandene Konten, Regeln und Textbausteine bleiben unverändert; neue Konten werden ausgeschaltet angelegt, bis Sie das Passwort eintragen.'),
       fileInput, result,
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => fileInput.click() }, icon('upload', 16), 'Sicherungsdatei wählen …'))),
-    card('Schlüssel für gespeicherte Inhalte',
-      h('p', { class: 'muted' }, 'Mail-Zwischenspeicher, Anhänge, Entwürfe, Signaturen, Textbausteine, Kontakte, Termine und Serienmails liegen verschlüsselt auf dem Server. Der Schlüssel dazu steht in der Datei config/config.php (app_key).'),
-      h('p', { class: 'muted' }, 'Bewahren Sie eine Kopie dieser Datei sicher auf, getrennt vom Server – etwa im Passwort-Manager. Ohne sie lassen sich diese Inhalte nicht mehr lesen; die E-Mails selbst kommen dann neu vom Mailserver.')));
+    keyCard());
+}
+
+/** Schlüssel für gespeicherte Inhalte sichern und wieder einspielen. */
+function keyCard() {
+  const info = h('div', { class: 'key-info' }, h('span', { class: 'spinner tiny' }));
+  const load = async () => {
+    try {
+      const r = await api('/api/keys');
+      info.replaceChildren(...[
+        h('p', null, h('span', { class: 'muted' }, r.ids.length > 1 ? 'Eingetragene Schlüssel: ' : 'Schlüssel-Kennung: '), ...r.ids.flatMap((id, i) => [i ? ', ' : '', h('code', null, id)])),
+        r.backed_up ? h('p', { class: 'muted small' }, icon('check', 14), ' ', h('span', null, `Zuletzt gesichert am ${formatFullDate(r.backed_up)}`))
+          : h('div', { class: 'banner banner-news' }, icon('alert', 16), h('span', null, 'Noch keine Schlüsselsicherung heruntergeladen.')),
+        r.unreadable ? h('div', { class: 'banner banner-error' }, icon('alert', 16), h('span', null, `${r.unreadable} gespeicherte Einträge passen zu keinem eingetragenen Schlüssel. Spielen Sie die passende Schlüsselsicherung ein.`)) : null].filter(Boolean));
+    } catch (e) { info.replaceChildren(h('p', { class: 'muted' }, e.message)); }
+  };
+  load();
+  const pwField = (label, auto) => { const i = h('input', { type: 'password', autocomplete: auto }); return [i, h('label', { class: 'field' }, label, i)]; };
+
+  const exportKey = () => {
+    const [login, lf] = pwField('Ihr Anmeldepasswort', 'current-password');
+    const [p1, f1] = pwField('Sicherungspasswort (mindestens 10 Zeichen)', 'new-password');
+    const [p2, f2] = pwField('Sicherungspasswort wiederholen', 'new-password');
+    const m = modal('Schlüssel sichern', h('div', null,
+      h('p', { class: 'muted' }, 'Sie erhalten eine Datei mit dem Schlüssel, geschützt durch ein Sicherungspasswort. Bewahren Sie Datei und Passwort getrennt vom Server auf – etwa im Passwort-Manager. Ohne das Passwort lässt sich die Datei nicht verwenden.'),
+      lf, f1, f2), {
+      actions: [
+        { label: 'Abbrechen' },
+        { label: 'Herunterladen', primary: true, onclick: async () => {
+          if (p1.value !== p2.value) { errorToast(new Error('Die beiden Sicherungspasswörter stimmen nicht überein.')); return false; }
+          try {
+            const r = await post('/api/keys/export', { password: login.value, key_password: p1.value });
+            const url = URL.createObjectURL(new Blob([JSON.stringify(r.file, null, 2)], { type: 'application/json' }));
+            const a = h('a', { href: url, download: r.filename });
+            document.body.append(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 5000);
+            m.close();
+            toast('Schlüsselsicherung heruntergeladen.', 'success');
+            load();
+          } catch (e) { errorToast(e); }
+          return false;
+        } },
+      ],
+    });
+    login.focus();
+  };
+
+  const importKey = () => {
+    const file = h('input', { type: 'file', accept: '.json,application/json' });
+    const [login, lf] = pwField('Ihr Anmeldepasswort', 'current-password');
+    const [kp, kf] = pwField('Sicherungspasswort der Datei', 'off');
+    const m = modal('Schlüssel einspielen', h('div', null,
+      h('p', { class: 'muted' }, 'Nach einem Serverumzug oder einer Neuinstallation: Der Schlüssel aus der Sicherung wird zusätzlich eingetragen. Der aktuelle Schlüssel bleibt – so sind alte und neue Inhalte lesbar.'),
+      h('label', { class: 'field' }, 'Schlüsselsicherung (.json)', file), kf, lf), {
+      actions: [
+        { label: 'Abbrechen' },
+        { label: 'Einspielen', primary: true, onclick: async () => {
+          const f = file.files[0];
+          if (!f) { errorToast(new Error('Bitte wählen Sie die Datei aus.')); return false; }
+          let data;
+          try { data = JSON.parse(await f.text()); } catch { errorToast(new Error('Die Datei konnte nicht gelesen werden.')); return false; }
+          try {
+            const r = await post('/api/keys/import', { data, key_password: kp.value, password: login.value });
+            m.close();
+            if (!r.added) toast('Dieser Schlüssel ist bereits eingetragen.', 'info');
+            else if (r.unreadable_before && !r.unreadable_after) toast('Schlüssel eingespielt – alle gespeicherten Inhalte sind wieder lesbar.', 'success');
+            else if (r.unreadable_before > r.unreadable_after) toast(`Schlüssel eingespielt – ${r.unreadable_before - r.unreadable_after} Einträge sind wieder lesbar, ${r.unreadable_after} noch nicht.`, 'success');
+            else toast('Schlüssel eingespielt.', 'success');
+            load();
+          } catch (e) { errorToast(e); }
+          return false;
+        } },
+      ],
+    });
+  };
+
+  return card('Schlüssel für gespeicherte Inhalte',
+    h('p', { class: 'muted' }, 'Mail-Zwischenspeicher, Anhänge, Entwürfe, Signaturen, Textbausteine, Kontakte, Termine, Serienmails und die Zugangsdaten der Konten liegen verschlüsselt auf dem Server. Der Schlüssel dazu steht in config/config.php.'),
+    h('p', { class: 'muted' }, 'Sichern Sie ihn hier mit einem eigenen Passwort. Geht der Server verloren oder wird neu eingerichtet, spielen Sie die Sicherung wieder ein – sonst lassen sich diese Inhalte nicht mehr lesen.'),
+    info,
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn btn-primary', onclick: exportKey }, icon('download', 16), 'Schlüssel sichern …'),
+      h('button', { class: 'btn', onclick: importKey }, icon('upload', 16), 'Schlüssel einspielen …')));
 }

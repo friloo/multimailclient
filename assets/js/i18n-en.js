@@ -1,6 +1,33 @@
 // MultiMailClient – englische Oberfläche. Schlüssel: der deutsche Text, wie er im Code steht.
 // Erzeugt aus der Liste der Oberflächentexte; Platzhalter {1}, {2} … (bzw. {#1} für Zahlen) in EN_PATTERNS.
 export const EN = {
+"Noch keine Schlüsselsicherung heruntergeladen.": "No key backup downloaded yet.",
+"Schlüssel gesichert": "Key backed up",
+"Laden Sie unter Einstellungen → Sicherung eine Schlüsselsicherung herunter. Ohne sie sind die gespeicherten Inhalte nach einem Serverumzug oder einer Neuinstallation verloren.": "Download a key backup under Settings → Backup. Without it, stored content is lost after moving servers or reinstalling.",
+"Eingetragene Schlüssel: ": "Registered keys: ",
+"Schlüssel-Kennung: ": "Key ID: ",
+"Ihr Anmeldepasswort": "Your sign-in password",
+"Sicherungspasswort (mindestens 10 Zeichen)": "Backup password (at least 10 characters)",
+"Sicherungspasswort wiederholen": "Repeat backup password",
+"Schlüssel sichern": "Back up key",
+"Sie erhalten eine Datei mit dem Schlüssel, geschützt durch ein Sicherungspasswort. Bewahren Sie Datei und Passwort getrennt vom Server auf – etwa im Passwort-Manager. Ohne das Passwort lässt sich die Datei nicht verwenden.": "You get a file containing the key, protected by a backup password. Keep the file and the password away from the server – for example in your password manager. The file is useless without the password.",
+"Die beiden Sicherungspasswörter stimmen nicht überein.": "The two backup passwords do not match.",
+"Schlüsselsicherung heruntergeladen.": "Key backup downloaded.",
+"Sicherungspasswort der Datei": "Backup password of the file",
+"Schlüssel einspielen": "Restore key",
+"Nach einem Serverumzug oder einer Neuinstallation: Der Schlüssel aus der Sicherung wird zusätzlich eingetragen. Der aktuelle Schlüssel bleibt – so sind alte und neue Inhalte lesbar.": "After moving servers or reinstalling: the key from the backup is added. The current key stays – so both old and new content remain readable.",
+"Schlüsselsicherung (.json)": "Key backup (.json)",
+"Einspielen": "Restore",
+"Bitte wählen Sie die Datei aus.": "Please choose the file.",
+"Die Datei konnte nicht gelesen werden.": "The file could not be read.",
+"Dieser Schlüssel ist bereits eingetragen.": "This key is already registered.",
+"Schlüssel eingespielt – alle gespeicherten Inhalte sind wieder lesbar.": "Key restored – all stored content is readable again.",
+"Schlüssel eingespielt.": "Key restored.",
+"Mail-Zwischenspeicher, Anhänge, Entwürfe, Signaturen, Textbausteine, Kontakte, Termine, Serienmails und die Zugangsdaten der Konten liegen verschlüsselt auf dem Server. Der Schlüssel dazu steht in config/config.php.": "Cached emails, attachments, drafts, signatures, text snippets, contacts, events, mail merges and account credentials are stored encrypted on the server. The key is in config/config.php.",
+"Sichern Sie ihn hier mit einem eigenen Passwort. Geht der Server verloren oder wird neu eingerichtet, spielen Sie die Sicherung wieder ein – sonst lassen sich diese Inhalte nicht mehr lesen.": "Back it up here with a password of your own. If the server is lost or set up again, restore the backup – otherwise this content can no longer be read.",
+"Schlüssel sichern …": "Back up key …",
+"Schlüssel einspielen …": "Restore key …",
+"Gespeicherte Inhalte lesbar": "Stored content readable",
 "Erscheinungsbild": "Appearance",
 "Modern": "Modern",
 "Klassisch": "Classic",
@@ -1654,6 +1681,22 @@ export const EN = {
 };
 
 export const EN_PATTERNS = [
+[
+"Zuletzt gesichert am {1}",
+"Last backed up on {1}"
+],
+[
+"{#1} gespeicherte Einträge passen zu keinem eingetragenen Schlüssel. Spielen Sie die passende Schlüsselsicherung ein.",
+"{1} stored entries do not match any registered key. Restore the matching key backup."
+],
+[
+"Schlüssel eingespielt – {#1} Einträge sind wieder lesbar, {#2} noch nicht.",
+"Key restored – {1} entries are readable again, {2} are not yet."
+],
+[
+"{#1} gespeicherte Einträge passen zu keinem eingetragenen Schlüssel – etwa nach einer Neuinstallation. Spielen Sie unter Einstellungen → Sicherung die Schlüsselsicherung ein.",
+"{1} stored entries do not match any registered key – for example after a reinstall. Restore the key backup under Settings → Backup."
+],
 [
 "Ältere Inhalte werden im Hintergrund verschlüsselt (noch {#1} Datenbankeinträge). Das geschieht beim Abruf über den Webcron oder bei geöffneter Seite.",
 "Older content is being encrypted in the background ({1} database entries left). This happens during web cron runs or while the page is open."

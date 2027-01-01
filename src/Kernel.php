@@ -303,6 +303,9 @@ final class Kernel
         $r->get('/api/backup', [$settings, 'backup']);
         $r->post('/api/backup', [$settings, 'restoreBackup']);
         $r->post('/api/backup/export', [$settings, 'backupWithKeys']);
+        $r->get('/api/keys', [$settings, 'keys']);
+        $r->post('/api/keys/export', [$settings, 'keysExport']);
+        $r->post('/api/keys/import', [$settings, 'keysImport']);
         $r->get('/api/settings', [$settings, 'settings']);
         $r->post('/api/settings', [$settings, 'saveSettings']);
         $r->get('/api/tokens', [$settings, 'tokens']);

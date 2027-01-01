@@ -46,13 +46,24 @@ final class Vault
     public const DIRS = ['mail', 'uploads', 'shared'];
 
     private static ?string $key = null;
+    /** @var list<string> Frühere Schlüssel (config previous_keys) – nur zum Lesen. */
+    private static array $old = [];
     private static bool $loaded = false;
 
     /** Nur für Tests: Schlüssel setzen (null = aus der Konfiguration, '' = aus). */
-    public static function setKey(?string $raw): void
+    public static function setKey(?string $raw, array $previousRaw = []): void
     {
         self::$key = $raw === null || $raw === '' ? null : self::derive($raw);
+        self::$old = array_map([self::class, 'derive'], $previousRaw);
         self::$loaded = $raw !== null;
+    }
+
+    /** Schlüssel neu aus der Konfiguration lesen (nach dem Einspielen eines Schlüssels). */
+    public static function reload(): void
+    {
+        self::$loaded = false;
+        self::$key = null;
+        self::$old = [];
     }
 
     public static function enabled(): bool
@@ -66,8 +77,22 @@ final class Vault
             self::$loaded = true;
             $raw = base64_decode((string) Config::get('app_key', ''), true);
             self::$key = $raw !== false && strlen($raw) >= 32 ? self::derive($raw) : null;
+            self::$old = [];
+            foreach ((array) Config::get('previous_keys', []) as $p) {
+                $r = base64_decode((string) $p, true);
+                if ($r !== false && strlen($r) >= 32) {
+                    self::$old[] = self::derive($r);
+                }
+            }
         }
         return self::$key;
+    }
+
+    /** @return list<string> Aktueller und frühere Schlüssel – zum Entschlüsseln. */
+    private static function keys(): array
+    {
+        $k = self::key();
+        return $k === null ? [] : array_merge([$k], self::$old);
     }
 
     private static function derive(string $raw): string
@@ -116,17 +141,22 @@ final class Vault
         if (!self::isSealed($v)) {
             return $v;
         }
-        $key = self::key();
+        $keys = self::keys();
         $raw = base64_decode(substr($v, strlen(self::PREFIX)), true);
-        if ($key === null || $raw === false || $raw === '') {
+        if ($keys === [] || $raw === false || $raw === '') {
             throw new \RuntimeException('Gespeicherter Inhalt kann nicht entschlüsselt werden – fehlt der App-Schlüssel in config/config.php?');
         }
         $plain = false;
-        if ($raw[0] === 's' && self::sodium()) {
-            $n = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
-            $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($raw, 1 + $n), 'f', substr($raw, 1, $n), $key);
-        } elseif ($raw[0] === 'o') {
-            $plain = openssl_decrypt(substr($raw, 29), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($raw, 1, 12), substr($raw, 13, 16), 'f');
+        foreach ($keys as $key) {
+            if ($raw[0] === 's' && self::sodium()) {
+                $n = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
+                $plain = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($raw, 1 + $n), 'f', substr($raw, 1, $n), $key);
+            } elseif ($raw[0] === 'o') {
+                $plain = openssl_decrypt(substr($raw, 29), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr($raw, 1, 12), substr($raw, 13, 16), 'f');
+            }
+            if ($plain !== false && $plain !== '') {
+                break;
+            }
         }
         if ($plain === false || $plain === '') {
             throw new \RuntimeException('Gespeicherter Inhalt kann nicht entschlüsselt werden – wurde der App-Schlüssel geändert?');
@@ -344,7 +374,10 @@ final class Vault
     /** @param callable(string): void $sink */
     private static function decryptTo(string $path, callable $sink): void
     {
-        $key = self::key() ?? throw new \RuntimeException('Datei ist verschlüsselt, aber in config/config.php fehlt der App-Schlüssel.');
+        $keys = self::keys();
+        if ($keys === []) {
+            throw new \RuntimeException('Datei ist verschlüsselt, aber in config/config.php fehlt der App-Schlüssel.');
+        }
         $in = fopen($path, 'rb');
         if ($in === false) {
             throw new \RuntimeException('Datei kann nicht gelesen werden.');
@@ -358,7 +391,8 @@ final class Vault
             if ($sodium && !self::sodium()) {
                 throw new \RuntimeException('Zum Entschlüsseln fehlt libsodium in PHP.');
             }
-            $fileKey = hash_hkdf('sha256', $key, 32, 'file', substr($head, 7, 16));
+            $fileKeys = array_map(static fn (string $k): string => hash_hkdf('sha256', $k, 32, 'file', substr($head, 7, 16)), $keys);
+            $fileKey = null;
             $size = self::CHUNK + self::TAG;
             $i = 0;
             $cur = self::readChunk2($in, $size);
@@ -369,9 +403,17 @@ final class Vault
                     throw new \RuntimeException('Verschlüsselte Datei ist unvollständig.');
                 }
                 $ad = pack('J', $i) . ($final ? "\1" : "\0");
-                $plain = $sodium
-                    ? sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($cur, $ad, str_repeat("\0", 16) . pack('J', $i), $fileKey)
-                    : openssl_decrypt(substr($cur, 0, -self::TAG), 'aes-256-gcm', $fileKey, OPENSSL_RAW_DATA, "\0\0\0\0" . pack('J', $i), substr($cur, -self::TAG), $ad);
+                $plain = false;
+                // Beim ersten Stück alle bekannten Schlüssel probieren, danach beim passenden bleiben
+                foreach ($fileKey === null ? $fileKeys : [$fileKey] as $fk) {
+                    $plain = $sodium
+                        ? sodium_crypto_aead_xchacha20poly1305_ietf_decrypt($cur, $ad, str_repeat("\0", 16) . pack('J', $i), $fk)
+                        : openssl_decrypt(substr($cur, 0, -self::TAG), 'aes-256-gcm', $fk, OPENSSL_RAW_DATA, "\0\0\0\0" . pack('J', $i), substr($cur, -self::TAG), $ad);
+                    if ($plain !== false) {
+                        $fileKey = $fk;
+                        break;
+                    }
+                }
                 if ($plain === false) {
                     throw new \RuntimeException('Verschlüsselte Datei ist beschädigt oder der App-Schlüssel stimmt nicht.');
                 }

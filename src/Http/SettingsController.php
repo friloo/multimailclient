@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Support\Backup;
+use App\Support\KeyBackup;
 use App\Ai\Claude;
 use App\Ai\Providers;
 use App\Core\Audit;
@@ -625,6 +626,63 @@ final class SettingsController
         }
         Audit::log('backup.export', ['smime_keys' => count($data['smime_identities'] ?? [])]);
         return Response::json(['ok' => true, 'backup' => $data, 'filename' => 'multimailclient-sicherung-' . gmdate('Y-m-d') . '.json']);
+    }
+
+    /** Schlüssel für gespeicherte Inhalte: Kennungen und Anzahl nicht lesbarer Einträge. */
+    public function keys(Request $req): Response
+    {
+        if (!Auth::isAdmin()) {
+            return Response::error('Nur Administratoren dürfen die Schlüssel verwalten.', 403);
+        }
+        $last = Settings::get('key_backup');
+        return Response::json(['ids' => KeyBackup::ids(), 'unreadable' => KeyBackup::unreadable(), 'backed_up' => KeyBackup::backedUp() ? ($last['at'] ?? null) : null]);
+    }
+
+    /** Schlüssel sichern – nur mit dem Anmeldepasswort; die Datei schützt ein eigenes Sicherungspasswort. */
+    public function keysExport(Request $req): Response
+    {
+        if (($err = $this->adminWithPassword($req)) !== null) {
+            return $err;
+        }
+        try {
+            $file = KeyBackup::export((string) $req->input('key_password', ''));
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            return Response::error($e->getMessage(), 422);
+        }
+        Audit::log('keys.export', ['keys' => count($file['key_ids'])]);
+        Settings::set('key_backup', ['at' => gmdate('c'), 'ids' => $file['key_ids']]);
+        return Response::json(['ok' => true, 'file' => $file, 'filename' => 'multimailclient-schluessel-' . strtolower(str_replace('-', '', $file['key_ids'][0])) . '.json']);
+    }
+
+    /** Schlüssel aus einer Sicherung eintragen (zusätzlich, nichts wird ersetzt). */
+    public function keysImport(Request $req): Response
+    {
+        if (($err = $this->adminWithPassword($req)) !== null) {
+            return $err;
+        }
+        $data = $req->all()['data'] ?? null;
+        if (!is_array($data)) {
+            return Response::error('Die Datei konnte nicht gelesen werden.', 422);
+        }
+        try {
+            $r = KeyBackup::import($data, (string) $req->input('key_password', ''));
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            return Response::error($e->getMessage(), 422);
+        }
+        Audit::log('keys.import', ['added' => $r['added']]);
+        return Response::json(['ok' => true] + $r + ['ids' => KeyBackup::ids()]);
+    }
+
+    private function adminWithPassword(Request $req): ?Response
+    {
+        if (!Auth::isAdmin()) {
+            return Response::error('Nur Administratoren dürfen die Schlüssel verwalten.', 403);
+        }
+        $row = Database::get()->one('SELECT password_hash FROM #__users WHERE id = :id', ['id' => (int) Auth::user()['id']]);
+        if (!password_verify((string) $req->input('password', ''), (string) ($row['password_hash'] ?? ''))) {
+            return Response::error('Das Passwort ist falsch.', 422);
+        }
+        return null;
     }
 
     /** Sicherung einlesen: { data: {...} } */

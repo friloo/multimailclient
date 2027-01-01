@@ -119,6 +119,13 @@ final class Health
             $p = VaultMigration::pendingFields();
             $add('Speicher', 'Inhalte verschlüsselt', 'info', 'läuft', 'Ältere Inhalte werden im Hintergrund verschlüsselt' . ($p ? " (noch {$p} Datenbankeinträge)" : '') . '. Das geschieht beim Abruf über den Webcron oder bei geöffneter Seite.');
         }
+        if (\App\Core\Vault::enabled()) {
+            $add('Speicher', 'Schlüssel gesichert', KeyBackup::backedUp() ? 'ok' : 'warn', KeyBackup::backedUp() ? 'ja' : 'nein',
+                KeyBackup::backedUp() ? '' : 'Laden Sie unter Einstellungen → Sicherung eine Schlüsselsicherung herunter. Ohne sie sind die gespeicherten Inhalte nach einem Serverumzug oder einer Neuinstallation verloren.');
+            $bad = KeyBackup::unreadable(200);
+            $add('Speicher', 'Gespeicherte Inhalte lesbar', $bad === 0 ? 'ok' : 'bad', $bad === 0 ? 'ja' : 'nein',
+                $bad === 0 ? '' : "{$bad} gespeicherte Einträge passen zu keinem eingetragenen Schlüssel – etwa nach einer Neuinstallation. Spielen Sie unter Einstellungen → Sicherung die Schlüsselsicherung ein.");
+        }
 
         // ---- Fehlerprotokoll
         [$count, $recent] = self::recentErrors();
