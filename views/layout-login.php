@@ -23,8 +23,7 @@
         <div class="login-glow login-glow-a" aria-hidden="true"></div>
         <div class="login-glow login-glow-b" aria-hidden="true"></div>
         <div class="login-brand">
-            <img src="<?= e($base) ?>/assets/img/icon.svg" alt="" width="40" height="40">
-            <span>MultiMailClient</span>
+            <?= logo() ?>
         </div>
         <div class="login-pitch">
             <h2><?= e(tr('Alle Postfächer.')) ?><br><span><?= e(tr('Ein Ort.')) ?></span></h2>
@@ -45,8 +44,7 @@
     <main class="login-main">
         <div class="login-box">
             <div class="login-brand login-brand-small">
-                <img src="<?= e($base) ?>/assets/img/icon.svg" alt="" width="36" height="36">
-                <span>MultiMailClient</span>
+                <?= logo() ?>
             </div>
             <?= $content ?>
         </div>

@@ -1,4 +1,5 @@
 // MultiMailClient – Hauptmodul: Zustand, Routing, Layout, Abgleich.
+import { LOGO } from './logo.js';
 import { h, icon, api, post, mount, toast, actionToast, errorToast, setCsrf, BASE, popupMenu, promptDialog, pullToRefresh, modal, confirmDialog, LOCALE, t } from './lib.js';
 import { renderList, loadList, openMessage, renderReaderEmpty, listKeyNav, currentMessageAction, openBriefing } from './mail.js';
 import { openCompose, renderDraftList } from './compose.js';
@@ -248,7 +249,7 @@ export function renderSidebar() {
   const accounts = state.accounts.filter((a) => a.enabled);
   const nodes = [
     h('div', { class: 'side-head' },
-      h('a', { class: 'brand-link', href: '#/v/inbox' }, h('img', { src: BASE + '/assets/img/icon.svg', alt: '', width: 28, height: 28 }), h('span', null, 'MultiMail')),
+      h('a', { class: 'brand-link', href: '#/v/inbox', html: LOGO }),
       h('button', { class: 'icon-btn only-mobile', title: 'Schließen', onclick: () => toggleDrawer(false) }, icon('close'))),
     h('button', { class: 'btn btn-primary btn-compose', onclick: () => { toggleDrawer(false); openCompose({}); } }, icon('pen', 18), 'Neue E-Mail'),
     h('div', { class: 'offline-note' }, icon('cloud', 16), h('span', null, 'Offline – Sie sehen gespeicherte Daten.')),

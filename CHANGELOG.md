@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.17.0
+
+- **Neuer Schriftzug:** „multimail“ in Kleinbuchstaben mit farbigen i-Punkten (Indigo und Türkis) – oben in der Seitenleiste, auf der Anmeldeseite, auf den einfachen Seiten und im README. Die Buchstaben sind als feste Formen eingebettet: Der Schriftzug sieht überall gleich aus, lädt keine Schrift nach und folgt dem hellen und dunklen Farbschema.
+
 ## 1.16.1
 
 - **Behoben:** Im modernen Erscheinungsbild war die Schrift bei Farbschema „Wie System“ und dunkel eingestelltem Gerät (z. B. iPhone im Dunkelmodus) hell auf hellem Grund. Die Ansicht folgt jetzt auch dort dem dunklen Farbschema.

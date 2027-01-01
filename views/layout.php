@@ -19,8 +19,7 @@
 <body class="page">
 <main class="page-card">
     <div class="brand">
-        <img src="<?= e($base) ?>/assets/img/icon.svg" alt="" width="40" height="40">
-        <span>MultiMailClient</span>
+        <?= logo() ?>
     </div>
     <?= $content ?>
 </main>

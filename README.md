@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/img/icon.svg" width="96" height="96" alt="">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+  <img src="docs/logo.svg" width="360" alt="multimail">
+</picture>
 
 # MultiMailClient
 
