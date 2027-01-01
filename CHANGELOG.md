@@ -9,6 +9,8 @@ Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PAT
 - **Mails per Ziehen verschieben:** Am Computer eine Mail oder alle markierten aus der Liste auf einen Ordner desselben Kontos in der Seitenleiste ziehen. Eingeklappte Konten öffnen sich beim Darüberhalten; *Rückgängig* wie gewohnt.
 - **Schnellantwort:** Unter jeder Mail ein Antwortfeld – kurz schreiben, <kbd>Strg</kbd>+<kbd>Enter</kbd>, fertig. Mit Signatur, Zitat und *Senden rückgängig*; bei mehreren Empfängern wahlweise an alle. *Im Editor öffnen* übernimmt den Text in den vollen Editor.
 - **Konto automatisch einrichten:** Bei eigener Domain sucht das Programm die Serverdaten nach Eingabe der Adresse selbst – Autoconfig des Anbieters, Thunderbird-Verzeichnis, DNS-Einträge und zuletzt eine Verbindungsprobe (nur Server mit gültigem Zertifikat). Übermittelt wird nur die Domain. Der Knopf *Automatisch ermitteln* startet die Suche erneut.
+- **Terminbuchung:** Eine angezeigte Zeit ließ sich nicht mehr buchen, wenn die Mindestvorlaufzeit genau während des Ausfüllens ablief – jetzt gelten fünf Minuten Nachsicht (nie für vergangene Zeiten).
+- Alle Bilder in dieser Anleitung neu aufgenommen.
 
 ## 1.17.1
 
