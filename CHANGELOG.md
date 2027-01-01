@@ -2,6 +2,14 @@
 
 Neueste Version zuerst. Jede Version bekommt einen Abschnitt `## MAJOR.MINOR.PATCH` mit kurzen Stichpunkten.
 
+## 1.18.0
+
+- **Schlüssel sichern und wieder einspielen:** *Einstellungen → Sicherung → Schlüssel sichern …* lädt den Schlüssel der verschlüsselten Inhalte als Datei herunter, geschützt durch ein eigenes Sicherungspasswort. Nach einem Serverumzug oder einer Neuinstallation spielt *Schlüssel einspielen …* ihn wieder ein – zusätzlich zum vorhandenen, sodass alte und neue Inhalte lesbar bleiben. Beides nur mit dem Anmeldepasswort.
+  - Der Systemzustand erinnert, solange keine aktuelle Schlüsselsicherung heruntergeladen wurde, und meldet gespeicherte Einträge, die zu keinem Schlüssel passen.
+- **Mails per Ziehen verschieben:** Am Computer eine Mail oder alle markierten aus der Liste auf einen Ordner desselben Kontos in der Seitenleiste ziehen. Eingeklappte Konten öffnen sich beim Darüberhalten; *Rückgängig* wie gewohnt.
+- **Schnellantwort:** Unter jeder Mail ein Antwortfeld – kurz schreiben, <kbd>Strg</kbd>+<kbd>Enter</kbd>, fertig. Mit Signatur, Zitat und *Senden rückgängig*; bei mehreren Empfängern wahlweise an alle. *Im Editor öffnen* übernimmt den Text in den vollen Editor.
+- **Konto automatisch einrichten:** Bei eigener Domain sucht das Programm die Serverdaten nach Eingabe der Adresse selbst – Autoconfig des Anbieters, Thunderbird-Verzeichnis, DNS-Einträge und zuletzt eine Verbindungsprobe (nur Server mit gültigem Zertifikat). Übermittelt wird nur die Domain. Der Knopf *Automatisch ermitteln* startet die Suche erneut.
+
 ## 1.17.1
 
 - **Neues App-Symbol passend zum Schriftzug:** ein weißes „m“ mit türkisem Punkt auf dem Indigo-Verlauf – als Browser-Symbol, auf dem Home-Bildschirm und in Push-Benachrichtigungen. Die Farbe der Browserleiste ist jetzt ebenfalls Indigo.

@@ -114,6 +114,7 @@ flowchart LR
 - **Filterregeln** mit **Testlauf** – auch aus einer Mail per **„Immer so behandeln …“**
 - **Schlagworte** mit Farben, direkt auf dem Mailserver
 - **Zurückstellen**, **Verlauf** der ganzen Unterhaltung, **Mehrfachauswahl** über alle Treffer – Archivieren, Löschen und Verschieben mit **Rückgängig**
+- Mails per **Ziehen** auf einen Ordner in der Seitenleiste verschieben
 - ⌘ **Befehlspalette** (<kbd>Strg</kbd>+<kbd>K</kbd>) – Mails, Kontakte, Termine, Ordner und Befehle mit einer Suche
 - 🧹 **Postfach aufräumen** – größte Absender und Nachrichten auf einen Blick
 - 📂 **„Wohin damit?“** – Ordnervorschlag, verschoben wird erst auf Klick
@@ -129,6 +130,7 @@ flowchart LR
 
 ### ✍️ Schreiben
 - **Komfortabler Editor** mit Formatierung, Listen, Zitaten, Links und Bildern
+- ⚡ **Schnellantwort** direkt unter der Mail – mit Signatur, Zitat und *Senden rückgängig*
 - **Mehrere Signaturen je Konto** – per Baukasten, visuell oder als HTML, mit eingebettetem **Logo**
 - **Aliase** – weitere Absenderadressen je Konto
 - Anhänge per **Drag & Drop** – große Dateien als **Download-Link mit Ablaufdatum**
@@ -178,6 +180,7 @@ flowchart LR
 - Anmeldung mit **Passkey** oder Passwort mit **Zwei-Faktor-Code** (TOTP)
 - Vier Schutzschichten für HTML-Mails, externe Bilder blockiert
 - Zugangsdaten **verschlüsselt** gespeichert – ebenso Mail-Zwischenspeicher, Anhänge, Entwürfe, Kontakte und Termine
+- 🔑 **Schlüsselsicherung** mit eigenem Passwort – nach einem Umzug einfach wieder einspielen
 - Telefone nur mit widerrufbaren **Gerätepasswörtern**
 - **Angemeldete Geräte** im Blick – einzeln oder alle anderen abmelden
 - **Protokoll** aller Änderungen – auch der Zugriffe der KI
@@ -187,6 +190,7 @@ flowchart LR
 
 ### ⚙️ Betrieb
 - **Installationsassistent** – ohne SSH, ohne Composer
+- Konten **automatisch einrichten** – auch bei eigener Domain findet das Programm die Serverdaten selbst
 - **Selbst-Aktualisierung** mit den Kanälen *stable* und *development*
 - Abruf im Hintergrund per **Cronjob** oder **Webcron**
 - ☀️ **Morgen-Mail**, **automatische Antworten**, **Abwesenheitsnotiz** (Sieve)
@@ -307,7 +311,10 @@ Der Assistent prüft alles und sagt genau, was fehlt.
 
 Danach unter *Einstellungen → Konten* die Mailkonten hinzufügen. Für **GMX, WEB.DE, T-Online, Gmail, iCloud,
 Posteo, mailbox.org, IONOS, Strato, freenet und Yahoo** sind die Serverdaten schon hinterlegt – Adresse und Passwort
-genügen. „Verbindung testen“ zeigt sofort, ob alles stimmt.
+genügen. Bei **eigener Domain** sucht MultiMailClient die Serverdaten nach Eingabe der Adresse selbst: in der
+Autoconfig-Datei des Anbieters, im Thunderbird-Verzeichnis, in den DNS-Einträgen und zuletzt per Verbindungsprobe
+(es zählen nur Server mit gültigem Zertifikat). Übermittelt wird dabei nur die Domain. „Verbindung testen“ zeigt
+sofort, ob alles stimmt.
 
 > [!TIP]
 > Die Zugangsdaten stehen danach in `config/config.php`. Diese Datei und `storage/` sind vor Zugriffen aus dem Web
@@ -452,6 +459,9 @@ verschwindet die Mail. **Keine Antwort erwartet** (Taste <kbd>x</kbd>) nimmt sie
   Alles Zurückgestellte steht unter *Zurückgestellt*.
 - **Verlauf** – gehört eine Mail zu einer Unterhaltung, zeigt der Lesebereich *Verlauf (n)* mit allen Nachrichten,
   auch den eigenen Antworten aus *Gesendet* und aus anderen Konten.
+- **Ziehen auf einen Ordner** – am Computer eine Mail (oder alle markierten) aus der Liste auf einen Ordner desselben
+  Kontos in der Seitenleiste ziehen. Über einem eingeklappten Konto kurz warten, dann klappt es auf. *Rückgängig* wie
+  beim Verschieben über das Menü.
 
 </details>
 
@@ -598,6 +608,17 @@ Drei Arten, eine Signatur zu bauen:
 **Logos** (PNG, JPG, GIF, WebP, SVG) werden im Browser verkleinert und beim Senden **in die Mail eingebettet**:
 Empfänger sehen sie sofort, ohne „Bilder nachladen“. Die übliche Trennzeile `-- ` über der Signatur lässt sich je
 Signatur abschalten – sinnvoll, wenn sie mit „Mit freundlichen Grüßen“ beginnt.
+
+</details>
+
+<details>
+<summary><b>⚡ Schnellantwort</b></summary>
+
+Unter jeder Mail steht ein Antwortfeld: hineinklicken, kurz schreiben, <kbd>Strg</kbd>+<kbd>Enter</kbd> oder *Senden*.
+Die Antwort bekommt dieselbe Signatur und dasselbe Zitat wie aus dem Editor und lässt sich wie gewohnt einige Sekunden
+lang *rückgängig* machen. Bei mehreren Empfängern wählen *Antworten* / *Allen antworten*, an wen sie geht. *Im Editor
+öffnen* übernimmt den Text in den vollen Editor – für Formatierung, Anhänge oder weitere Empfänger. Angefangene
+Antworten bleiben erhalten, wenn Sie zwischendurch eine andere Mail öffnen.
 
 </details>
 
@@ -927,6 +948,22 @@ Einlesen wird nach diesem Passwort gefragt.
 </details>
 
 <details>
+<summary><b>🔑 Schlüssel für gespeicherte Inhalte sichern</b></summary>
+
+Die verschlüsselten Inhalte (Mail-Zwischenspeicher, Anhänge, Entwürfe, Kontakte, Termine, Zugangsdaten der Konten …)
+hängen an einem Schlüssel in `config/config.php`. *Einstellungen → Sicherung → Schlüssel sichern …* lädt ihn als Datei
+herunter – geschützt durch ein Sicherungspasswort Ihrer Wahl (mindestens 10 Zeichen; PBKDF2 mit 600 000 Runden und
+AES-256-GCM). Datei und Passwort getrennt vom Server aufbewahren, etwa im Passwort-Manager.
+
+Nach einem Serverumzug oder einer Neuinstallation spielt *Schlüssel einspielen …* die Datei wieder ein. Der Schlüssel
+kommt **zusätzlich** zum vorhandenen dazu (als `previous_keys`) – alte und neue Inhalte bleiben so lesbar, nichts wird
+ersetzt. Der Hinweis zeigt, wie viele Einträge dadurch wieder lesbar wurden. Beide Aktionen verlangen Ihr
+Anmeldepasswort. *Einstellungen → Systemzustand* erinnert, solange keine aktuelle Schlüsselsicherung heruntergeladen
+wurde, und meldet gespeicherte Einträge, die zu keinem Schlüssel passen.
+
+</details>
+
+<details>
 <summary><b>🚚 Postfach-Umzug</b></summary>
 
 Neuer Anbieter, altes Postfach? Beide Konten einrichten, dann unter *Einstellungen → Konten → Postfach-Umzug* Quelle und
@@ -1100,7 +1137,8 @@ Dazu:
   (XChaCha20-Poly1305 bzw. AES-256-GCM). Ein Abzug der Datenbank oder des Webspace-Ordners – etwa aus den Sicherungen des
   Hosters – zeigt diese Inhalte nicht. Lesbar bleibt, wonach gesucht und sortiert wird: Betreff, Absender und Empfänger,
   der Suchindex, Namen und Adressen von Kontakten, Titel und Zeiten von Terminen. Der Schlüssel steht in
-  `config/config.php` – **bewahren Sie eine Kopie dieser Datei sicher auf**. Wer den ganzen Webspace samt dieser Datei
+  `config/config.php` – sichern Sie ihn unter *Einstellungen → Sicherung → Schlüssel sichern …* mit eigenem Passwort
+  ([mehr](#-daten--umzug)). Wer den ganzen Webspace samt dieser Datei
   lesen kann, kann auch entschlüsseln; die Mails beim Mailanbieter betrifft das nicht. Bestehende Inhalte werden nach dem
   Update im Hintergrund verschlüsselt (*Einstellungen → Systemzustand* zeigt den Fortschritt).
 - 🔑 **Passkeys** (WebAuthn) – Anmeldung per Fingerabdruck, Gesicht oder Geräte-PIN, nicht abfischbar; sonst
